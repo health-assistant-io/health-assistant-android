@@ -21,7 +21,7 @@ separate git repos that must be checked out side by side.
 ```
 Health-Assistant/                         # parent (NOT a git repo)
 ├── core/   # git: backend + integrations/ + frontend/ + the Kotlin SDK
-│   └── integrations/health_assistant_bridge/kotlin-sdk/   # the SDK (consumed via includeBuild)
+│   └── integrations/health-assistant-bridge/kotlin-sdk/   # the SDK (consumed via includeBuild)
 └── app/    # git: THIS repo — the Android app
     ├── shared/    # KMP shared core (sync engine, mapper, onboarding, reads)
     └── android/   # Gradle composite root: :app (Compose) + includeBuild("../shared") + kotlin-sdk
@@ -50,7 +50,7 @@ Load the matching skill before a task:
 
 **Path convention in skills:** skill paths are expressed relative to the
 `Health-Assistant/` parent. From this `app/` workspace, prefix `core/...` paths
-with `../` (e.g. `../core/integrations/health_assistant_bridge/kotlin-sdk/`).
+with `../` (e.g. `../core/integrations/health-assistant-bridge/kotlin-sdk/`).
 `app/...` paths resolve directly from here.
 
 ## Build & test (opencode shell — CRITICAL)
@@ -80,4 +80,4 @@ Kotlin 2.3.20 · daemon JDK 25 · minSdk 28 · compileSdk/targetSdk 37 · Koin 4
 - [`../core/AGENTS.md`](../core/AGENTS.md) — the cross-cutting backend/frontend
   conventions (tenant isolation, JSONB `flag_modified`, no comments, CHANGELOG).
 - [`README.md`](README.md) — the app's architecture / build / security front door.
-- `../core/integrations/health_assistant_bridge/docs/` — the bridge wire contract.
+- `../core/integrations/health-assistant-bridge/docs/` — the bridge wire contract.
