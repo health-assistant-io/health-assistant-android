@@ -8,7 +8,7 @@ on:
     - cron: "0 4 * * 1"
 
 jobs:
-  scan:
+  gitleaks:
     name: gitleaks
     runs-on: ubuntu-latest
     permissions:
