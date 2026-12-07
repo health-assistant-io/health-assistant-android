@@ -34,9 +34,9 @@ one in each repo — kept in the same working session.
 
 ## Skills (shared with `core/` via symlink)
 
-`.opencode/skills` is a **symlink to `../core/.opencode/skills`** — a single
-source of truth, so every skill is available here with no duplication or drift.
-Load the matching skill before a task:
+The skill pack is shared with `core/` — a single source of truth, so every
+skill is available here with no duplication or drift. Load the matching skill
+before a task:
 
 | Task | Skill |
 |---|---|
@@ -60,7 +60,7 @@ opencode's bash shell is non-interactive and does NOT source `~/.bashrc`, so
 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64   # JDK 25 (host openjdk-21 is corrupted)
-export ANDROID_HOME=/home/ilias/Android/Sdk
+export ANDROID_HOME=$HOME/Android/Sdk
 cd android
 ./gradlew build                    # full gate (compile + unit tests + ktlint + Android Lint)
 ./gradlew :app:testDebugUnitTest   # JVM unit tests (fast loop)

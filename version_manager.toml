@@ -1,5 +1,5 @@
 # Health Assistant Android app — version manager config (family-unified script)
-# Family-unified script — do not fork; keep in sync with the internal standards distribution
+# Family-unified script — do not fork; keep in sync with the shared distribution
 
 [project]
 name = "Health Assistant Android"

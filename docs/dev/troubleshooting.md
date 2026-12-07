@@ -107,7 +107,7 @@ with a Shenandoah GC error). JDK 25 is unaffected.
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64
 ```
-(Also set in `AGENTS.md` + `.opencode/opencode.json`.)
+(Also set in `AGENTS.md` and your local shell profile.)
 
 ## `connectedDebugAndroidTest` hangs or fails
 

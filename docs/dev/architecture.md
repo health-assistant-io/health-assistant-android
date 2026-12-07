@@ -39,17 +39,15 @@ Health-Assistant/                         # parent (NOT a git repo)
 ├── core/   # git: backend + integrations + frontend + Kotlin SDK
 │   ├── backend/                          # FastAPI + SQLAlchemy + Celery
 │   ├── frontend/                         # React/Vite PWA
-│   ├── integrations/health-assistant-bridge/
-│   │   ├── provider.py                   # the bridge read/management/mutation paths
-│   │   ├── kotlin-sdk/                   # io.healthassistant:kotlin-sdk:0.4.0
-│   │   ├── docs/                         # the wire contract (api-reference.md, etc.)
-│   │   └── manifest.json                 # advertises sdks.kotlin = 0.4.0
-│   └── dev/plans/                        # gitignored working plans (bridge phases)
+│   └── integrations/health-assistant-bridge/
+│       ├── provider.py                   # the bridge read/management/mutation paths
+│       ├── kotlin-sdk/                   # io.healthassistant:kotlin-sdk:0.4.0
+│       ├── docs/                         # the wire contract (api-reference.md, etc.)
+│       └── manifest.json                 # advertises sdks.kotlin = 0.4.0
 └── app/    # git: THIS repo (the Android app)
     ├── shared/                           # KMP shared core (pure Kotlin, JVM-tested)
     ├── android/                          # Gradle composite root (:app + includeBuild)
-    ├── docs/                             # this file + UI.md + CONTRIBUTING.md
-    └── dev/plans/                        # gitignored working plans (mobile-app-v2)
+    └── docs/                             # this file + UI patterns + support docs
 ```
 
 - App code (`app/android`, `app/shared`) commits in `app/`.
