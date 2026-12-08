@@ -184,7 +184,7 @@ Home/Insights/Today pick it up automatically.
 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64   # JDK 25
-export ANDROID_HOME=/home/ilias/Android/Sdk
+export ANDROID_HOME=$HOME/Android/Sdk
 cd app/android
 ./gradlew build                          # compile + app unit tests + ktlint + Lint
 ./gradlew :shared:test :kotlin-sdk:test  # composite builds are NOT wired into root `build` — run explicitly

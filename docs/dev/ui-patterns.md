@@ -12,8 +12,7 @@ instrumented UI tests are set up. Read this before adding or changing any screen
 > mode, friendly notifications, a11y) **plus the biomarker-read alignment**
 > (Home/Insights driven by the full biomarker catalog `GET /biomarkers` +
 > telemetry-aware `GET /observations` — so Health Connect heart rate/steps/SpO₂
-> and instance-only lab biomarkers both render). See
-> the (internal, gitignored) `dev/plans/UI-REDESIGN-PLAN.md`.
+> and instance-only lab biomarkers both render).
 
 ---
 
@@ -38,9 +37,8 @@ Rules:
   constants.)
 - **No hard-coded user-facing strings.** Every literal goes in
   `res/values/strings.xml` (Greek mirror in `res/values-el/`) and is read via
-  `stringResource(...)`. Developer jargon is banned — see the glossary in
-  the (internal, gitignored) `dev/plans/UI-REDESIGN-PLAN.md` §5.2 ("outbox", "dead-letter",
-  "cursor", "biomarker", "HMAC" are never user-facing).
+  `stringResource(...)`. Developer jargon is banned — "outbox", "dead-letter",
+  "cursor", "biomarker" and "HMAC" are never user-facing.
 - **Dark theme is first-class.** All new screens must read correctly in dark +
   AMOLED modes.
 
@@ -248,7 +246,6 @@ transitions):
 
 ## See also
 
-- the (internal, gitignored) `dev/plans/UI-REDESIGN-PLAN.md` — the redesign plan: principles, information architecture, glossary, R-phase checklist.
 - [development.md](./development.md) — dev setup, adding features, commit conventions.
 - [TROUBLESHOOTING.md](TROUBLESHOOTING.md) — MIUI installs, connected-test hangs, Compose-test setup.
 - [README.md](../README.md) — the repo front door.
