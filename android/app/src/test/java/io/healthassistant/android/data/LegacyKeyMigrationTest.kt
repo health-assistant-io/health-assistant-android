@@ -66,12 +66,15 @@ class LegacyKeyMigrationTest {
     }
 
     @Test
-    fun `legacy key is still served without the secure store and left for the next launch`() {
+    fun `legacy key without the secure store is degraded and left for the next launch`() {
         val fakes = Fakes(secureAvailable = false, plain = "legacy-base64")
 
         val outcome = LegacyKeyMigration.resolve(fakes.stores)
 
-        assertEquals(LegacyKeyMigration.Outcome.Use("legacy-base64", migrated = false), outcome)
+        assertEquals(
+            LegacyKeyMigration.Outcome.Use("legacy-base64", migrated = false, degraded = true),
+            outcome,
+        )
         assertTrue(fakes.encryptedWrites.isEmpty())
         assertEquals("plaintext key must not be deleted before it can be migrated", 0, fakes.plainDeletes)
     }

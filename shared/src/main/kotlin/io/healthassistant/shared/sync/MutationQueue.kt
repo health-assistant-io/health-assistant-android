@@ -1,7 +1,5 @@
 package io.healthassistant.shared.sync
 
-import java.util.UUID
-
 /** The user-facing mutation classes the offline queue understands. */
 enum class MutationKind { CREATE, UPDATE, DELETE }
 
@@ -75,22 +73,31 @@ data class MutationStatus(
  *   failure returns [MutationOutcome.RetryLater] and is not persisted. Callers
  *   that explicitly want an offline delete pass `queue = true`.
  *
- * This class makes no platform assumptions beyond the injected seams; it lives
- * in the platform-neutral `sync` package and is JVM-tested.
+ * This class makes no platform assumptions beyond the injected seams: the caller
+ * supplies [idGenerator] and [clock] (the Android adapter uses
+ * `UUID.randomUUID().toString()` / `System.currentTimeMillis()` in C0.5b), so it
+ * can move to `commonMain` in C1 unchanged. It lives in the platform-neutral
+ * `sync` package and is JVM-tested.
  */
 class MutationQueue(
     private val store: OutboxStore,
     private val sender: SyncSender,
-    private val idGenerator: () -> String = { UUID.randomUUID().toString() },
-    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val idGenerator: () -> String,
+    private val clock: () -> Long,
     private val conflictCodes: Set<Int> = setOf(409, 412),
 ) {
-    /** Queue a create (client-wins). */
+    /**
+     * Queue a create (client-wins). The generated client UUID is passed to
+     * [buildBody] so the caller can embed it as the server-side idempotency key;
+     * a retried create then cannot duplicate the row. The same UUID is the
+     * outbox item id.
+     */
     suspend fun create(
         path: String,
-        body: ByteArray,
+        buildBody: (id: String) -> ByteArray,
     ): MutationOutcome {
-        val item = newItem("POST", path, body)
+        val id = idGenerator()
+        val item = newItem(id, "POST", path, buildBody(id))
         store.enqueue(item)
         return MutationOutcome.Queued(item.queued(MutationKind.CREATE))
     }
@@ -100,7 +107,7 @@ class MutationQueue(
         path: String,
         body: ByteArray,
     ): MutationOutcome {
-        val item = newItem("PUT", path, body)
+        val item = newItem(idGenerator(), "PUT", path, body)
         return when (val result = sender.send(item.method, item.path, item.payload)) {
             is SendResult.Success -> MutationOutcome.Sent(item.id)
             is SendResult.Permanent ->
@@ -124,7 +131,7 @@ class MutationQueue(
         path: String,
         queue: Boolean = false,
     ): MutationOutcome {
-        val item = newItem("DELETE", path, ByteArray(0))
+        val item = newItem(idGenerator(), "DELETE", path, ByteArray(0))
         if (queue) {
             store.enqueue(item)
             return MutationOutcome.Queued(item.queued(MutationKind.DELETE))
@@ -145,11 +152,12 @@ class MutationQueue(
     suspend fun status(id: String): MutationStatus? = store.get(id)?.toStatus()
 
     private fun newItem(
+        id: String,
         method: String,
         path: String,
         body: ByteArray,
     ) = OutboxItem(
-        id = idGenerator(),
+        id = id,
         method = method,
         path = path,
         payload = body,

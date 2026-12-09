@@ -38,9 +38,9 @@ class MutationQueueTest {
         runBlocking {
             val store = InMemoryOutboxStore()
             val sender = FakeSender()
-            val body = "{\"code\":{\"text\":\"Aspirin\"}}".encodeToByteArray()
+            val body = "{\"id\":\"client-uuid\",\"code\":{\"text\":\"Aspirin\"}}".encodeToByteArray()
 
-            val outcome = queue(store, sender).create("/medications", body)
+            val outcome = queue(store, sender).create("/medications") { body }
 
             assertEquals(
                 MutationOutcome.Queued(
@@ -59,7 +59,34 @@ class MutationQueueTest {
             assertEquals(OutboxLane.DEFAULT, item.lane)
             assertEquals(OutboxStatus.PENDING, item.status)
             assertEquals(1234L, item.createdAt)
+            assertTrue("body is stored byte-for-byte", item.payload.contentEquals(body))
             assertTrue("create must not hit the network inline", sender.calls.isEmpty())
+        }
+
+    @Test
+    fun `create passes the injected UUID into the body builder and item id`() =
+        runBlocking {
+            val store = InMemoryOutboxStore()
+            val builderIds = mutableListOf<String>()
+            val mutationQueue =
+                MutationQueue(
+                    store = store,
+                    sender = FakeSender(),
+                    idGenerator = { "id-42" },
+                    clock = { 999L },
+                )
+
+            val outcome =
+                mutationQueue.create("/medications") { id ->
+                    builderIds += id
+                    "{\"id\":\"$id\"}".encodeToByteArray()
+                }
+
+            assertEquals(listOf("id-42"), builderIds)
+            val item = store.get("id-42")!!
+            assertEquals(999L, item.createdAt)
+            assertEquals("{\"id\":\"id-42\"}", item.payload.decodeToString())
+            assertEquals(MutationOutcome.Queued(QueuedMutation("id-42", MutationKind.CREATE, "POST", "/medications")), outcome)
         }
 
     @Test

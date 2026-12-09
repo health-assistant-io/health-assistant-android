@@ -118,8 +118,9 @@ mutation gets a **client-generated UUID** as its outbox id (the idempotency key)
 and the DEFAULT lane; `create`/`update`/`delete` return a typed `MutationOutcome`
 and `status(id)` exposes the id, state and any conflict for the Sync screen.
 
-- **Creates — client-wins.** Always queued; a duplicate delivery is a no-op
-  server-side because the client UUID is the key.
+- **Creates — client-wins.** Always queued. `create(path, buildBody)` generates the
+  client UUID and passes it to `buildBody` so it is the item id *and* the body's
+  idempotency key; a retried create is a no-op server-side.
 - **Edits — server-wins with a visible conflict.** Attempted immediately. A
   `409`/`412` returns `Conflict` and is not queued, so a stale local edit never
   overwrites the server; the caller refetches. A transient failure queues the
@@ -304,7 +305,10 @@ observable. BiometricPrompt auto-fires when biometrics are enrolled; a
   A legacy `ha_db_key_plain` passphrase is migrated into the encrypted store and
   deleted from plaintext before use; if the Keystore is unavailable and no
   legacy key exists, key resolution **fails closed** (`secure storage
-  unavailable`) instead of creating a new plaintext key (BUG-012).
+  unavailable`) instead of creating a new plaintext key (BUG-012). If the
+  Keystore is unavailable but a legacy key exists, it is served **degraded**:
+  kept on disk (no data loss), logged without key material, and exposed via
+  `DatabaseKeyProvider.secureStorageDegraded`; migration retries next launch.
 - **`allowBackup=false`** — health data never backs up to Google Drive.
 
 ### In transit

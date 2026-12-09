@@ -3,6 +3,7 @@ package io.healthassistant.android.data
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64
+import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.security.SecureRandom
@@ -33,9 +34,20 @@ class SecureStorageUnavailableException(
  * key needs no rekey. See [LegacyKeyMigration] for the JVM-tested decision.
  */
 object DatabaseKeyProvider {
+    private const val TAG = "DatabaseKeyProvider"
     private const val PREFS = "ha_db_key"
     private const val LEGACY_PREFS = "${PREFS}_plain"
     private const val KEY = "sqlcipher_passphrase"
+
+    /**
+     * True when the last resolution served a legacy plaintext key because the
+     * Keystore-backed store was unavailable. The key is left on disk so the
+     * data stays readable; a later launch retries the migration. The app can
+     * surface this degraded state (BUG-012). Never exposes key material.
+     */
+    @Volatile
+    var secureStorageDegraded: Boolean = false
+        private set
 
     /** The raw SQLCipher passphrase, migrated from the legacy store if needed,
      *  generating + persisting it on first (fresh-install) call. */
@@ -56,8 +68,19 @@ object DatabaseKeyProvider {
                 deletePlain = { context.deleteSharedPreferences(LEGACY_PREFS) },
             )
         return when (val outcome = LegacyKeyMigration.resolve(stores)) {
-            is LegacyKeyMigration.Outcome.Use -> Base64.decode(outcome.key, Base64.NO_WRAP)
+            is LegacyKeyMigration.Outcome.Use -> {
+                secureStorageDegraded = outcome.degraded
+                if (outcome.degraded) {
+                    Log.w(
+                        TAG,
+                        "secure storage unavailable; serving the legacy database key; " +
+                            "migration retries on the next launch (no key material logged)",
+                    )
+                }
+                Base64.decode(outcome.key, Base64.NO_WRAP)
+            }
             LegacyKeyMigration.Outcome.Generate -> {
+                secureStorageDegraded = false
                 val generated = ByteArray(32).also { SecureRandom().nextBytes(it) }
                 (prefs ?: throw SecureStorageUnavailableException())
                     .edit()
@@ -101,8 +124,10 @@ object DatabaseKeyProvider {
  *    encrypted store, delete the plaintext entry, use it;
  * 3. encrypted store open but empty + no legacy key → [Outcome.Generate]
  *    (fresh install);
- * 4. encrypted store unavailable + legacy key present → use the legacy key
- *    without deleting it (cannot migrate yet; retried next launch);
+ * 4. encrypted store unavailable + legacy key present → [Outcome.Use] with
+ *    `degraded = true`: serve the legacy key but leave it on disk so migration
+ *    can retry on the next launch (the caller logs + surfaces the degraded
+ *    state);
  * 5. encrypted store unavailable + no legacy key → [Outcome.SecureStorageUnavailable]
  *    (fail closed — never create a new plaintext key).
  */
@@ -118,6 +143,9 @@ internal object LegacyKeyMigration {
         data class Use(
             val key: String,
             val migrated: Boolean,
+            /** True when the secure store is unavailable and this legacy key is
+             *  being served temporarily (migration retries on the next launch). */
+            val degraded: Boolean = false,
         ) : Outcome
 
         data object Generate : Outcome
@@ -139,7 +167,7 @@ internal object LegacyKeyMigration {
             return Outcome.Generate
         }
         val legacy = stores.readPlain()
-        if (legacy != null) return Outcome.Use(legacy, migrated = false)
+        if (legacy != null) return Outcome.Use(legacy, migrated = false, degraded = true)
         return Outcome.SecureStorageUnavailable
     }
 }
