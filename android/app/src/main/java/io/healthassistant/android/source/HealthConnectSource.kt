@@ -11,9 +11,18 @@ import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
+import io.healthassistant.shared.source.HcPermissionException
+import io.healthassistant.shared.source.HcReadLoop
+import io.healthassistant.shared.source.HcReader
+import io.healthassistant.shared.source.HcTransientException
 import io.healthassistant.shared.source.HealthDataSource
 import io.healthassistant.shared.source.ReadResult
+import io.healthassistant.shared.time.Clock
+import io.healthassistant.shared.time.SystemClock
+import kotlinx.coroutines.CancellationException
+import java.io.IOException
 import java.time.Instant
+import java.util.concurrent.TimeoutException
 
 /**
  * Health Connect source adapter (Phase A of the health-connect-sync plan). Reads
@@ -27,6 +36,7 @@ class HealthConnectSource(
     override val id = "health_connect"
     override val displayName = "Health Connect"
     override val availableTypes = HcType.entries.toList()
+    override val clock: Clock = SystemClock
 
     override suspend fun isAvailable(): Boolean =
         try {
@@ -40,29 +50,28 @@ class HealthConnectSource(
         since: Map<HcType, Long>,
     ): ReadResult {
         val client = HealthConnectClient.getOrCreate(context)
-        val nowMs = Instant.now().toEpochMilli()
-        val allSamples = mutableListOf<RawSample>()
-        val newCursors = mutableMapOf<HcType, Long>()
-
-        for (type in types) {
-            // Walking time-window: read at most one STEP forward from the cursor per
-            // pass, so a single worker run never pulls the device's entire history.
-            val sinceMs = since[type] ?: 0L
-            val stepEnd = minOf(sinceMs + STEP_MS, nowMs)
-            val filter = TimeRangeFilter.between(Instant.ofEpochMilli(sinceMs), Instant.ofEpochMilli(stepEnd))
-            val samples =
+        val reader =
+            HcReader { type, sinceMs, untilMs ->
+                val filter =
+                    TimeRangeFilter.between(
+                        Instant.ofEpochMilli(sinceMs),
+                        Instant.ofEpochMilli(untilMs),
+                    )
                 try {
-                    val result = readType(client, type, filter)
-                    android.util.Log.i(TAG, "readType $type: ${result.size} samples")
-                    result
-                } catch (e: Exception) {
-                    android.util.Log.w(TAG, "readType $type threw: ${e.javaClass.simpleName}: ${e.message}")
-                    emptyList()
+                    readType(client, type, filter).also {
+                        android.util.Log.i(TAG, "readType $type: ${it.size} samples")
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SecurityException) {
+                    throw HcPermissionException(cause = e)
+                } catch (e: IOException) {
+                    throw HcTransientException(cause = e)
+                } catch (e: TimeoutException) {
+                    throw HcTransientException(cause = e)
                 }
-            allSamples.addAll(samples)
-            newCursors[type] = stepEnd
-        }
-        return ReadResult(allSamples, newCursors)
+            }
+        return HcReadLoop(reader, clock).read(types, since)
     }
 
     private suspend fun readType(
@@ -346,6 +355,5 @@ class HealthConnectSource(
     private companion object {
         const val TAG = "HAHealthSource"
         const val HEALTH_CONNECT_AVAILABLE = 3
-        const val STEP_MS = 24L * 60 * 60 * 1000 // 1-day walking window
     }
 }

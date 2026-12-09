@@ -31,7 +31,7 @@ jobs:
       # drifts with core. Bump this tag (and release.yml) together with the
       # app's SDK usage.
       - name: Clone the sibling core/ repo (bridge Kotlin SDK, pinned)
-        run: git clone --depth 1 --branch v0.13.1 https://github.com/health-assistant-io/health-assistant.git "$GITHUB_WORKSPACE/../core"
+        run: git clone --depth 1 --branch v0.14.0-rc.3 https://github.com/health-assistant-io/health-assistant.git "$GITHUB_WORKSPACE/../core"
 
       - uses: actions/setup-java@v6
         with:
@@ -42,11 +42,36 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
+      # Kotlin/Native toolchain is Gradle-managed (~/.konan). The first native
+      # build on a cold cache downloads the compiler + sysroot (slow, ~GB); the
+      # cache makes later runs cheap. C1 / B-lite v2 requires linuxX64 compile.
+      - name: Cache Kotlin/Native toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: ${{ runner.os }}-konan-${{ hashFiles('shared/build.gradle.kts', 'android/settings.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-konan-
+
       - name: Full gate (compile + unit tests + ktlint + Android Lint)
         run: ./gradlew build
 
-      - name: Composite-build suites (NOT wired into root `build`)
-        run: ./gradlew :shared:test :kotlin-sdk:test
+      # The compiler is the real commonMain guarantee (kotlin-sdk lives in
+      # jvmMain); this named step is the belt-and-braces import check. Run the
+      # self-test first so the gate proves it can still go red.
+      - name: shared commonMain purity (no JVM/Android imports)
+        run: |
+          python3 ../scripts/check-shared-purity.py --self-test
+          python3 ../scripts/check-shared-purity.py
+
+      - name: Composite-build suites + KMP native compile (NOT wired into root `build`)
+        # Gradle composite + configuration-cache race: creating the shared
+        # linuxX64 link task while configuring the included kotlin-sdk build can
+        # close project services ("project services has been closed"). The
+        # community workaround is to disable the configuration cache for this
+        # composite invocation; it is a few seconds, and it makes the gate
+        # deterministic.
+        run: ./gradlew --no-configuration-cache :shared:jvmTest :kotlin-sdk:test :shared:compileKotlinLinuxX64 :bridge-models:compileKotlinLinuxX64
 
       - name: Upload test reports on failure
         if: failure()

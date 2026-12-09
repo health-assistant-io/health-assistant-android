@@ -118,6 +118,19 @@ interface OutboxDao {
 
     @Query(
         """
+        SELECT id, method, path, created_at FROM outbox
+        WHERE status = :status AND path LIKE :prefix || '%'
+        ORDER BY created_at ASC LIMIT :limit
+        """,
+    )
+    suspend fun pendingPreviews(
+        status: OutboxStatus,
+        prefix: String,
+        limit: Int,
+    ): List<PendingPreviewRow>
+
+    @Query(
+        """
         UPDATE outbox SET status = :alive, attempts = 0, next_attempt_at = 0, dead_reason = NULL
         WHERE status = :dead
         """,
@@ -139,4 +152,12 @@ data class DeadLetterPreviewRow(
     val path: String,
     val attempts: Int,
     @ColumnInfo(name = "dead_reason") val deadReason: String?,
+)
+
+/** Payload-free projection row for the pending rows seeded after a restart. */
+data class PendingPreviewRow(
+    val id: String,
+    val method: String,
+    val path: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
 )

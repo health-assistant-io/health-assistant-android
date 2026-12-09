@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.healthassistant.android.R
+import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.data.cache.RoomCaches
 import io.healthassistant.android.data.repository.BridgeExaminationGateway
@@ -69,7 +70,6 @@ import io.healthassistant.shared.data.repository.ConnectivityProvider
 import io.healthassistant.shared.data.repository.ExaminationRepository
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.richtext.toSnippet
-import io.healthassistant.shared.source.ManualEntrySource
 import org.koin.compose.koinInject
 import java.time.Instant
 import java.time.LocalDate
@@ -97,16 +97,27 @@ fun ExaminationsRoute(
     onOpenExam: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val manualSource: ManualEntrySource = koinInject()
     val db: ObservationDatabase = koinInject()
     val connectivity: ConnectivityProvider = koinInject()
+    val queueProvider: MutationQueueProvider = koinInject()
     val loadFailedMsg = stringResource(R.string.records_load_failed)
+    val queue = remember(client) { queueProvider.forClient(client) }
     val caches = remember(client) { RoomCaches(db, client.integrationId) }
     val examRepo =
         remember(client) {
             ExaminationRepository(caches.examinations, BridgeExaminationGateway(client), connectivity, caches.meta)
         }
-    val vm: RecordsViewModel = viewModel(factory = RecordsViewModel.factory(client, manualSource, examRepo, loadFailedMsg))
+    val vm: RecordsViewModel =
+        viewModel(
+            factory =
+                RecordsViewModel.factory(
+                    queue,
+                    client,
+                    examRepo,
+                    loadFailedMsg,
+                    { SyncScheduler.syncNow(context) },
+                ),
+        )
     val state by vm.state.collectAsStateWithLifecycle()
     val staleMeta by caches.meta.observe(CacheDomain.EXAMINATIONS).collectAsStateWithLifecycle(initialValue = null)
     val online = rememberConnectivity() == Connectivity.Online
@@ -119,10 +130,7 @@ fun ExaminationsRoute(
         onOpenExam = { exam -> onOpenExam(exam.id) },
         onRetry = { vm.reload() },
         onCreateExam = { date, notes -> vm.createExam(date, notes) },
-        onAddReading = { type, value ->
-            vm.addReading(type, value)
-            SyncScheduler.syncNow(context)
-        },
+        onAddReading = { type, value -> vm.addReading(type, value) },
     )
 }
 
@@ -200,7 +208,7 @@ fun ExaminationsScreen(
                         }
 
                     is RecordsUiState.Loaded ->
-                        if (s.exams.isEmpty()) {
+                        if (s.exams.isEmpty() && s.pending.isEmpty()) {
                             Text(
                                 stringResource(R.string.records_empty),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -208,12 +216,24 @@ fun ExaminationsScreen(
                             )
                         } else {
                             Column {
+                                s.pending.forEach { pendingExam ->
+                                    PendingExamRow(pendingExam)
+                                    HorizontalDivider()
+                                }
                                 s.exams.forEach { exam ->
                                     ExamCard(exam, onOpenExam)
                                     HorizontalDivider()
                                 }
                             }
                         }
+                }
+                (state as? RecordsUiState.Loaded)?.mutationIssue?.let { issue ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(issue.messageRes()),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
                 Spacer(Modifier.height(80.dp))
             }
@@ -264,6 +284,33 @@ fun ExaminationsScreen(
                 showReadingDialog = false
             },
             onDismiss = { showReadingDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun PendingExamRow(pendingExam: PendingExamination) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Text(
+            pendingExam.date ?: stringResource(R.string.records_pending),
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        pendingExam.notes?.let { notes ->
+            toSnippet(notes, 100)?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.outline,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Text(
+            stringResource(R.string.records_pending),
+            style = MaterialTheme.typography.labelSmall,
         )
     }
 }

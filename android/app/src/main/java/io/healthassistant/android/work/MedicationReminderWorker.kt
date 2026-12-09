@@ -22,8 +22,9 @@ import io.healthassistant.shared.data.displayName
 import io.healthassistant.shared.reminders.MedicationReminderPlanner
 import io.healthassistant.shared.reminders.ReminderMedication
 import kotlinx.coroutines.flow.first
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import org.koin.core.context.GlobalContext
-import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
 
 /**
@@ -52,7 +53,10 @@ class MedicationReminderWorker(
         if (!prefs.enabled) return Result.success()
 
         val meds = loadMedications(repo)
-        val now = LocalDateTime.now()
+        val now =
+            kotlin.time.Clock.System
+                .now()
+                .toLocalDateTime(TimeZone.currentSystemDefault())
         val decision =
             MedicationReminderPlanner.decide(
                 now = now,

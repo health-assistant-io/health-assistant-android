@@ -43,15 +43,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.android.R
+import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.ui.components.RichText
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.data.ClinicalEventDetail
 import io.healthassistant.shared.data.parseClinicalEventDetail
+import io.healthassistant.shared.sync.MutationOutcome
+import io.healthassistant.shared.sync.MutationQueue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.koin.compose.koinInject
 
 /** UI state for the clinical-event detail screen. */
 data class ClinicalEventDetailUiState(
@@ -59,12 +63,23 @@ data class ClinicalEventDetailUiState(
     val event: ClinicalEventDetail? = null,
     val error: Boolean = false,
     val loggingOccurrence: Boolean = false,
+    val mutationIssue: MutationIssue? = null,
 )
 
-/** R5 — owns the clinical-event detail flow: raw bridge detail → projection,
- *  occurrence logging with optimistic refetch. */
+/**
+ * R5 — owns the clinical-event detail flow: raw bridge detail → projection,
+ * occurrence logging with optimistic refetch.
+ *
+ * **Occurrence logging is online-only (BUG-012):** `POST
+ * /clinical-events/{id}/occurrences` appends a row per delivery and has no
+ * client idempotency key, so it must not enter the durable queue (a retry would
+ * duplicate the occurrence). It goes through [MutationQueue.attempt] instead —
+ * a transient failure surfaces "needs a connection" rather than silently
+ * dropping the tap. See `docs/dev/architecture.md`.
+ */
 class ClinicalEventDetailViewModel(
     private val client: BridgeClient,
+    private val queue: MutationQueue,
     private val eventId: String,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ClinicalEventDetailUiState())
@@ -77,25 +92,27 @@ class ClinicalEventDetailViewModel(
     fun reload() {
         _state.value = _state.value.copy(loading = _state.value.event == null, error = false)
         viewModelScope.launch {
+            val issue = _state.value.mutationIssue
             val next =
                 runCatching { client.getClinicalEventRaw(eventId) }
                     .mapCatching { parseClinicalEventDetail(it) }
                     .fold(
-                        onSuccess = { ClinicalEventDetailUiState(loading = false, event = it) },
-                        onFailure = { ClinicalEventDetailUiState(loading = false, error = true) },
+                        onSuccess = { ClinicalEventDetailUiState(loading = false, event = it, mutationIssue = issue) },
+                        onFailure = { ClinicalEventDetailUiState(loading = false, error = true, mutationIssue = issue) },
                     )
             _state.value = next
         }
     }
 
-    /** `POST /clinical-events/{id}/occurrences` then refetch. */
+    /** `POST /clinical-events/{id}/occurrences` then refetch — online-only, with
+     *  the failure surfaced instead of silently dropped. */
     fun logOccurrence(
         occurredAt: String,
         severity: String?,
         intensity: Int?,
         notes: String?,
     ) {
-        _state.value = _state.value.copy(loggingOccurrence = true)
+        _state.value = _state.value.copy(loggingOccurrence = true, mutationIssue = null)
         viewModelScope.launch {
             val payload =
                 buildJsonObject {
@@ -104,18 +121,36 @@ class ClinicalEventDetailViewModel(
                     intensity?.let { put("intensity", it) }
                     notes?.takeIf { it.isNotBlank() }?.let { put("notes", it) }
                 }
-            runCatching { client.addClinicalEventOccurrenceRaw(eventId, payload) }
+            val outcome =
+                runCatching {
+                    queue.attempt(
+                        "POST",
+                        "/clinical-events/$eventId/occurrences",
+                        payload.toString().encodeToByteArray(),
+                    )
+                }.getOrNull()
+            _state.value =
+                when (outcome) {
+                    null, is MutationOutcome.Rejected -> _state.value.copy(mutationIssue = MutationIssue.REJECTED)
+                    is MutationOutcome.Conflict -> _state.value.copy(mutationIssue = MutationIssue.CONFLICT)
+                    is MutationOutcome.RetryLater -> _state.value.copy(mutationIssue = MutationIssue.NEEDS_CONNECTION)
+                    is MutationOutcome.Queued, is MutationOutcome.Sent -> _state.value
+                }
             _state.value = _state.value.copy(loggingOccurrence = false)
-            reload()
+            // Only refetch when the occurrence landed; a failed online-only send
+            // must keep the event on screen and show the reason, not flip the
+            // whole detail into its load-error state.
+            if (outcome is MutationOutcome.Sent) reload()
         }
     }
 
     companion object {
         fun factory(
             client: BridgeClient,
+            queue: MutationQueue,
             eventId: String,
         ) = viewModelFactory {
-            initializer { ClinicalEventDetailViewModel(client, eventId) }
+            initializer { ClinicalEventDetailViewModel(client, queue, eventId) }
         }
     }
 }
@@ -129,10 +164,12 @@ fun ClinicalEventDetailRoute(
     eventId: String,
     onBack: () -> Unit,
 ) {
+    val queueProvider: MutationQueueProvider = koinInject()
+    val queue = remember(client) { queueProvider.forClient(client) }
     val vm: ClinicalEventDetailViewModel =
         viewModel(
             key = "event_detail_$eventId",
-            factory = ClinicalEventDetailViewModel.factory(client, eventId),
+            factory = ClinicalEventDetailViewModel.factory(client, queue, eventId),
         )
     val state by vm.state.collectAsStateWithLifecycle()
 
@@ -251,6 +288,14 @@ fun ClinicalEventDetailScreen(
                                     OccurrenceRow(occ)
                                     HorizontalDivider()
                                 }
+                        }
+                        state.mutationIssue?.let { issue ->
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                stringResource(issue.messageRes()),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                         Spacer(Modifier.height(96.dp))
                     }
