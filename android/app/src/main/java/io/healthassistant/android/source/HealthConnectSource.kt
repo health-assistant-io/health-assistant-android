@@ -2,15 +2,20 @@ package io.healthassistant.android.source
 
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
+import io.healthassistant.shared.source.DailyAggregation
+import io.healthassistant.shared.source.DailyTotal
 import io.healthassistant.shared.source.HcPermissionException
 import io.healthassistant.shared.source.HcReadLoop
 import io.healthassistant.shared.source.HcReader
@@ -22,7 +27,9 @@ import io.healthassistant.shared.time.SystemClock
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.TimeoutException
+import kotlin.reflect.KClass
 
 /**
  * Health Connect source adapter (Phase A of the health-connect-sync plan). Reads
@@ -52,13 +59,8 @@ class HealthConnectSource(
         val client = HealthConnectClient.getOrCreate(context)
         val reader =
             HcReader { type, sinceMs, untilMs ->
-                val filter =
-                    TimeRangeFilter.between(
-                        Instant.ofEpochMilli(sinceMs),
-                        Instant.ofEpochMilli(untilMs),
-                    )
                 try {
-                    readType(client, type, filter).also {
+                    readType(client, type, sinceMs, untilMs).also {
                         android.util.Log.i(TAG, "readType $type: ${it.size} samples")
                     }
                 } catch (e: CancellationException) {
@@ -77,11 +79,17 @@ class HealthConnectSource(
     private suspend fun readType(
         client: HealthConnectClient,
         type: HcType,
-        filter: TimeRangeFilter,
-    ): List<RawSample> =
-        when (type) {
+        sinceMs: Long,
+        untilMs: Long,
+    ): List<RawSample> {
+        val filter =
+            TimeRangeFilter.between(
+                Instant.ofEpochMilli(sinceMs),
+                Instant.ofEpochMilli(untilMs),
+            )
+        return when (type) {
             HcType.HEART_RATE -> readHeartRate(client, type, filter)
-            HcType.STEPS -> readSteps(client, type, filter)
+            HcType.STEPS -> readSteps(client, type, sinceMs, untilMs)
             HcType.WEIGHT -> readWeight(client, type, filter)
             HcType.OXYGEN_SATURATION -> readOxygenSaturation(client, type, filter)
             HcType.SLEEP_DURATION -> readSleep(client, type, filter)
@@ -92,9 +100,10 @@ class HealthConnectSource(
             HcType.BODY_TEMPERATURE -> readBodyTemperature(client, type, filter)
             HcType.RESPIRATION_RATE -> readRespirationRate(client, type, filter)
             HcType.HEIGHT -> readHeight(client, type, filter)
-            HcType.DISTANCE -> readDistance(client, type, filter)
-            HcType.CALORIES -> readCalories(client, type, filter)
+            HcType.DISTANCE -> readDistance(client, type, sinceMs, untilMs)
+            HcType.CALORIES -> readCalories(client, type, sinceMs, untilMs)
         }
+    }
 
     private suspend fun readHeartRate(
         client: HealthConnectClient,
@@ -117,18 +126,22 @@ class HealthConnectSource(
     private suspend fun readSteps(
         client: HealthConnectClient,
         type: HcType,
-        filter: TimeRangeFilter,
-    ): List<RawSample> {
-        val response = client.readRecords(ReadRecordsRequest(StepsRecord::class, filter))
-        return response.records.map { record ->
-            RawSample(
+        sinceMs: Long,
+        untilMs: Long,
+    ): List<RawSample> =
+        DailyAggregation.toSamples(
+            aggregatePerSource(
+                client = client,
+                recordType = StepsRecord::class,
+                metric = StepsRecord.COUNT_TOTAL,
                 hcType = type,
-                value = record.count.toDouble(),
                 unit = "count",
-                timestamp = record.endTime.toString(),
-            )
-        }
-    }
+                sinceMs = sinceMs,
+                untilMs = untilMs,
+                toDouble = { it.toDouble() },
+            ),
+            zoneOffsetMs(untilMs),
+        )
 
     private suspend fun readWeight(
         client: HealthConnectClient,
@@ -311,46 +324,105 @@ class HealthConnectSource(
     private suspend fun readDistance(
         client: HealthConnectClient,
         type: HcType,
-        filter: TimeRangeFilter,
-    ): List<RawSample> {
-        val response =
-            client.readRecords(
-                ReadRecordsRequest(
+        sinceMs: Long,
+        untilMs: Long,
+    ): List<RawSample> =
+        DailyAggregation.toSamples(
+            aggregatePerSource(
+                client = client,
+                recordType =
                     androidx.health.connect.client.records.DistanceRecord::class,
-                    filter,
-                ),
-            )
-        return response.records.map { record ->
-            RawSample(
+                metric =
+                    androidx.health.connect.client.records.DistanceRecord.DISTANCE_TOTAL,
                 hcType = type,
-                value = record.distance.inMeters,
                 unit = "m",
-                timestamp = record.endTime.toString(),
-            )
-        }
-    }
+                sinceMs = sinceMs,
+                untilMs = untilMs,
+                toDouble = { it.inMeters },
+            ),
+            zoneOffsetMs(untilMs),
+        )
 
     private suspend fun readCalories(
         client: HealthConnectClient,
         type: HcType,
-        filter: TimeRangeFilter,
-    ): List<RawSample> {
-        val response =
-            client.readRecords(
-                ReadRecordsRequest(
+        sinceMs: Long,
+        untilMs: Long,
+    ): List<RawSample> =
+        DailyAggregation.toSamples(
+            aggregatePerSource(
+                client = client,
+                recordType =
                     androidx.health.connect.client.records.TotalCaloriesBurnedRecord::class,
-                    filter,
-                ),
-            )
-        return response.records.map { record ->
-            RawSample(
+                metric =
+                    androidx.health.connect.client.records.TotalCaloriesBurnedRecord.ENERGY_TOTAL,
                 hcType = type,
-                value = record.energy.inKilocalories,
                 unit = "kcal",
-                timestamp = record.endTime.toString(),
+                sinceMs = sinceMs,
+                untilMs = untilMs,
+                toDouble = { it.inKilocalories },
+            ),
+            zoneOffsetMs(untilMs),
+        )
+
+    /**
+     * Aggregates [metric] per data origin over the read window. Health Connect
+     * does not group a single aggregate call by origin, so each origin is
+     * queried separately; [DailyAggregation] then de-duplicates the day instead
+     * of summing origins. The per-origin totals stay available in
+     * [DailyAggregation.resolve] for a future data-quality view; [RawSample] and
+     * the bridge wire model carry no source field yet, so it is not pushed.
+     */
+    private suspend fun <T : Record, V : Any> aggregatePerSource(
+        client: HealthConnectClient,
+        recordType: KClass<T>,
+        metric: AggregateMetric<V>,
+        hcType: HcType,
+        unit: String,
+        sinceMs: Long,
+        untilMs: Long,
+        toDouble: (V) -> Double,
+    ): List<DailyTotal> {
+        val filter =
+            TimeRangeFilter.between(
+                Instant.ofEpochMilli(sinceMs),
+                Instant.ofEpochMilli(untilMs),
             )
+        val origins =
+            client
+                .readRecords(ReadRecordsRequest(recordType, filter))
+                .records
+                .mapNotNull { it.metadata.dataOrigin }
+                .distinct()
+        return origins.mapNotNull { origin ->
+            val total =
+                client
+                    .aggregate(
+                        AggregateRequest(
+                            metrics = setOf(metric),
+                            timeRangeFilter = filter,
+                            dataOriginFilter = setOf(origin),
+                        ),
+                    )[metric]
+            total?.let {
+                DailyTotal(
+                    hcType = hcType,
+                    value = toDouble(it),
+                    unit = unit,
+                    startMs = sinceMs,
+                    endMs = untilMs,
+                    source = origin.packageName,
+                )
+            }
         }
     }
+
+    private fun zoneOffsetMs(atMs: Long): Long =
+        ZoneId
+            .systemDefault()
+            .rules
+            .getOffset(Instant.ofEpochMilli(atMs))
+            .totalSeconds * 1_000L
 
     private companion object {
         const val TAG = "HAHealthSource"
