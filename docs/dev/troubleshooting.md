@@ -129,7 +129,7 @@ confuse the runner.
 **Cause:** the client signed a different path/body form than the server verifies,
 or the `api_secret` doesn't match.
 **Fix:**
-1. Run `./gradlew :kotlin-sdk:test` — the `SigningParityTest` catches most
+1. Run `./gradlew --no-configuration-cache :kotlin-sdk:test` — the `SigningParityTest` catches most
    signing regressions (it asserts byte-for-byte parity with the Python
    `sign_request`).
 2. Confirm the server's `api_secret` matches what the app stored (re-scan the QR

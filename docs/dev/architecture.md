@@ -71,7 +71,7 @@ must implement are specified in
 |---|---|
 | `sync/` | Outbox + state machine (`PENDING → IN_FLIGHT → SYNCED | DEAD_LETTER`), `SyncCoordinator` (1000-record grouped batches, full-jitter backoff, dead-letter), `BridgeSyncSender`, `MutationQueue` (durable create/update/delete with typed outcomes + conflict policy), `HealthSyncPipeline` (source.read → mapper → enqueue) |
 | `healthconnect/` | `HcType` enum (13 types with LOINC codes), `RawSample`, `HealthConnectMapper` (HcType → `ClientRecord`) |
-| `source/` | `HealthDataSource` plugin contract + `ManualEntrySource` (queues readings for the next sync) |
+| `source/` | `HealthDataSource` plugin contract + `ManualEntrySource` (inert; manual readings are queued through the durable outbox) |
 | `onboarding/` | `ConnectionCredential` + QR / deep-link / manual parsers |
 | `data/` | `BridgeReads` (typed readers: examinations, observations, biomarkers, documents), `BridgeUploads`, `DocumentSummary`, `ExaminationSummary`, `HomeDashboardBuilder`, `DashboardLayout`, `ObservationCache` interface |
 | `data/cache/` | Cache contracts + rows: `ObservationCache`, `BiomarkerCache`, `ExaminationCache`, `DocumentCache`, `ClinicalRecordCache`, `NotificationCache`, `CacheMetaStore` (staleness) — connection-scoped, Room-backed reactive caches |
@@ -472,7 +472,7 @@ Four layers; only the bottom needs a device.
 
 | Layer | Scope | Command |
 |---|---|---|
-| JVM unit | `shared` (sync engine, mapper, onboarding), `kotlin-sdk` (HMAC parity) | `./gradlew :shared:jvmTest :kotlin-sdk:test` |
+| JVM unit | `shared` (sync engine, mapper, onboarding), `kotlin-sdk` (HMAC parity) | `./gradlew --no-configuration-cache :shared:jvmTest :kotlin-sdk:test` |
 | KMP native compile | `shared/commonMain` + `bridge-models` compile for `linuxX64` (proves the platform-neutral source set) | `./gradlew :shared:compileKotlinLinuxX64 :bridge-models:compileKotlinLinuxX64` |
 | JVM unit | `:app` (formatUploadStatus, VM logic) | `./gradlew :app:testDebugUnitTest` |
 | Instrumented | Compose UI, HC reads, Room | `./gradlew :app:connectedDebugAndroidTest` |

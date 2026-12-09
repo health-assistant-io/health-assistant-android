@@ -208,13 +208,13 @@ export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64   # JDK 25
 export ANDROID_HOME=$HOME/Android/Sdk
 cd app/android
 ./gradlew build                          # compile + app unit tests + ktlint + Lint
-./gradlew :shared:jvmTest :kotlin-sdk:test :shared:compileKotlinLinuxX64 :bridge-models:compileKotlinLinuxX64
+./gradlew --no-configuration-cache :shared:jvmTest :kotlin-sdk:test :shared:compileKotlinLinuxX64 :bridge-models:compileKotlinLinuxX64
 # ^ composite builds + KMP native compile are NOT wired into root `build` — run explicitly
 # The FULL gate is BOTH lines above. Koin DI linkage is runtime-only: the
 # on-device AppModuleResolutionTest (androidTest, no activity launch — MIUI-safe)
 # is the net that catches binding misses; run it when touching di/AppModule.kt.
 ./gradlew :app:testDebugUnitTest         # JVM unit tests (fast loop)
-./gradlew :shared:jvmTest :kotlin-sdk:test  # shared core + SDK
+./gradlew --no-configuration-cache :shared:jvmTest :kotlin-sdk:test  # shared core + SDK
 ./gradlew :app:ktlintFormat              # auto-format — RUN BEFORE committing
 ./gradlew :app:assembleDebug             # debug APK
 ./gradlew :app:assembleRelease           # release APK (R8 + resource shrinking, 7.5 MB)

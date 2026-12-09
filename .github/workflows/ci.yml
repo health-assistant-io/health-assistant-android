@@ -65,7 +65,13 @@ jobs:
           python3 ../scripts/check-shared-purity.py
 
       - name: Composite-build suites + KMP native compile (NOT wired into root `build`)
-        run: ./gradlew :shared:jvmTest :kotlin-sdk:test :shared:compileKotlinLinuxX64 :bridge-models:compileKotlinLinuxX64
+        # Gradle composite + configuration-cache race: creating the shared
+        # linuxX64 link task while configuring the included kotlin-sdk build can
+        # close project services ("project services has been closed"). The
+        # community workaround is to disable the configuration cache for this
+        # composite invocation; it is a few seconds, and it makes the gate
+        # deterministic.
+        run: ./gradlew --no-configuration-cache :shared:jvmTest :kotlin-sdk:test :shared:compileKotlinLinuxX64 :bridge-models:compileKotlinLinuxX64
 
       - name: Upload test reports on failure
         if: failure()

@@ -115,7 +115,7 @@ apply to the shared logic as-is.
   named CI step; the self-test proves it can fail.
 - `./gradlew :shared:compileKotlinLinuxX64 :bridge-models:compileKotlinLinuxX64`
   — the compiler refuses any platform import in `commonMain`.
-- `./gradlew :shared:jvmTest :kotlin-sdk:test` — behavior and golden vectors.
+- `./gradlew --no-configuration-cache :shared:jvmTest :kotlin-sdk:test` — behavior and golden vectors.
 
 ## Non-goals
 

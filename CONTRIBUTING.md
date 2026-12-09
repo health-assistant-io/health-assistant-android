@@ -32,7 +32,7 @@ export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64
 export ANDROID_HOME=$HOME/Android/Sdk
 
 ./gradlew build                           # compile + unit tests + ktlint + Android Lint
-./gradlew :shared:jvmTest :kotlin-sdk:test   # shared core + SDK (composite builds)
+./gradlew --no-configuration-cache :shared:jvmTest :kotlin-sdk:test   # shared core + SDK (composite builds)
 ./gradlew :app:testDebugUnitTest          # fast JVM unit-test loop
 ./gradlew :app:ktlintCheck                # formatting gate
 ./gradlew :app:connectedDebugAndroidTest  # instrumented / Compose UI tests (device)
