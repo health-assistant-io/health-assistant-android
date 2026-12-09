@@ -125,6 +125,8 @@ fun SyncSettingsDetailRoute(onBack: () -> Unit) {
         onSetHistoryWindow = controller.onSetHistoryWindow,
         onResetCursors = controller.onResetCursors,
         onBack = onBack,
+        historyPermissionGranted = controller.historyPermissionGranted,
+        onImportHistory = controller.onImportHistory,
     )
 }
 

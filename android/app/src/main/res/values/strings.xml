@@ -253,6 +253,13 @@
     <string name="settings_reread_history_title">Re-read history?</string>
     <string name="settings_reread_history_body">The next sync will re-read every enabled type from the start instead of resuming from the last read. Use this after a server wipe.</string>
     <string name="settings_reset">Reset</string>
+    <string name="settings_history_import_title">Import your history</string>
+    <string name="settings_history_import_help">Health Connect only shares the last 30 days unless you grant history access. Your chosen window is read in small pages; progress appears on the Sync screen.</string>
+    <string name="settings_history_importing">Importing history…</string>
+    <string name="settings_history_coverage_from">History from %1$s</string>
+    <string name="settings_history_install_only">From install only — readings older than 30 days aren\'t included.</string>
+    <string name="settings_history_import">Import history</string>
+    <string name="settings_history_grant">Grant history access</string>
 
     <!-- ============================================================ -->
     <!-- Sync (R3 — plain language; was "Monitoring")                  -->
@@ -264,6 +271,9 @@
     <string name="sync_progress_last_pass">Last sync: %1$d%% complete</string>
     <string name="sync_progress_idle">Nothing syncing right now.</string>
     <string name="sync_reading_window">Reading data from %1$s</string>
+    <string name="sync_history_importing">Importing history…</string>
+    <string name="sync_history_coverage_from">History from %1$s</string>
+    <string name="sync_history_from_install">History from install only (Health Connect 30-day limit)</string>
     <string name="sync_processed_of_total">Sent %1$d of %2$d</string>
     <string name="sync_eta_left">About %1$s left</string>
     <string name="sync_syncing">Syncing…</string>

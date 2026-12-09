@@ -84,6 +84,25 @@ class SyncSettingsRepository(
         store.edit { prefs -> prefs[HISTORY_WINDOW] = window.name }
     }
 
+    /** Mark a one-time history import as pending from [fromMs]. */
+    suspend fun beginHistoryImport(fromMs: Long) {
+        store.edit { prefs -> prefs[HISTORY_IMPORT_FROM] = fromMs }
+    }
+
+    /**
+     * Finish the import identified by [fromMs]: clear the pending marker and
+     * persist the actual coverage floor so the UI can show "history from …".
+     * Ignores a stale completion from an earlier import that has been replaced.
+     */
+    suspend fun completeHistoryImport(fromMs: Long) {
+        store.edit { prefs ->
+            if (prefs[HISTORY_IMPORT_FROM] == fromMs) {
+                prefs.remove(HISTORY_IMPORT_FROM)
+                prefs[HISTORY_COVERAGE_FROM] = fromMs
+            }
+        }
+    }
+
     /** Update the per-type cursor (= last successful read epoch-ms). */
     suspend fun setCursor(
         type: HcType,
@@ -128,6 +147,8 @@ class SyncSettingsRepository(
                     this[HISTORY_WINDOW]?.let { name -> runCatching { SyncHistoryWindow.valueOf(name) }.getOrNull() }
                         ?: SyncHistoryWindow.LAST_7_DAYS
                 ),
+            historyImportFromMs = this[HISTORY_IMPORT_FROM],
+            historyCoverageFromMs = this[HISTORY_COVERAGE_FROM],
         )
     }
 
@@ -141,5 +162,7 @@ class SyncSettingsRepository(
         val BACKGROUND_READS = booleanPreferencesKey("background_reads")
         val BATTERY_WHITELIST = booleanPreferencesKey("battery_whitelist")
         val HISTORY_WINDOW = stringPreferencesKey("history_window")
+        val HISTORY_IMPORT_FROM = longPreferencesKey("history_import_from")
+        val HISTORY_COVERAGE_FROM = longPreferencesKey("history_coverage_from")
     }
 }

@@ -99,7 +99,8 @@ onboarding.
 Connection card (switch between saved connections, disconnect), the mode
 pick, **Readings & sync** (per-source results, sync now, dead-letter
 management), **Sync settings** (Health Connect types, frequency, history
-window), **Data & storage** (Advanced — cached-data sizes, clear actions),
+window, one-time history import with its honest "history from" date), **Data
+& storage** (Advanced — cached-data sizes, clear actions),
 **Privacy** (app lock: biometric or PIN, 60s grace), Accessibility, and
 About.
 

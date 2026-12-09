@@ -5,8 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.healthassistant.android.settings.SyncSettings
+import io.healthassistant.android.settings.SyncSettingsRepository
 import io.healthassistant.android.source.HealthConnectSource
 import io.healthassistant.android.work.SyncScheduler
+import org.koin.compose.koinInject
 
 /**
  * Stateful owner of the Sync screen (R3; was MonitoringRoute). Thin shim: the
@@ -31,6 +34,8 @@ fun SyncRoute(
                 ),
         )
     val state by vm.state.collectAsStateWithLifecycle()
+    val settingsRepository: SyncSettingsRepository = koinInject()
+    val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = SyncSettings())
 
     SyncScreen(
         monitor = state.monitor,
@@ -41,5 +46,7 @@ fun SyncRoute(
         onRetryAllFailed = vm::retryAllFailed,
         onClearPending = vm::clearPending,
         onBack = onBack,
+        historyCoverageFromMs = settings.historyCoverageFromMs,
+        historyImportPending = settings.historyImportFromMs != null,
     )
 }

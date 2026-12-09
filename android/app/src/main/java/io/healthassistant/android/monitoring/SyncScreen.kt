@@ -52,6 +52,8 @@ fun SyncScreen(
     onRetryAllFailed: (() -> Unit)? = null,
     onClearPending: (() -> Unit)? = null,
     onBack: () -> Unit,
+    historyCoverageFromMs: Long? = null,
+    historyImportPending: Boolean = false,
 ) {
     var showDetails by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -104,6 +106,18 @@ fun SyncScreen(
 
             Spacer(Modifier.height(16.dp))
             ProgressCard(monitor)
+
+            Spacer(Modifier.height(8.dp))
+            Text(
+                when {
+                    historyImportPending -> stringResource(R.string.sync_history_importing)
+                    historyCoverageFromMs != null ->
+                        stringResource(R.string.sync_history_coverage_from, formatDate(historyCoverageFromMs))
+                    else -> stringResource(R.string.sync_history_from_install)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
 
             Spacer(Modifier.height(16.dp))
             FlowRow(
@@ -200,6 +214,8 @@ private fun statusLabel(status: SyncStatus): String =
     }
 
 private fun formatTime(epochMs: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(epochMs))
+
+private fun formatDate(epochMs: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(epochMs))
 
 @Composable
 private fun ProgressCard(monitor: SyncMonitor) {

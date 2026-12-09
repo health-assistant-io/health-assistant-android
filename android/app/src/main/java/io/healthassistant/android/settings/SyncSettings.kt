@@ -20,6 +20,12 @@ import io.healthassistant.shared.healthconnect.HcType
  * @param historyWindow how far back the first sync reads from Health Connect
  *   (default [SyncHistoryWindow.LAST_7_DAYS]). After the first sync the cursor
  *   handles incremental "new data only" regardless of this setting.
+ * @param historyImportFromMs floor of an in-flight one-time history import, or
+ *   null when none is pending. Set only after the user grants the history
+ *   permission and taps import; cleared when the read reaches the present.
+ * @param historyCoverageFromMs the oldest date actually covered by the last
+ *   completed history import ("history from <date>"), or null when the app is
+ *   still in the default from-install (30-day) behavior.
  */
 data class SyncSettings(
     val sourceEnabled: Map<String, Boolean> = mapOf(SOURCE_HEALTH_CONNECT to true),
@@ -28,6 +34,8 @@ data class SyncSettings(
     val backgroundReadsEnabled: Boolean = false,
     val batteryOptimizationWhitelisted: Boolean = false,
     val historyWindow: SyncHistoryWindow = SyncHistoryWindow.LAST_7_DAYS,
+    val historyImportFromMs: Long? = null,
+    val historyCoverageFromMs: Long? = null,
 ) {
     /** Is the Health Connect source enabled? Convenience for the UI. */
     val healthConnectEnabled: Boolean

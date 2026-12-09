@@ -46,6 +46,13 @@ weight, blood pressure, blood glucose, temperature, SpO₂, sleep, and more —
 13 types). Grant the ones you want; each type can also be toggled later in
 **Profile → Sync settings → Health Connect types**.
 
+Health Connect only shares roughly the **last 30 days** with the app by
+default. To bring older readings in, use **Profile → Sync settings → Import
+your history** and grant history access as a separate step. The import reads
+your chosen window in small pages, and the Sync screen shows the date your
+history actually starts. If you decline, the app keeps the from-install
+(30-day) window and says so.
+
 Nothing is read without your say-so, and nothing leaves your instance —
 readings sync directly from the phone to *your* server, encrypted in
 transit, HMAC-signed per request.

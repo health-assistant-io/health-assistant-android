@@ -197,6 +197,13 @@
     <string name="settings_reread_history_title">Επανάγνωση ιστορικού;</string>
     <string name="settings_reread_history_body">Ο επόμενος συγχρονισμός θα ξαναδιαβάσει όλους τους ενεργούς τύπους από την αρχή αντί να συνεχίσει από το τελευταίο σημείο. Χρησιμοποιήστε το μετά από επαναφορά διακομιστή.</string>
     <string name="settings_reset">Επαναφορά</string>
+    <string name="settings_history_import_title">Εισαγωγή ιστορικού</string>
+    <string name="settings_history_import_help">Το Health Connect μοιράζεται μόνο τις τελευταίες 30 ημέρες, εκτός αν παραχωρήσετε πρόσβαση στο ιστορικό. Το επιλεγμένο διάστημα διαβάζεται σε μικρά τμήματα· η πρόοδος εμφανίζεται στην οθόνη Συγχρονισμού.</string>
+    <string name="settings_history_importing">Εισαγωγή ιστορικού…</string>
+    <string name="settings_history_coverage_from">Ιστορικό από %1$s</string>
+    <string name="settings_history_install_only">Μόνο από την εγκατάσταση — δεν περιλαμβάνονται μετρήσεις παλαιότερες από 30 ημέρες.</string>
+    <string name="settings_history_import">Εισαγωγή ιστορικού</string>
+    <string name="settings_history_grant">Παραχώρηση πρόσβασης ιστορικού</string>
 
     <string name="sync_title">Συγχρονισμός</string>
     <string name="sync_pending_line">Αναμονή αποστολής: %1$d</string>
@@ -205,6 +212,9 @@
     <string name="sync_progress_last_pass">Τελευταίος συγχρονισμός: %1$d%% ολοκληρώθηκε</string>
     <string name="sync_progress_idle">Κανένας συγχρονισμός σε εξέλιξη.</string>
     <string name="sync_reading_window">Ανάγνωση δεδομένων από %1$s</string>
+    <string name="sync_history_importing">Εισαγωγή ιστορικού…</string>
+    <string name="sync_history_coverage_from">Ιστορικό από %1$s</string>
+    <string name="sync_history_from_install">Ιστορικό μόνο από την εγκατάσταση (όριο 30 ημερών του Health Connect)</string>
     <string name="sync_processed_of_total">Στάλθηκαν %1$d από %2$d</string>
     <string name="sync_eta_left">Απομένουν περίπου %1$s</string>
     <string name="sync_syncing">Συγχρονισμός…</string>

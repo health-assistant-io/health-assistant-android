@@ -78,8 +78,13 @@ class SyncWorker(
         val sources = registry?.syncEnabled(settings ?: SyncSettings()).orEmpty()
         val nowMs = System.currentTimeMillis()
         // How far back the first sync reads (user-selectable; default 7 days).
-        // The walking-window read still bounds each pass to 1 day regardless.
-        val backfillFloor = (settings?.historyWindow ?: SyncHistoryWindow.LAST_7_DAYS).floorEpochMs(nowMs)
+        // A pending one-time history import overrides the window until the read
+        // reaches the present. The walking-window read still bounds each pass to
+        // 1 day regardless.
+        val pendingHistoryImportFromMs = settings?.historyImportFromMs
+        val backfillFloor =
+            pendingHistoryImportFromMs
+                ?: (settings?.historyWindow ?: SyncHistoryWindow.LAST_7_DAYS).floorEpochMs(nowMs)
 
         // Per-type tally + live progress, updated each batch.
         val perTypeSynced = mutableMapOf<HcType, Int>()
@@ -106,6 +111,9 @@ class SyncWorker(
         //    reading windows within this run until one yields data or the cursor
         //    catches up. HC reads are local, so walking empty days is fast.
         var readMore = false
+        // A pending import completes only when Health Connect's cursor caught
+        // up to now. A backlog-skipped or interrupted pass leaves it pending.
+        var historyImportCaughtUp = true
         val initialPending = outbox.pendingCount()
         monitorRepo?.recordSyncResult(SOURCE_HC, emptyMap(), SyncStatus.Reading)
         if (initialPending <= READ_RESUME_THRESHOLD) {
@@ -146,15 +154,24 @@ class SyncWorker(
                         caughtUp = result.newCursors.all { it.value >= nowMs }
                         if (result.enqueued > 0) break // found data → drain it this run
                     }
-                    if (!caughtUp) readMore = true
+                    if (!caughtUp) {
+                        readMore = true
+                        if (source.id == SOURCE_HC) historyImportCaughtUp = false
+                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "source ${source.id} read failed: ${e.javaClass.simpleName}: ${e.message}", e)
+                    if (source.id == SOURCE_HC) historyImportCaughtUp = false
                     monitorRepo?.recordSyncResult(source.id, emptyMap(), SyncStatus.Error(e.message ?: e.javaClass.simpleName))
                 }
             }
         } else {
             readMore = true // backlog still large — skip the read, just drain.
+            historyImportCaughtUp = false
         }
+
+        pendingHistoryImportFromMs
+            ?.takeIf { historyImportCaughtUp && settings.healthConnectEnabled }
+            ?.let { fromMs -> settingsRepo.completeHistoryImport(fromMs) }
 
         // 2. Drain the outbox (the backlog + anything the read just enqueued).
         val total = outbox.pendingCount()
