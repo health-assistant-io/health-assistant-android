@@ -6,6 +6,10 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Builds against core `v0.14.0-rc.4`** — the pinned core release for CI and release builds (reference ranges, unit normalization, blood-pressure identity, ops baseline).
+
 ### Added
 
 - **Shareable diagnostics from Profile › Sync** — a preview-first export built from an explicit allowlist (app version/code, Android API level, sync counters and status classes, dead-letter counts and reason classes, error classes and timings). Names, record ids, filenames, free text, health values and tokens never enter the bundle, and nothing is uploaded by the app.
