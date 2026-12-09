@@ -330,6 +330,10 @@
     <string name="allergies_add_failed">Δεν ήταν δυνατή η προσθήκη της αλλεργίας.</string>
     <string name="allergies_delete_confirm">Διαγραφή %1$s;</string>
     <string name="allergies_delete_failed">Δεν ήταν δυνατή η διαγραφή της αλλεργίας.</string>
+    <string name="records_pending">Σε εκκρεμότητα — δεν έχει συγχρονιστεί ακόμη</string>
+    <string name="mutation_conflict">Αυτή η εγγραφή άλλαξε στον διακομιστή. Ανανεώστε και δοκιμάστε ξανά.</string>
+    <string name="mutation_rejected">Ο διακομιστής απέρριψε αυτή την αλλαγή.</string>
+    <string name="mutation_needs_connection">Απαιτείται σύνδεση. Δοκιμάστε ξανά όταν είστε συνδεδεμένοι.</string>
 
     <string name="vaccines_title">Εμβόλια</string>
     <string name="vaccines_empty">Κανένα καταγεγραμμένο εμβόλιο.</string>

@@ -64,7 +64,7 @@ export ANDROID_HOME=$HOME/Android/Sdk
 cd android
 ./gradlew build                    # full gate (compile + unit tests + ktlint + Android Lint)
 ./gradlew :app:testDebugUnitTest   # JVM unit tests (fast loop)
-./gradlew :shared:test             # KMP shared core
+./gradlew :shared:jvmTest          # KMP shared core (jvm target)
 ./gradlew :app:ktlintFormat        # auto-format — RUN BEFORE committing
 ./gradlew :app:assembleDebug       # build the debug APK
 ./gradlew :app:installDebug        # install on a connected device

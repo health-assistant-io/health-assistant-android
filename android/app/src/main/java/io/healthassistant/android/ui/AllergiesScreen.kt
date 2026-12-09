@@ -33,12 +33,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.healthassistant.android.R
+import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.data.PullSyncRepository
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.data.cache.RoomCaches
@@ -46,6 +48,7 @@ import io.healthassistant.android.data.repository.BridgeClinicalRecordGateway
 import io.healthassistant.android.ui.components.DetailRow
 import io.healthassistant.android.ui.components.RecordDetailSheet
 import io.healthassistant.android.ui.components.StaleChipSlot
+import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.bridge.Allergy
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.data.cache.CacheDomain
@@ -68,13 +71,16 @@ fun AllergiesRoute(
     val pullSync: PullSyncRepository = koinInject()
     val db: ObservationDatabase = koinInject()
     val connectivity: ConnectivityProvider = koinInject()
+    val queueProvider: MutationQueueProvider = koinInject()
+    val context = LocalContext.current
+    val queue = remember(client) { queueProvider.forClient(client) }
     val caches = remember(client) { RoomCaches(db, client.integrationId) }
     val repo =
         remember(client) {
             ClinicalRecordRepository(caches.records, BridgeClinicalRecordGateway(client), connectivity, caches.meta)
         }
     val vm: AllergiesViewModel =
-        viewModel(factory = AllergiesViewModel.factory(client, repo, pullSync))
+        viewModel(factory = AllergiesViewModel.factory(queue, repo, { SyncScheduler.syncNow(context) }, pullSync))
     val state by vm.state.collectAsStateWithLifecycle()
     val staleMeta by caches.meta.observe(CacheDomain.ALLERGIES).collectAsStateWithLifecycle(initialValue = null)
     val online = rememberConnectivity() == Connectivity.Online
@@ -103,6 +109,8 @@ fun AllergiesScreen(
     var showAdd by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Allergy?>(null) }
     var selected by remember { mutableStateOf<Allergy?>(null) }
+    val mutationMessage = state.mutationIssue?.let { stringResource(it.messageRes()) }
+    val pendingLabel = stringResource(R.string.records_pending)
 
     Scaffold(
         topBar = {
@@ -125,13 +133,13 @@ fun AllergiesScreen(
             when {
                 state.loading ->
                     CircularProgressIndicator(Modifier.align(Alignment.Center))
-                state.error != null && state.allergies.isEmpty() ->
+                state.error != null && state.allergies.isEmpty() && state.pending.isEmpty() ->
                     Text(
                         state.error ?: "",
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.align(Alignment.Center).padding(24.dp),
                     )
-                state.allergies.isEmpty() ->
+                state.allergies.isEmpty() && state.pending.isEmpty() ->
                     Text(
                         stringResource(R.string.allergies_empty),
                         style = MaterialTheme.typography.bodyLarge,
@@ -140,6 +148,25 @@ fun AllergiesScreen(
                 else ->
                     LazyColumn(Modifier.fillMaxSize()) {
                         item { StaleChipSlot(meta = staleMeta, online = online, onRetry = onRetry) }
+                        items(state.pending, key = { "pending-${it.id}" }) { allergy ->
+                            val meta =
+                                buildList {
+                                    allergy.criticality?.takeIf { it.isNotBlank() }?.let {
+                                        add(it.replaceFirstChar(Char::uppercase))
+                                    }
+                                    add(pendingLabel)
+                                }
+                            ListItem(
+                                headlineContent = {
+                                    Text(
+                                        allergy.name.ifBlank { stringResource(R.string.records_pending) },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                supportingContent = { Text(meta.joinToString(" · "), maxLines = 1) },
+                            )
+                        }
                         items(state.allergies, key = { it.id }) { allergy ->
                             val name = allergy.displayName ?: allergy.id
                             ListItem(
@@ -175,8 +202,8 @@ fun AllergiesScreen(
                         }
                     }
             }
-            state.error?.let { err ->
-                if (!state.loading && state.allergies.isNotEmpty()) {
+            (state.error ?: mutationMessage)?.let { err ->
+                if (!state.loading && (state.allergies.isNotEmpty() || state.pending.isNotEmpty())) {
                     Text(
                         err,
                         color = MaterialTheme.colorScheme.error,

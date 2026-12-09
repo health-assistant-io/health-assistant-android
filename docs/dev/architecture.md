@@ -59,13 +59,19 @@ Health-Assistant/                         # parent (NOT a git repo)
 
 ## 3. Module structure
 
-### `app/shared/` (KMP shared core — pure Kotlin, JVM-tested)
+### `app/shared/` (KMP shared core — `commonMain` + `jvmMain`)
+
+`commonMain` is platform-neutral and compiles for `jvm()` + `linuxX64()`;
+JVM-only I/O (`BridgeClient`, `BridgeSyncSender`, `BridgeReads`/`BridgeUploads`,
+repositories) lives in `jvmMain`. The boundary and the ports a second platform
+must implement are specified in
+[`docs/MOBILE_PLATFORM_CONTRACT.md`](../MOBILE_PLATFORM_CONTRACT.md).
 
 | Package | Responsibility |
 |---|---|
-| `sync/` | Outbox + state machine (`PENDING → IN_FLIGHT → SYNCED | DEAD_LETTER`), `SyncCoordinator` (1000-record grouped batches, full-jitter backoff, dead-letter), `BridgeSyncSender`, `HealthSyncPipeline` (source.read → mapper → enqueue) |
+| `sync/` | Outbox + state machine (`PENDING → IN_FLIGHT → SYNCED | DEAD_LETTER`), `SyncCoordinator` (1000-record grouped batches, full-jitter backoff, dead-letter), `BridgeSyncSender`, `MutationQueue` (durable create/update/delete with typed outcomes + conflict policy), `HealthSyncPipeline` (source.read → mapper → enqueue) |
 | `healthconnect/` | `HcType` enum (13 types with LOINC codes), `RawSample`, `HealthConnectMapper` (HcType → `ClientRecord`) |
-| `source/` | `HealthDataSource` plugin contract + `ManualEntrySource` (queues readings for the next sync) |
+| `source/` | `HealthDataSource` plugin contract + `ManualEntrySource` (inert; manual readings are queued through the durable outbox) |
 | `onboarding/` | `ConnectionCredential` + QR / deep-link / manual parsers |
 | `data/` | `BridgeReads` (typed readers: examinations, observations, biomarkers, documents), `BridgeUploads`, `DocumentSummary`, `ExaminationSummary`, `HomeDashboardBuilder`, `DashboardLayout`, `ObservationCache` interface |
 | `data/cache/` | Cache contracts + rows: `ObservationCache`, `BiomarkerCache`, `ExaminationCache`, `DocumentCache`, `ClinicalRecordCache`, `NotificationCache`, `CacheMetaStore` (staleness) — connection-scoped, Room-backed reactive caches |
@@ -108,7 +114,49 @@ PENDING ──▶ IN_FLIGHT ──▶ SYNCED        (success → delete row)
   Batched (1000 records merged into one `SyncPayload`).
 - **LARGE** (document uploads): drained one-at-a-time from a content
   reference (local file path), NOT the bytes — so retries don't re-load
-  megabytes into memory.
+  megabytes into memory. Staged upload bytes are encrypted at rest with
+  `EncryptedFile` (Keystore `ha_db_master_key`, AES-256-GCM) and decrypted only
+  in memory at drain time; the staged file is deleted when the item settles
+  (synced or dead-lettered).
+
+### Mutation queue and conflict policy (BUG-012)
+
+User mutations go through `MutationQueue` rather than calling the bridge inline.
+**Medications, allergies and examination creates are wired (C0.5), as are
+document uploads (LARGE lane) and destructive exam/document actions
+(online-only).** Every mutation gets a **client-generated UUID** as its outbox id
+(the idempotency key); `create`/`update`/`delete` return a typed
+`MutationOutcome` and `status(id)` exposes the id, state and any conflict for the
+Sync screen.
+
+**Pending rows survive a process restart.** The ViewModel's pending list is not
+the source of truth: on `init`, medications, allergies and examinations seed
+their "pending" rows from the outbox with a payload-free query
+(`OutboxStore.pendingPreviews(pathPrefix, limit)` → `PendingPreview(id, method,
+path, createdAt)`). Only the id and route are read — never the body/PHI — so a
+restarted app still shows that a create is queued. If the row drained while the
+app was closed it is gone from the store and disappears on the first refresh;
+a row still PENDING stays visible.
+
+- **Creates — client-wins.** Always queued. `create(path, buildBody)` generates the
+  client UUID and passes it to `buildBody` so it is the item id *and* the body's
+  idempotency key; a retried create is a no-op server-side.
+- **Edits — server-wins with a visible conflict.** Attempted immediately. A
+  `409`/`412` returns `Conflict` and is not queued, so a stale local edit never
+  overwrites the server; the caller refetches. A transient failure queues the
+  edit, and if the retry later conflicts the coordinator dead-letters it with the
+  status code in `MutationStatus.deadReason` (`conflict = true`).
+- **Deletes — online-only by default.** A transient failure returns `RetryLater`
+  and is not persisted; a caller that explicitly wants an offline delete passes
+  `queue = true`. A `404` is an idempotent success.
+- **Only idempotent mutations enter the queue.** A route qualifies when the
+  bridge dedups on a client `id`/`client_request_id` (examination, medication,
+  allergy and clinical-event creates; updates and deletes keyed by row id).
+  Clinical-event **occurrences** (`POST /clinical-events/{id}/occurrences`)
+  append a row per delivery and have no client idempotency key, so they stay
+  **online-only** via `MutationQueue.attempt`: a transient failure surfaces
+  "needs a connection" instead of being queued (a retry would duplicate the
+  occurrence and is not persisted).
 
 ### The drain loop
 
@@ -282,6 +330,16 @@ observable. BiometricPrompt auto-fires when biometrics are enrolled; a
   `EncryptedSharedPreferences` (Keystore-backed master key — see
   `DatabaseKeyProvider`). The plaintext `SqliteOutboxStore` was migrated to
   `RoomOutboxStore` via a one-shot, row-preserving `DatabaseMigrator`.
+  A legacy `ha_db_key_plain` passphrase is migrated into the encrypted store and
+  deleted from plaintext before use; if the Keystore is unavailable and no
+  legacy key exists, key resolution **fails closed** (`secure storage
+  unavailable`) instead of creating a new plaintext key (BUG-012). If the
+  Keystore is unavailable but a legacy key exists, it is served **degraded**:
+  kept on disk (no data loss), logged without key material, and exposed via
+  `DatabaseKeyProvider.secureStorageDegraded`; migration retries next launch.
+- **Staged document uploads** (`filesDir/ha_uploads`) are encrypted at rest with
+  `androidx.security.crypto.EncryptedFile` (AES-256-GCM, `ha_db_master_key`) and
+  deleted when the LARGE outbox item syncs or dead-letters (BUG-012).
 - **`allowBackup=false`** — health data never backs up to Google Drive.
 
 ### In transit
@@ -414,7 +472,8 @@ Four layers; only the bottom needs a device.
 
 | Layer | Scope | Command |
 |---|---|---|
-| JVM unit | `shared` (sync engine, mapper, onboarding), `kotlin-sdk` (HMAC parity) | `./gradlew :shared:test :kotlin-sdk:test` |
+| JVM unit | `shared` (sync engine, mapper, onboarding), `kotlin-sdk` (HMAC parity) | `./gradlew --no-configuration-cache :shared:jvmTest :kotlin-sdk:test` |
+| KMP native compile | `shared/commonMain` + `bridge-models` compile for `linuxX64` (proves the platform-neutral source set) | `./gradlew :shared:compileKotlinLinuxX64 :bridge-models:compileKotlinLinuxX64` |
 | JVM unit | `:app` (formatUploadStatus, VM logic) | `./gradlew :app:testDebugUnitTest` |
 | Instrumented | Compose UI, HC reads, Room | `./gradlew :app:connectedDebugAndroidTest` |
 | Backend | Bridge paths (DB-backed, cross-patient isolation) | `cd core/backend && pytest tests/test_bridge_*.py` |

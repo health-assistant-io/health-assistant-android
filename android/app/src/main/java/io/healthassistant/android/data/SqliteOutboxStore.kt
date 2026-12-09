@@ -10,6 +10,7 @@ import io.healthassistant.shared.sync.OutboxItem
 import io.healthassistant.shared.sync.OutboxLane
 import io.healthassistant.shared.sync.OutboxStatus
 import io.healthassistant.shared.sync.OutboxStore
+import io.healthassistant.shared.sync.PendingPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -218,6 +219,36 @@ class SqliteOutboxStore(
                                 path = c.getString(2),
                                 attempts = c.getInt(3),
                                 deadReason = c.getString(4),
+                            )
+                    }
+                    list
+                }
+        }
+
+    override suspend fun pendingPreviews(
+        pathPrefix: String,
+        limit: Int,
+    ): List<PendingPreview> =
+        withContext(Dispatchers.IO) {
+            readableDatabase
+                .query(
+                    "outbox",
+                    arrayOf("id", "method", "path", "created_at"),
+                    "status=? AND path LIKE ?",
+                    arrayOf(OutboxStatus.PENDING.name, "$pathPrefix%"),
+                    null,
+                    null,
+                    "created_at ASC",
+                    limit.toString(),
+                ).use { c ->
+                    val list = mutableListOf<PendingPreview>()
+                    while (c.moveToNext()) {
+                        list +=
+                            PendingPreview(
+                                id = c.getString(0),
+                                method = c.getString(1),
+                                path = c.getString(2),
+                                createdAt = c.getLong(3),
                             )
                     }
                     list

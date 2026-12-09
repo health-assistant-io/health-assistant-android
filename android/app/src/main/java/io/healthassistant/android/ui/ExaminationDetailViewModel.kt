@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.android.data.DocumentOpener
+import io.healthassistant.android.data.DocumentUploadResult
+import io.healthassistant.android.data.DocumentUploader
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.data.BridgeReads
 import io.healthassistant.shared.data.DocumentSummary
@@ -15,7 +17,10 @@ import io.healthassistant.shared.data.repository.DocumentByteRepository
 import io.healthassistant.shared.data.repository.DocumentRepository
 import io.healthassistant.shared.data.repository.ExaminationRepository
 import io.healthassistant.shared.data.repository.RefreshOutcome
-import kotlinx.coroutines.Dispatchers
+import io.healthassistant.shared.sync.MutationOutcome
+import io.healthassistant.shared.sync.MutationQueue
+import io.healthassistant.shared.sync.OutboxStatus
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,7 +28,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonObject
 
 /**
@@ -40,6 +44,16 @@ data class ExaminationDetailUiState(
     val docText: DocumentTextState? = null,
     /** Live extraction pipeline state while processing (R6). */
     val extraction: ExtractionStatusState? = null,
+    /** Document uploads the durable LARGE lane accepted but has not drained. */
+    val pendingUploads: List<PendingUpload> = emptyList(),
+    /** A destructive action that could not run (never silently swallowed). */
+    val mutationIssue: MutationIssue? = null,
+)
+
+/** A queued (or restart-seeded) document upload rendered as a pending row. */
+data class PendingUpload(
+    val id: String,
+    val filename: String? = null,
 )
 
 /** State of the per-document extracted-text sheet. */
@@ -87,6 +101,9 @@ class ExaminationDetailViewModel(
     private val docRepo: DocumentRepository,
     private val byteRepo: DocumentByteRepository,
     private val examId: String,
+    private val queue: MutationQueue,
+    private val uploadQueue: DocumentUploader,
+    private val drainAfterQueue: () -> Unit = {},
 ) : ViewModel() {
     // Outcome of the most recent document refresh; null until the first one
     // settles (drives Loading → Loaded/Error for an empty doc cache).
@@ -94,6 +111,8 @@ class ExaminationDetailViewModel(
     private val thumbnails = MutableStateFlow<Map<String, ByteArray>>(emptyMap())
     private val docText = MutableStateFlow<DocumentTextState?>(null)
     private val extraction = MutableStateFlow<ExtractionStatusState?>(null)
+    private val pendingUploads = MutableStateFlow<List<PendingUpload>>(emptyList())
+    private val mutationIssue = MutableStateFlow<MutationIssue?>(null)
 
     val state: StateFlow<ExaminationDetailUiState> =
         combine(
@@ -103,6 +122,8 @@ class ExaminationDetailViewModel(
             thumbnails,
             docText,
             extraction,
+            pendingUploads,
+            mutationIssue,
         ) { values ->
             @Suppress("UNCHECKED_CAST")
             val exam = values[0] as ExaminationSummary?
@@ -115,6 +136,10 @@ class ExaminationDetailViewModel(
             val thumbs = values[3] as Map<String, ByteArray>
             val text = values[4] as DocumentTextState?
             val extractionStatus = values[5] as ExtractionStatusState?
+
+            @Suppress("UNCHECKED_CAST")
+            val uploads = values[6] as List<PendingUpload>
+            val issue = values[7] as MutationIssue?
             val docState =
                 when {
                     docs.isNotEmpty() -> DocListState.Loaded
@@ -129,11 +154,16 @@ class ExaminationDetailViewModel(
                 thumbnails = thumbs,
                 docText = text,
                 extraction = extractionStatus,
+                pendingUploads = uploads,
+                mutationIssue = issue,
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, ExaminationDetailUiState())
 
     init {
-        reload()
+        viewModelScope.launch {
+            seedPendingUploads()
+            reload()
+        }
     }
 
     /** Refresh the exam detail + document caches from the bridge (no-op on
@@ -143,6 +173,7 @@ class ExaminationDetailViewModel(
         viewModelScope.launch {
             docOutcome.value = docRepo.refreshForExam(examId)
             examRepo.refreshDetail(examId)
+            settlePendingUploads()
             pollExtractionOnce()
             // Lazy-load image thumbnails — bounded to the first 8 image docs.
             val imageDocs =
@@ -248,34 +279,54 @@ class ExaminationDetailViewModel(
      *  the Route pops back to Records. */
     fun deleteExam(onDeleted: () -> Unit) {
         viewModelScope.launch {
-            runCatching { client.requestText("DELETE", "/examinations/$examId") }
-                .onSuccess {
+            mutationIssue.value = null
+            when (queue.delete("/examinations/$examId")) {
+                is MutationOutcome.Sent -> {
                     examRepo.onDeleted(examId)
                     onDeleted()
                 }
+                is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
+                is MutationOutcome.Rejected -> mutationIssue.value = MutationIssue.REJECTED
+                is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
+                is MutationOutcome.Queued -> Unit
+            }
         }
     }
 
     /** `DELETE /documents/{id}` — hard delete. Drops the cached row + any
      *  downloaded bytes instantly, then refreshes (picks up extraction-status
-     *  changes on the exam). */
+     *  changes on the exam). Online-only: a transient failure surfaces
+     *  "needs connection" and is never queued. */
     fun deleteDocument(docId: String) {
         viewModelScope.launch {
-            runCatching { client.requestText("DELETE", "/documents/$docId") }
-                .onSuccess {
+            mutationIssue.value = null
+            when (queue.delete("/documents/$docId")) {
+                is MutationOutcome.Sent -> {
                     docRepo.onDeleted(docId)
                     byteRepo.onDeleted(docId)
                     reload()
                 }
+                is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
+                is MutationOutcome.Rejected -> mutationIssue.value = MutationIssue.REJECTED
+                is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
+                is MutationOutcome.Queued -> Unit
+            }
         }
     }
 
-    /** `POST /documents/{id}/extract` — trigger OCR/NLP. Reloads so the
-     *  status chip reflects "Processing". */
+    /** `POST /documents/{id}/extract` — trigger OCR/NLP. Online-only: a
+     *  transient failure surfaces "needs connection". Reloads on success so
+     *  the status chip reflects "Processing". */
     fun reExtractDocument(docId: String) {
         viewModelScope.launch {
-            runCatching { client.requestText("POST", "/documents/$docId/extract") }
-                .onSuccess { reload() }
+            mutationIssue.value = null
+            when (queue.attempt("POST", "/documents/$docId/extract", ByteArray(0))) {
+                is MutationOutcome.Sent -> reload()
+                is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
+                is MutationOutcome.Rejected -> mutationIssue.value = MutationIssue.REJECTED
+                is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
+                is MutationOutcome.Queued -> Unit
+            }
         }
     }
 
@@ -326,61 +377,71 @@ class ExaminationDetailViewModel(
         }
     }
 
-    /** Upload a picked file as a document attached to this exam. Called from
-     *  the Route after the file picker returns a Uri. Does the ContentResolver
-     *  read + the base64 upload + reloads the doc list on success. */
+    /** Copy a picked file into durable storage and enqueue it on the LARGE
+     *  lane (BUG-012). Offline picks survive a process restart; the row shows
+     *  as pending until the drain confirms the client id. */
     fun uploadDocument(
         uri: android.net.Uri,
         context: Context,
     ) {
         viewModelScope.launch {
-            val resolver = context.contentResolver
-            val bytes =
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        resolver.openInputStream(uri)?.use { it.readBytes() }
-                            ?: error("Couldn't read the file.")
-                    }
-                }.getOrNull()
-            if (bytes == null) {
-                Toast.makeText(context, "Couldn't read the file.", Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            if (bytes.size.toLong() > MAX_UPLOAD_BYTES) {
-                Toast.makeText(context, "File too large (25 MB cap).", Toast.LENGTH_LONG).show()
-                return@launch
-            }
-            val filename =
-                withContext(Dispatchers.IO) {
-                    resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                        if (it.moveToFirst()) it.getString(0) else null
-                    }
-                } ?: "upload.bin"
-            val contentType = resolver.getType(uri)
-            runCatching {
-                io.healthassistant.shared.data.BridgeUploads.uploadDocument(
-                    client = client,
-                    examId = examId,
-                    filename = filename,
-                    content = bytes,
-                    clientRequestId =
-                        java.util.UUID
-                            .randomUUID()
-                            .toString(),
-                    contentType = contentType,
-                    includeInExtraction = false,
-                )
-            }.onSuccess {
-                Toast.makeText(context, "Uploaded $filename", Toast.LENGTH_SHORT).show()
-                reload()
-            }.onFailure { e ->
-                Toast.makeText(context, "Upload failed: ${e.message}", Toast.LENGTH_LONG).show()
+            mutationIssue.value = null
+            when (val result = uploadQueue.enqueue(examId, uri, context.contentResolver)) {
+                is DocumentUploadResult.Queued -> {
+                    pendingUploads.value = pendingUploads.value + PendingUpload(result.id, result.filename)
+                    Toast.makeText(context, "Queued ${result.filename}", Toast.LENGTH_SHORT).show()
+                    drainAfterQueue()
+                    awaitDrained(result.id)
+                }
+                DocumentUploadResult.TooLarge ->
+                    Toast.makeText(context, "File too large (25 MB cap).", Toast.LENGTH_LONG).show()
+                is DocumentUploadResult.Failed ->
+                    Toast.makeText(context, "Upload failed: ${result.message}", Toast.LENGTH_LONG).show()
             }
         }
     }
 
+    private suspend fun awaitDrained(id: String) {
+        for (attempt in 0 until DRAIN_POLL_ATTEMPTS) {
+            delay(DRAIN_POLL_INTERVAL_MS)
+            val status = queue.status(id)
+            if (status == null || status.status == OutboxStatus.DEAD_LETTER) break
+        }
+        reload()
+    }
+
+    /** Restore the pending upload rows the durable outbox still holds after a
+     *  process restart (payload-free: only the client id survives). */
+    private suspend fun seedPendingUploads() {
+        val stored =
+            queue
+                .pending("/examinations/$examId/documents")
+                .filter { it.method == "POST" }
+                .filter { preview -> pendingUploads.value.none { it.id == preview.id } }
+        if (stored.isEmpty()) return
+        pendingUploads.value = pendingUploads.value + stored.map { PendingUpload(it.id, filename = null) }
+    }
+
+    /** Reconcile pending rows with the outbox: a drained row disappears and a
+     *  dead-lettered upload surfaces as a visible conflict/rejection. */
+    private suspend fun settlePendingUploads() {
+        if (pendingUploads.value.isEmpty()) return
+        val kept = mutableListOf<PendingUpload>()
+        for (row in pendingUploads.value) {
+            val status = queue.status(row.id)
+            when {
+                status == null -> Unit
+                status.status == OutboxStatus.DEAD_LETTER ->
+                    mutationIssue.value = if (status.conflict) MutationIssue.CONFLICT else MutationIssue.REJECTED
+                else -> kept += row
+            }
+        }
+        pendingUploads.value = kept
+    }
+
     companion object {
-        private const val MAX_UPLOAD_BYTES = 25L * 1024 * 1024
+        private const val DRAIN_POLL_ATTEMPTS = 10
+        private const val DRAIN_POLL_INTERVAL_MS = 400L
 
         fun factory(
             client: BridgeClient,
@@ -388,8 +449,22 @@ class ExaminationDetailViewModel(
             docRepo: DocumentRepository,
             byteRepo: DocumentByteRepository,
             examId: String,
+            queue: MutationQueue,
+            uploadQueue: DocumentUploader,
+            drainAfterQueue: () -> Unit = {},
         ) = viewModelFactory {
-            initializer { ExaminationDetailViewModel(client, examRepo, docRepo, byteRepo, examId) }
+            initializer {
+                ExaminationDetailViewModel(
+                    client,
+                    examRepo,
+                    docRepo,
+                    byteRepo,
+                    examId,
+                    queue,
+                    uploadQueue,
+                    drainAfterQueue,
+                )
+            }
         }
     }
 }

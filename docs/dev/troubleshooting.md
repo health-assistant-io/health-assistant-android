@@ -85,7 +85,7 @@ Gotchas in order of how often they bite:
   Developer Options → **Background activity launch** (MIUI-optimization). If it
   still hangs, **fall back to `installDebug` + uiautomator** (§4) — that is the
   reliable verification path for this device. The JVM tests
-  (`:app:testDebugUnitTest`, `:shared:test`) and the build gate run fine.
+  (`:app:testDebugUnitTest`, `:shared:jvmTest`) and the build gate run fine.
 
 ### 6. Instrumented tests always run the same credential flow
 Compose tests use `createComposeRule()` + `setContent` (never
@@ -129,7 +129,7 @@ confuse the runner.
 **Cause:** the client signed a different path/body form than the server verifies,
 or the `api_secret` doesn't match.
 **Fix:**
-1. Run `./gradlew :kotlin-sdk:test` — the `SigningParityTest` catches most
+1. Run `./gradlew --no-configuration-cache :kotlin-sdk:test` — the `SigningParityTest` catches most
    signing regressions (it asserts byte-for-byte parity with the Python
    `sign_request`).
 2. Confirm the server's `api_secret` matches what the app stored (re-scan the QR

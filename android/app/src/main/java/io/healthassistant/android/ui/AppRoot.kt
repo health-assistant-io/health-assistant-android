@@ -31,6 +31,7 @@ import io.healthassistant.android.R
 import io.healthassistant.android.alerts.AlertEngineHost
 import io.healthassistant.android.data.ConnectionRepository
 import io.healthassistant.android.data.CredentialStore
+import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.data.ServerReachabilityMonitor
 import io.healthassistant.android.debug.DebugCommand
 import io.healthassistant.android.debug.DebugDriver
@@ -53,9 +54,10 @@ import io.healthassistant.android.work.PushRegistration
 import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.healthconnect.HcType
+import io.healthassistant.shared.healthconnect.HealthConnectMapper
 import io.healthassistant.shared.healthconnect.RawSample
 import io.healthassistant.shared.onboarding.ConnectionCredential
-import io.healthassistant.shared.source.ManualEntrySource
+import io.healthassistant.shared.sync.SyncItems
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -84,7 +86,7 @@ fun AppRoot(
     val onboardingPrefs: OnboardingPrefsRepository = koinInject()
     val uiPrefsRepository: UiPreferencesRepository = koinInject()
     val syncSettingsRepository: SyncSettingsRepository = koinInject()
-    val manualSource: ManualEntrySource = koinInject()
+    val queueProvider: MutationQueueProvider = koinInject()
     val alertEngineHost: AlertEngineHost = koinInject()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -104,6 +106,7 @@ fun AppRoot(
         remember(activeCred) {
             activeCred?.let { BridgeClient(it.baseUrl, it.integrationId, it.apiSecret) }
         }
+    val queue = remember(client) { client?.let { queueProvider.forClient(it) } }
     val connected = activeCred != null
 
     val online = rememberConnectivity() == Connectivity.Online
@@ -292,7 +295,7 @@ fun AppRoot(
                             val type = HcType.entries.firstOrNull { it.code == command.code }
                             if (type != null) {
                                 scope.launch {
-                                    manualSource.submit(
+                                    val sample =
                                         RawSample(
                                             hcType = type,
                                             value = command.value,
@@ -303,8 +306,10 @@ fun AppRoot(
                                                     .minus(
                                                         java.time.Duration.ofDays(command.daysAgo),
                                                     ).toString(),
-                                        ),
-                                    )
+                                        )
+                                    queue?.create("/sync") {
+                                        SyncItems.recordBody("0.1", "manual", HealthConnectMapper.map(sample))
+                                    }
                                     SyncScheduler.syncNow(context)
                                 }
                             }
