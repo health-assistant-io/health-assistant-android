@@ -21,6 +21,10 @@ updates:
       # Toolchain pins are deliberate (AGENTS.md): bump in a dedicated,
       # fully re-gated change, not automatically.
       - dependency-name: "com.android.application"
+      # Dependabot reports the version-catalog alias for AGP, and the Kotlin
+      # DSL accessor for the serialization plugin, instead of the module ids.
+      - dependency-name: "agp"
+      - dependency-name: "plugin.serialization"
       - dependency-name: "org.jetbrains.kotlin.android"
       - dependency-name: "org.jetbrains.kotlin.multiplatform"
       - dependency-name: "org.jetbrains.kotlin.plugin.compose"
