@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.healthassistant.android.data.cache.ObservationDatabase
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -20,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
 
 /**
  * BUG-012 — the plaintext → encrypted outbox migration must never delete the
@@ -49,6 +51,28 @@ class DatabaseMigratorTest {
         PreferenceDataStoreFactory.create(produceFile = { File(tmpFolder.newFolder(), "migrator_test.preferences_pb") })
 
     private fun oldOutboxFile(): File = context.getDatabasePath(DatabaseMigrator.OLD_OUTBOX)
+
+    private fun cacheFile(): File = context.getDatabasePath("ha_observations.db")
+
+    /** A real SQLite file at the old cache path; [encrypted] flips the header so
+     *  it no longer matches the plaintext magic (a stand-in for the SQLCipher DB). */
+    private fun writeCacheFile(encrypted: Boolean) {
+        val file = cacheFile()
+        file.parentFile?.mkdirs()
+        file.delete()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { cache ->
+            cache.execSQL("CREATE TABLE pending (id TEXT)")
+            cache.execSQL("INSERT INTO pending VALUES ('row-1')")
+        }
+        if (encrypted) {
+            RandomAccessFile(file, "rw").use { raf ->
+                raf.seek(0)
+                val first = raf.read()
+                raf.seek(0)
+                raf.write(first xor 0xFF)
+            }
+        }
+    }
 
     private fun writeLegacyOutbox(vararg rows: LegacyRow) {
         val file = oldOutboxFile()
@@ -140,6 +164,35 @@ class DatabaseMigratorTest {
 
             assertFalse(oldOutboxFile().exists())
             assertTrue("a fresh install is done without touching Room", DatabaseMigrator.isDone(store))
+        }
+
+    @Test
+    fun `a retry with done forced false keeps the encrypted cache db and deletes a plaintext cache`() =
+        runBlocking {
+            // First launch: the pre-migration cache is plaintext, so it is deleted.
+            writeCacheFile(encrypted = false)
+            DatabaseMigrator.migrateIfNeeded(context, dataStore = dataStore()) {
+                error("no old outbox expected")
+            }
+            assertFalse("the old plaintext cache is deleted", cacheFile().exists())
+
+            // After the copy the cache path holds the SQLCipher/Room DB. Simulate a
+            // relaunch with DONE false (fresh DataStore) and no old outbox.
+            writeCacheFile(encrypted = true)
+            val encryptedBytes = cacheFile().readBytes()
+            assertTrue(
+                "the stand-in encrypted DB carries its rows",
+                String(encryptedBytes, Charsets.ISO_8859_1).contains("row-1"),
+            )
+
+            val retryStore = dataStore()
+            DatabaseMigrator.migrateIfNeeded(context, dataStore = retryStore) {
+                error("no old outbox on the retry")
+            }
+
+            assertTrue("the encrypted Room DB must survive the retry", cacheFile().exists())
+            assertArrayEquals("its rows must survive untouched", encryptedBytes, cacheFile().readBytes())
+            assertTrue("the retry completes", DatabaseMigrator.isDone(retryStore))
         }
 
     private data class LegacyRow(

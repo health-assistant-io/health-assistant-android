@@ -40,12 +40,21 @@ private val Context.dbMigratorDataStore: DataStore<Preferences> by preferencesDa
  * rather than skipping it: a skipped row would be a silent data loss. A missing
  * old outbox file is a success (fresh install).
  *
+ * Ordering matters: [DONE] is written immediately after a clean copy and **before**
+ * the old plaintext outbox is deleted, so a crash between the two leaves a
+ * marked-done migration and never re-enters the cache-delete path with the
+ * encrypted Room DB in place. Deleting the old file is best-effort — a leftover
+ * plaintext outbox is harmless. The cache delete is also header-guarded: only a
+ * file whose first bytes are the plaintext `SQLite format 3\0` magic is treated
+ * as the old cache, never the SQLCipher/Room file.
+ *
  * Guarded by a DataStore flag so it runs exactly once after a clean copy.
  */
 object DatabaseMigrator {
     internal const val OLD_OUTBOX = "ha_outbox.db"
     private const val OLD_CACHE = "ha_observations.db"
     private const val TAG = "DatabaseMigrator"
+    private val PLAINTEXT_SQLITE_HEADER = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
 
     private val DONE = booleanPreferencesKey("encrypted_v1_done")
 
@@ -64,10 +73,11 @@ object DatabaseMigrator {
         if (dataStore.data.first()[DONE] == true) return
 
         // 1. Drop the plaintext cache BEFORE Room opens it (non-authoritative).
+        //    Header-guarded so a retry can never delete the SQLCipher/Room file.
         deleteOldCacheFiles(context)
 
-        // 2. Copy the plaintext outbox (authoritative). Delete it only after the
-        //    rows are safely in the encrypted store.
+        // 2. Copy the plaintext outbox (authoritative). Keep the file until the
+        //    copy has succeeded and DONE is written.
         val oldOutbox = context.getDatabasePath(OLD_OUTBOX)
         if (oldOutbox.exists()) {
             val rows =
@@ -83,12 +93,18 @@ object DatabaseMigrator {
                 warn("insert", e)
                 return
             }
+        }
+
+        // 3. Mark done BEFORE deleting the old outbox: a crash between the copy
+        //    and here must not re-enter the cache-delete path with the encrypted
+        //    Room DB now living at the old cache path.
+        dataStore.edit { it[DONE] = true }
+
+        // 4. Best-effort cleanup; a leftover plaintext outbox is harmless.
+        if (oldOutbox.exists()) {
             oldOutbox.delete()
             File("${oldOutbox.path}-journal").delete()
         }
-
-        // 3. Only a complete copy (or no old file) marks the migration done.
-        dataStore.edit { it[DONE] = true }
     }
 
     /** True once the one-shot migration completed cleanly (test seam). */
@@ -132,10 +148,22 @@ object DatabaseMigrator {
         Log.w(TAG, "plaintext outbox migration $stage failed (${e.javaClass.simpleName}); keeping the file for the next launch")
     }
 
-    /** The observation cache is non-authoritative — drop the plaintext file. */
+    /** The observation cache is non-authoritative — drop the plaintext file, but
+     *  only when its header proves it is the old plaintext SQLite DB. The
+     *  SQLCipher/Room DB does not start with the plaintext magic and must be
+     *  left alone (defense in depth for any retry path). */
     private fun deleteOldCacheFiles(context: Context) {
+        val cache = context.getDatabasePath(OLD_CACHE)
+        if (!hasPlaintextSqliteHeader(cache)) return
         listOf(OLD_CACHE, "$OLD_CACHE-wal", "$OLD_CACHE-shm", "$OLD_CACHE-journal").forEach { name ->
             context.getDatabasePath(name).delete()
         }
+    }
+
+    private fun hasPlaintextSqliteHeader(file: File): Boolean {
+        if (!file.exists() || file.length() < PLAINTEXT_SQLITE_HEADER.size) return false
+        val header = ByteArray(PLAINTEXT_SQLITE_HEADER.size)
+        val read = file.inputStream().use { it.read(header) }
+        return read == PLAINTEXT_SQLITE_HEADER.size && header.contentEquals(PLAINTEXT_SQLITE_HEADER)
     }
 }
