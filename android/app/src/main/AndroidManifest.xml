@@ -28,6 +28,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- BUG-017: needed to ask for the Doze exemption so the periodic sync
+         worker survives aggressive OEM power management. The user initiates
+         the request from Sync settings; nothing is requested at launch. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Phase B.4 app-lock: BiometricPrompt (face/fingerprint). The permission
          is "normal" protection (no runtime prompt needed) but must be declared
          for the biometric API to enroll. -->
@@ -39,6 +43,13 @@
         <package android:name="com.google.android.apps.healthdata" />
         <intent>
             <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+        </intent>
+        <!-- BUG-017: resolve the battery-optimization screens before launching. -->
+        <intent>
+            <action android:name="android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS" />
         </intent>
         <!-- Phase A documents: needed so PackageManager.queryIntentActivities
              can find a viewer for a tapped document (PDF / image / etc.) on

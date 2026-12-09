@@ -13,10 +13,9 @@ import io.healthassistant.shared.healthconnect.HcType
  *   a type on at runtime requests its `HealthPermission`.
  * @param syncIntervalMinutes periodic sync cadence in minutes; `0` = manual only
  *   (no periodic [io.healthassistant.android.work.SyncWorker]).
- * @param backgroundReadsEnabled Android 14+ Health Connect background-read API
- *   toggle. Below API 34 the UI disables this.
- * @param batteryOptimizationWhitelisted whether the user granted the Doze
- *   whitelist (avoids aggressive OEM kills of the periodic worker).
+ * @param batteryOptimizationWhitelisted the live system state
+ *   (`PowerManager.isIgnoringBatteryOptimizations`), surfaced for the UI and
+ *   not persisted — the system owns it ([BatteryOptimization]).
  * @param historyWindow how far back the first sync reads from Health Connect
  *   (default [SyncHistoryWindow.LAST_7_DAYS]). After the first sync the cursor
  *   handles incremental "new data only" regardless of this setting.
@@ -31,7 +30,6 @@ data class SyncSettings(
     val sourceEnabled: Map<String, Boolean> = mapOf(SOURCE_HEALTH_CONNECT to true),
     val enabledTypes: Set<HcType> = setOf(HcType.HEART_RATE, HcType.STEPS),
     val syncIntervalMinutes: Int = INTERVAL_DEFAULT,
-    val backgroundReadsEnabled: Boolean = false,
     val batteryOptimizationWhitelisted: Boolean = false,
     val historyWindow: SyncHistoryWindow = SyncHistoryWindow.LAST_7_DAYS,
     val historyImportFromMs: Long? = null,

@@ -32,8 +32,6 @@ class SyncSettingsRepositoryTest {
             repo.setEnabledTypes(emptySet())
             repo.setSourceEnabled(SyncSettings.SOURCE_HEALTH_CONNECT, true)
             repo.setSyncIntervalMinutes(SyncSettings.INTERVAL_DEFAULT)
-            repo.setBackgroundReadsEnabled(false)
-            repo.setBatteryOptimizationWhitelisted(false)
         }
 
     @After
@@ -50,8 +48,6 @@ class SyncSettingsRepositoryTest {
             val settings = repo.current()
             assertTrue(settings.healthConnectEnabled)
             assertEquals(SyncSettings.INTERVAL_DEFAULT, settings.syncIntervalMinutes)
-            assertFalse(settings.backgroundReadsEnabled)
-            assertFalse(settings.batteryOptimizationWhitelisted)
         }
 
     @Test
@@ -86,16 +82,6 @@ class SyncSettingsRepositoryTest {
                 repo.setSyncIntervalMinutes(minutes)
                 assertEquals(minutes, repo.current().syncIntervalMinutes)
             }
-        }
-
-    @Test
-    fun advanced_flags_round_trip() =
-        runBlocking {
-            repo.setBackgroundReadsEnabled(true)
-            repo.setBatteryOptimizationWhitelisted(true)
-            val reloaded = repo.current()
-            assertTrue(reloaded.backgroundReadsEnabled)
-            assertTrue(reloaded.batteryOptimizationWhitelisted)
         }
 
     @Test

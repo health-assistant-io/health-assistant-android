@@ -191,8 +191,9 @@
     <string name="settings_types_heading">Τύποι δεδομένων (Health Connect)</string>
     <string name="settings_synced_count">%1$d συγχρονισμένα</string>
     <string name="settings_none_dash">—</string>
-    <string name="settings_background_reads">Αναγνώσεις στο παρασκήνιο (Android 14+)</string>
     <string name="settings_battery_whitelist">Εξαίρεση από βελτιστοποίηση μπαταρίας</string>
+    <string name="settings_battery_whitelisted_on">Επιτρέπεται — το σύστημα μπορεί να διατηρεί τον συγχρονισμό στο παρασκήνιο.</string>
+    <string name="settings_battery_whitelisted_off">Δεν επιτρέπεται — πατήστε για να το ζητήσετε από το σύστημα ή ανοίξτε τις ρυθμίσεις μπαταρίας.</string>
     <string name="settings_reread_history">Επανάγνωση ιστορικού</string>
     <string name="settings_reread_history_title">Επανάγνωση ιστορικού;</string>
     <string name="settings_reread_history_body">Ο επόμενος συγχρονισμός θα ξαναδιαβάσει όλους τους ενεργούς τύπους από την αρχή αντί να συνεχίσει από το τελευταίο σημείο. Χρησιμοποιήστε το μετά από επαναφορά διακομιστή.</string>

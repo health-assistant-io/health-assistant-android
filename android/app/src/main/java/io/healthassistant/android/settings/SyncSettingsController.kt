@@ -1,6 +1,14 @@
 package io.healthassistant.android.settings
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -29,8 +37,7 @@ class SyncSettingsController(
     val onRequestTypePermission: (Set<String>) -> Unit,
     val onImportHistory: () -> Unit,
     val onSetInterval: (Int) -> Unit,
-    val onSetBackgroundReads: (Boolean) -> Unit,
-    val onSetBatteryWhitelist: (Boolean) -> Unit,
+    val onRequestBatteryWhitelist: () -> Unit,
     val onSetHistoryWindow: (SyncHistoryWindow) -> Unit,
     val onResetCursors: () -> Unit,
 )
@@ -61,6 +68,12 @@ fun rememberSyncSettingsController(
     var historyPermissionGranted by remember { mutableStateOf(false) }
     var importAfterGrant by remember { mutableStateOf(false) }
     var pendingType by remember { mutableStateOf<HcType?>(null) }
+    var batteryWhitelisted by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
+
+    val batteryWhitelistLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            batteryWhitelisted = isIgnoringBatteryOptimizations(context)
+        }
 
     LaunchedEffect(Unit) {
         sourceAvailable = HealthConnectSource(context).isAvailable()
@@ -115,7 +128,7 @@ fun rememberSyncSettingsController(
         }
 
     return SyncSettingsController(
-        settings = settings,
+        settings = settings.copy(batteryOptimizationWhitelisted = batteryWhitelisted),
         sourceAvailable = sourceAvailable,
         historyPermissionGranted = historyPermissionGranted,
         onToggleSource = { enabled ->
@@ -146,11 +159,10 @@ fun rememberSyncSettingsController(
                 SyncScheduler.schedulePeriodic(context, minutes)
             }
         },
-        onSetBackgroundReads = { enabled ->
-            scope.launch { repository.setBackgroundReadsEnabled(enabled) }
-        },
-        onSetBatteryWhitelist = { whitelisted ->
-            scope.launch { repository.setBatteryOptimizationWhitelisted(whitelisted) }
+        onRequestBatteryWhitelist = {
+            requestBatteryWhitelistIntent(context)?.let { intent ->
+                runCatching { batteryWhitelistLauncher.launch(intent) }
+            }
         },
         onSetHistoryWindow = { window ->
             scope.launch { repository.setHistoryWindow(window) }
@@ -159,4 +171,93 @@ fun rememberSyncSettingsController(
             scope.launch { repository.resetCursors() }
         },
     )
+}
+
+private fun isIgnoringBatteryOptimizations(context: Context): Boolean =
+    (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)
+        ?.isIgnoringBatteryOptimizations(context.packageName) == true
+
+private fun canResolve(
+    context: Context,
+    intent: Intent,
+): Boolean = context.packageManager.resolveActivity(intent, 0) != null
+
+private fun oemBatterySettingsIntent(context: Context): Intent? {
+    val manufacturer = Build.MANUFACTURER.lowercase()
+    val components =
+        when (manufacturer) {
+            "xiaomi" ->
+                listOf(
+                    ComponentName(
+                        "com.miui.securitycenter",
+                        "com.miui.permcenter.autostart.AutoStartManagementActivity",
+                    ),
+                    ComponentName(
+                        "com.miui.powerkeeper",
+                        "com.miui.powerkeeper.ui.HiddenAppsConfigActivity",
+                    ),
+                )
+            "huawei" ->
+                listOf(
+                    ComponentName(
+                        "com.huawei.systemmanager",
+                        "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+                    ),
+                )
+            "oppo" ->
+                listOf(
+                    ComponentName(
+                        "com.coloros.safecenter",
+                        "com.coloros.safecenter.permission.startup.StartupAppListActivity",
+                    ),
+                )
+            "oneplus" ->
+                listOf(
+                    ComponentName(
+                        "com.oneplus.security",
+                        "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity",
+                    ),
+                )
+            "vivo" ->
+                listOf(
+                    ComponentName(
+                        "com.vivo.permissionmanager",
+                        "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+                    ),
+                )
+            "samsung" ->
+                listOf(
+                    ComponentName(
+                        "com.samsung.android.lool",
+                        "com.samsung.android.sm.ui.battery.BatteryActivity",
+                    ),
+                )
+            else -> emptyList()
+        }
+    return components
+        .map { Intent().setComponent(it) }
+        .firstOrNull { canResolve(context, it) }
+}
+
+private fun requestBatteryWhitelistIntent(context: Context): Intent? {
+    val exemption =
+        Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:${context.packageName}"),
+        )
+    val systemSettings = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+    val oemSettings = oemBatterySettingsIntent(context)
+    val status =
+        BatteryOptimization.decide(
+            isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations(context),
+            canRequestExemption = canResolve(context, exemption),
+            canOpenSystemSettings = canResolve(context, systemSettings),
+            hasOemSettings = oemSettings != null,
+        )
+    return when (status.action) {
+        BatteryOptimization.Action.REQUEST_EXEMPTION -> exemption
+        BatteryOptimization.Action.OPEN_SYSTEM_SETTINGS -> systemSettings
+        BatteryOptimization.Action.OPEN_OEM_SETTINGS -> oemSettings
+        BatteryOptimization.Action.NONE -> null
+    }
 }

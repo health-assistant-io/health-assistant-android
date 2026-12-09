@@ -247,8 +247,9 @@
     <string name="settings_types_heading">Data types (Health Connect)</string>
     <string name="settings_synced_count">%1$d synced</string>
     <string name="settings_none_dash">—</string>
-    <string name="settings_background_reads">Background reads (Android 14+)</string>
     <string name="settings_battery_whitelist">Battery optimization whitelist</string>
+    <string name="settings_battery_whitelisted_on">Allowed — the system may keep background sync running.</string>
+    <string name="settings_battery_whitelisted_off">Not allowed — tap to ask the system, or open your device\'s battery settings.</string>
     <string name="settings_reread_history">Re-read history</string>
     <string name="settings_reread_history_title">Re-read history?</string>
     <string name="settings_reread_history_body">The next sync will re-read every enabled type from the start instead of resuming from the last read. Use this after a server wipe.</string>

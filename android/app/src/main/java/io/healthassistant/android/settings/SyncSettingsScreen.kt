@@ -113,8 +113,7 @@ fun SyncSettingsContent(
     onToggleType: (HcType, Boolean) -> Unit,
     onRequestTypePermission: (Set<String>) -> Unit,
     onSetInterval: (Int) -> Unit,
-    onSetBackgroundReads: (Boolean) -> Unit,
-    onSetBatteryWhitelist: (Boolean) -> Unit,
+    onRequestBatteryWhitelist: () -> Unit,
     onSetHistoryWindow: (SyncHistoryWindow) -> Unit,
     onResetCursors: () -> Unit,
     historyPermissionGranted: Boolean = false,
@@ -209,10 +208,8 @@ fun SyncSettingsContent(
         AdvancedCard(
             expanded = advancedOpen,
             onToggle = { advancedOpen = !advancedOpen },
-            onSetBackgroundReads = onSetBackgroundReads,
-            onSetBatteryWhitelist = onSetBatteryWhitelist,
+            onRequestBatteryWhitelist = onRequestBatteryWhitelist,
             onRereadHistory = { showResetConfirm = true },
-            backgroundReadsEnabled = settings.backgroundReadsEnabled,
             batteryWhitelisted = settings.batteryOptimizationWhitelisted,
         )
     }
@@ -269,10 +266,8 @@ private fun formatDate(epochMs: Long): String = DateFormat.getDateInstance(DateF
 private fun AdvancedCard(
     expanded: Boolean,
     onToggle: () -> Unit,
-    onSetBackgroundReads: (Boolean) -> Unit,
-    onSetBatteryWhitelist: (Boolean) -> Unit,
+    onRequestBatteryWhitelist: () -> Unit,
     onRereadHistory: () -> Unit,
-    backgroundReadsEnabled: Boolean,
     batteryWhitelisted: Boolean,
 ) {
     Card(Modifier.fillMaxWidth()) {
@@ -301,14 +296,20 @@ private fun AdvancedCard(
             AnimatedVisibility(visible = expanded) {
                 Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                     ToggleRow(
-                        label = stringResource(R.string.settings_background_reads),
-                        checked = backgroundReadsEnabled,
-                        onCheckedChange = onSetBackgroundReads,
-                    )
-                    ToggleRow(
                         label = stringResource(R.string.settings_battery_whitelist),
                         checked = batteryWhitelisted,
-                        onCheckedChange = onSetBatteryWhitelist,
+                        onCheckedChange = { want -> if (want && !batteryWhitelisted) onRequestBatteryWhitelist() },
+                    )
+                    Text(
+                        stringResource(
+                            if (batteryWhitelisted) {
+                                R.string.settings_battery_whitelisted_on
+                            } else {
+                                R.string.settings_battery_whitelisted_off
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline,
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedButton(onClick = onRereadHistory) { Text(stringResource(R.string.settings_reread_history)) }
@@ -333,8 +334,7 @@ fun SyncSettingsScreen(
     onToggleType: (HcType, Boolean) -> Unit,
     onRequestTypePermission: (Set<String>) -> Unit,
     onSetInterval: (Int) -> Unit,
-    onSetBackgroundReads: (Boolean) -> Unit,
-    onSetBatteryWhitelist: (Boolean) -> Unit,
+    onRequestBatteryWhitelist: () -> Unit,
     onSetHistoryWindow: (SyncHistoryWindow) -> Unit,
     onResetCursors: () -> Unit,
     onBack: () -> Unit,
@@ -357,8 +357,7 @@ fun SyncSettingsScreen(
             onToggleType = onToggleType,
             onRequestTypePermission = onRequestTypePermission,
             onSetInterval = onSetInterval,
-            onSetBackgroundReads = onSetBackgroundReads,
-            onSetBatteryWhitelist = onSetBatteryWhitelist,
+            onRequestBatteryWhitelist = onRequestBatteryWhitelist,
             onSetHistoryWindow = onSetHistoryWindow,
             onResetCursors = onResetCursors,
             historyPermissionGranted = historyPermissionGranted,
