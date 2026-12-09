@@ -4,12 +4,13 @@ import io.healthassistant.bridge.SyncPayload
 import io.healthassistant.shared.data.ObservationCode
 import io.healthassistant.shared.data.ObservationPoint
 import io.healthassistant.shared.sync.OutboxItem
+import io.healthassistant.shared.time.SystemClock
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneOffset
 
 /** The comparison an [AlertRule] applies to each new reading. */
 enum class AlertOp { GT, LT, GE, LE, OUT_OF_RANGE }
@@ -80,7 +81,7 @@ data class AlertRule(
     fun evaluate(
         point: ObservationPoint,
         history: List<ObservationPoint>,
-        nowEpochMs: Long = System.currentTimeMillis(),
+        nowEpochMs: Long = SystemClock.nowMs(),
     ): Breach? {
         if (!enabled || !isValid()) return null
         val value = point.chartValue ?: return null
@@ -130,13 +131,12 @@ data class Breach(
 
 /** Best-effort ISO-8601 → epoch ms: full instants and date-only strings. */
 internal fun String.toEpochMsOrNull(): Long? {
-    runCatching { return Instant.parse(this).toEpochMilli() }
+    runCatching { return kotlin.time.Instant.parse(this).toEpochMilliseconds() }
     runCatching {
         return LocalDate
             .parse(take(10))
-            .atStartOfDay(ZoneOffset.UTC)
-            .toInstant()
-            .toEpochMilli()
+            .atStartOfDayIn(TimeZone.UTC)
+            .toEpochMilliseconds()
     }
     return null
 }

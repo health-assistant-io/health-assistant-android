@@ -2,6 +2,8 @@ package io.healthassistant.shared.source
 
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
+import io.healthassistant.shared.time.Clock
+import io.healthassistant.shared.time.SystemClock
 
 /**
  * Phase E stub [HealthDataSource] — the pluggable plugin path. Manual readings
@@ -14,6 +16,7 @@ class ManualEntrySource : HealthDataSource {
     override val id = ID
     override val displayName = "Manual Entry"
     override val availableTypes = HcType.entries.toList()
+    override val clock: Clock = SystemClock
 
     override suspend fun isAvailable(): Boolean = true
 

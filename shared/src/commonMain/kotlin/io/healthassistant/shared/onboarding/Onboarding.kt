@@ -1,7 +1,5 @@
 package io.healthassistant.shared.onboarding
 
-import java.net.URLDecoder
-
 /** The credential triple all three onboarding tiers produce. Stored in EncryptedSharedPreferences + Keystore. */
 data class ConnectionCredential(
     val baseUrl: String,
@@ -65,7 +63,62 @@ object Onboarding {
         s.length == 36 && s.count { it == '-' } == 4 &&
             s.replace("-", "").all { it.isLetterOrDigit() }
 
-    private fun decode(s: String): String = URLDecoder.decode(s, "UTF-8")
+    private fun decode(s: String): String = percentDecode(s)
 
     private const val MIN_SECRET_LEN = 16 // matches config_flow.py api_secret minimum
 }
+
+/**
+ * Form/query percent-decoding without `java.net.URLDecoder`: `+` becomes a
+ * space and `%XX` byte sequences are decoded as UTF-8. Malformed or truncated
+ * escapes are kept literally instead of throwing.
+ */
+internal fun percentDecode(value: String): String {
+    if ('%' !in value && '+' !in value) return value
+    val out = StringBuilder(value.length)
+    val pending = mutableListOf<Byte>()
+    fun flush() {
+        if (pending.isNotEmpty()) {
+            out.append(pending.toByteArray().decodeToString())
+            pending.clear()
+        }
+    }
+    var i = 0
+    while (i < value.length) {
+        val c = value[i]
+        when {
+            c == '+' -> {
+                flush()
+                out.append(' ')
+                i++
+            }
+            c == '%' && i + 2 < value.length -> {
+                val high = value[i + 1].hexDigit()
+                val low = value[i + 2].hexDigit()
+                if (high >= 0 && low >= 0) {
+                    pending.add(((high shl 4) or low).toByte())
+                    i += 3
+                } else {
+                    flush()
+                    out.append(c)
+                    i++
+                }
+            }
+            else -> {
+                flush()
+                out.append(c)
+                i++
+            }
+        }
+    }
+    flush()
+    return out.toString()
+}
+
+private fun Char.hexDigit(): Int =
+    when (this) {
+        in '0'..'9' -> this - '0'
+        in 'a'..'f' -> this - 'a' + 10
+        in 'A'..'F' -> this - 'A' + 10
+        else -> -1
+    }

@@ -25,6 +25,7 @@ kotlin {
             api("io.healthassistant:bridge-models:0.6.0")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+            api("org.jetbrains.kotlinx:kotlinx-datetime:0.7.1")
         }
         jvmMain.dependencies {
             implementation("io.healthassistant:kotlin-sdk:0.6.0")

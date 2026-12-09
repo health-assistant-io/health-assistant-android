@@ -16,7 +16,7 @@ interface OutboxStore {
     suspend fun get(id: String): OutboxItem?
 
     /** Claim up to [limit] PENDING items in [lane] whose backoff has elapsed, marking them IN_FLIGHT. */
-    suspend fun claim(lane: OutboxLane, limit: Int, now: Long = System.currentTimeMillis()): List<OutboxItem>
+    suspend fun claim(lane: OutboxLane, limit: Int, now: Long): List<OutboxItem>
 
     /** Return claimed-but-unattempted IN_FLIGHT items to PENDING (attempts
      *  unchanged) with the given backoff — e.g. when a drain pass stops early

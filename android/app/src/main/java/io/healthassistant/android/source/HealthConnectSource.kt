@@ -11,13 +11,14 @@ import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
-import io.healthassistant.shared.source.Clock
 import io.healthassistant.shared.source.HcPermissionException
 import io.healthassistant.shared.source.HcReadLoop
 import io.healthassistant.shared.source.HcReader
 import io.healthassistant.shared.source.HcTransientException
 import io.healthassistant.shared.source.HealthDataSource
 import io.healthassistant.shared.source.ReadResult
+import io.healthassistant.shared.time.Clock
+import io.healthassistant.shared.time.SystemClock
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.time.Instant
@@ -35,6 +36,7 @@ class HealthConnectSource(
     override val id = "health_connect"
     override val displayName = "Health Connect"
     override val availableTypes = HcType.entries.toList()
+    override val clock: Clock = SystemClock
 
     override suspend fun isAvailable(): Boolean =
         try {
@@ -69,7 +71,7 @@ class HealthConnectSource(
                     throw HcTransientException(cause = e)
                 }
             }
-        return HcReadLoop(reader, Clock { System.currentTimeMillis() }).read(types, since)
+        return HcReadLoop(reader, clock).read(types, since)
     }
 
     private suspend fun readType(

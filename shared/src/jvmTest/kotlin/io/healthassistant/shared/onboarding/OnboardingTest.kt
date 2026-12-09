@@ -80,4 +80,19 @@ class OnboardingTest {
         assertNull(Onboarding.validateManual("https://health.example", "not-a-uuid", secret))
         assertNull(Onboarding.validateManual("https://health.example", uuid, "short"))
     }
+
+    // --- percent decoding --------------------------------------------------
+
+    @Test
+    fun `percent decoding handles plus and utf-8 escapes`() {
+        assertEquals("a b", percentDecode("a+b"))
+        assertEquals("Health Ω", percentDecode("Health%20%CE%A9"))
+    }
+
+    @Test
+    fun `percent decoding keeps malformed escapes literal`() {
+        assertEquals("100%", percentDecode("100%"))
+        assertEquals("%ZZ", percentDecode("%ZZ"))
+        assertEquals("%2", percentDecode("%2"))
+    }
 }

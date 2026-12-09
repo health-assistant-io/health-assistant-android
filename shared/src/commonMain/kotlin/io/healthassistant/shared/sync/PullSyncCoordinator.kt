@@ -1,5 +1,10 @@
 package io.healthassistant.shared.sync
 
+import io.healthassistant.shared.time.Clock
+import io.healthassistant.shared.time.SystemClock
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.json.Json
@@ -117,8 +122,8 @@ interface PullSyncStore {
  *
  * Pure-Kotlin + JVM-testable (inject a fake `fetch` that returns canned JSON +
  * an in-memory [PullSyncStore]). The fetch function mirrors the SDK's
- * `BridgeClient.getChangesRaw(since, types, limit)` signature — the worker
- * wires `client::getChangesRaw` (with a bound `types`/`limit`) into it.
+ * `getChangesRaw(since, types, limit)` signature — the worker wires
+ * `client::getChangesRaw` (with a bound `types`/`limit`) into it.
  *
  * Conflict policy (plan §G.3): the server wins for clinical writes — this is a
  * one-way *pull* of server-side state into the local cache. Local-only writes
@@ -129,6 +134,7 @@ interface PullSyncStore {
 class PullSyncCoordinator(
     private val fetch: suspend (since: String?) -> String,
     private val store: PullSyncStore,
+    private val clock: Clock = SystemClock,
 ) {
     /**
      * Pull one batch. Steps (crash-safe):
@@ -144,7 +150,7 @@ class PullSyncCoordinator(
      * the next schedule without losing the cursor. An [applyDelta] failure
      * propagates (the cursor is left intact by design).
      */
-    suspend fun pull(now: Long = System.currentTimeMillis()): PullResult {
+    suspend fun pull(now: Long = clock.nowMs()): PullResult {
         // Normalize on read too: a cursor persisted by an older client (or one
         // received as `+00:00`) would otherwise be re-sent verbatim and the `+`
         // gets URL-decoded to a space by the server → HTTP 400. See
@@ -181,7 +187,7 @@ class PullSyncCoordinator(
     }
 
     /** Convenience: pull, then discard the result — returns whether anything changed. */
-    suspend fun pullAndSignal(now: Long = System.currentTimeMillis()): Boolean = pull(now).changed
+    suspend fun pullAndSignal(now: Long = clock.nowMs()): Boolean = pull(now).changed
 }
 
 /**
@@ -231,11 +237,11 @@ data class ChangesEnvelope(
 fun JsonObject.updatedAtEpochMs(): Long? =
     (this["updated_at"] as? JsonPrimitive)?.content?.let { iso ->
         runCatching {
-            java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli()
+            kotlin.time.Instant.parse(iso).toEpochMilliseconds()
         }.recoverCatching {
-            java.time.LocalDateTime.parse(iso)
-                .toInstant(java.time.ZoneOffset.UTC)
-                .toEpochMilli()
+            LocalDateTime.parse(iso)
+                .toInstant(TimeZone.UTC)
+                .toEpochMilliseconds()
         }.getOrNull()
     }
 

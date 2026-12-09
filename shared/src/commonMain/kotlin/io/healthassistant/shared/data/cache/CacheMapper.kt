@@ -4,7 +4,6 @@ import io.healthassistant.shared.data.ObservationCode
 import io.healthassistant.shared.data.ObservationPoint
 import io.healthassistant.shared.data.ReferenceRange
 import io.healthassistant.shared.healthconnect.RawSample
-import java.time.Instant
 
 /**
  * Pure-Kotlin mapper between the bridge read model [ObservationPoint] and the
@@ -81,7 +80,7 @@ object CacheMapper {
 
     /** Best-effort ISO-8601 → epoch ms; null on an unparseable timestamp. */
     private fun parseEpochMs(iso: String): Long? =
-        runCatching { Instant.parse(iso).toEpochMilli() }.getOrNull()
+        runCatching { kotlin.time.Instant.parse(iso).toEpochMilliseconds() }.getOrNull()
 
     /**
      * Convert a local Health Connect [RawSample] into a cacheable point. The id

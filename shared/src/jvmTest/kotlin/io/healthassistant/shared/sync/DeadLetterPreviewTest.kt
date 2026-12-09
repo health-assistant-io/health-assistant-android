@@ -73,6 +73,6 @@ class DeadLetterPreviewTest {
             assertNull(item?.deadReason)
             val untouched = store.get("p")
             assertEquals(7, untouched?.attempts)
-            assertTrue(store.claim(OutboxLane.DEFAULT, 10).any { it.id == "d2" })
+            assertTrue(store.claim(OutboxLane.DEFAULT, 10, now = Long.MAX_VALUE).any { it.id == "d2" })
         }
 }

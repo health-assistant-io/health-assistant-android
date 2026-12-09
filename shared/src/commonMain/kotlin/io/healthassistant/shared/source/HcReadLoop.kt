@@ -2,6 +2,7 @@ package io.healthassistant.shared.source
 
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
+import io.healthassistant.shared.time.Clock
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -14,11 +15,6 @@ fun interface HcReader {
         sinceMs: Long,
         untilMs: Long,
     ): List<RawSample>
-}
-
-/** Injectable time source so the read loop is deterministic on the JVM. */
-fun interface Clock {
-    fun nowMs(): Long
 }
 
 /** PHI-free classification of a failed read. */

@@ -99,6 +99,14 @@ class AlertRuleTest {
     }
 
     @Test
+    fun timestamp_parsing_accepts_instants_offsets_and_date_only() {
+        assertEquals(1_786_521_600_000L, "2026-08-12T08:00:00Z".toEpochMsOrNull())
+        assertEquals(1_786_521_600_000L, "2026-08-12T10:00:00+02:00".toEpochMsOrNull())
+        assertEquals(1_786_492_800_000L, "2026-08-12".toEpochMsOrNull())
+        assertNull("not-a-date".toEpochMsOrNull())
+    }
+
+    @Test
     fun non_numeric_or_untimed_points_never_fire() {
         val noValue = ObservationPoint(id = "p", effectiveDatetime = Instant.ofEpochMilli(t0).toString())
         assertNull(rule().evaluate(noValue, emptyList(), t0))

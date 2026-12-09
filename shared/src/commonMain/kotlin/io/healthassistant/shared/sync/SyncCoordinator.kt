@@ -1,6 +1,8 @@
 package io.healthassistant.shared.sync
 
 import io.healthassistant.bridge.SyncPayload
+import io.healthassistant.shared.time.Clock
+import io.healthassistant.shared.time.SystemClock
 import kotlinx.serialization.json.Json
 import kotlin.math.min
 import kotlin.random.Random
@@ -26,6 +28,7 @@ class SyncCoordinator(
     private val store: OutboxStore,
     private val sender: SyncSender,
     private val config: Config = Config(),
+    private val clock: Clock = SystemClock,
 ) {
     data class Config(
         val defaultBatchSize: Int = 1000,
@@ -68,7 +71,7 @@ class SyncCoordinator(
         val isEmpty: Boolean get() = attempted == 0
     }
 
-    suspend fun drain(now: Long = System.currentTimeMillis()): DrainResult {
+    suspend fun drain(now: Long = clock.nowMs()): DrainResult {
         val d = drainLane(OutboxLane.DEFAULT, groupSync = true, limit = config.defaultBatchSize, now)
         if (d.rateLimitedUntil != null) return d
         val l = drainLane(OutboxLane.LARGE, groupSync = false, limit = 1, now)

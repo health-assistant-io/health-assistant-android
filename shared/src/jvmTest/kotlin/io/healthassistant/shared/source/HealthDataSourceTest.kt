@@ -2,6 +2,7 @@ package io.healthassistant.shared.source
 
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
+import io.healthassistant.shared.time.Clock
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -47,5 +48,14 @@ class HealthDataSourceTest {
 
         assertTrue(result.samples.isEmpty())
         assertEquals(2, result.newCursors.size)
+    }
+
+    @Test
+    fun `cursors use the injected clock`() = runBlocking {
+        val source = FakeHealthDataSource(clock = Clock { 1_234_567L })
+
+        val result = source.read(setOf(HcType.WEIGHT), emptyMap())
+
+        assertEquals(1_234_567L, result.newCursors[HcType.WEIGHT])
     }
 }

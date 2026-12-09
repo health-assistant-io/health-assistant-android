@@ -2,6 +2,8 @@ package io.healthassistant.shared.source
 
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
+import io.healthassistant.shared.time.Clock
+import io.healthassistant.shared.time.SystemClock
 
 /**
  * A pluggable on-device health data source. Health Connect is the first
@@ -13,6 +15,9 @@ interface HealthDataSource {
 
     /** Stable id for storage + logging ("health_connect", "withings", …). */
     val id: String
+
+    /** Time source used for cursor timestamps; injection keeps reads deterministic in tests. */
+    val clock: Clock
 
     /** Human-readable name for the UI. */
     val displayName: String
@@ -47,6 +52,7 @@ class FakeHealthDataSource(
     override val availableTypes: List<HcType> = HcType.entries.toList(),
     private val available: Boolean = true,
     private val samplesByType: Map<HcType, List<RawSample>> = emptyMap(),
+    override val clock: Clock = SystemClock,
 ) : HealthDataSource {
 
     var readCalls: List<Pair<Set<HcType>, Map<HcType, Long>>> = emptyList()
@@ -56,7 +62,7 @@ class FakeHealthDataSource(
 
     override suspend fun read(types: Set<HcType>, since: Map<HcType, Long>): ReadResult {
         readCalls = readCalls + (types to since)
-        val now = System.currentTimeMillis()
+        val now = clock.nowMs()
         val samples = types.flatMap { samplesByType[it] ?: emptyList() }
         val cursors = types.associateWith { now }
         return ReadResult(samples, cursors)

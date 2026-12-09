@@ -1,6 +1,6 @@
 package io.healthassistant.shared.reminders
 
-import java.time.LocalDateTime
+import kotlinx.datetime.LocalDateTime
 
 /**
  * Phase I (medication reminders) — one medication the daily reminder should
@@ -72,7 +72,7 @@ object MedicationReminderPlanner {
         medications: List<ReminderMedication>,
     ): ReminderDecision {
         val hour = prefs.hourClamped
-        val today = now.toLocalDate().toString()
+        val today = now.date.toString()
         val inWindow =
             now.hour == hour ||
                 (now.hour > hour && now.hour - hour <= CATCHUP_HOURS)
@@ -82,5 +82,5 @@ object MedicationReminderPlanner {
     }
 
     /** The ISO date key for [now]'s day — what the worker persists as the guard. */
-    fun dayKey(now: LocalDateTime): String = now.toLocalDate().toString()
+    fun dayKey(now: LocalDateTime): String = now.date.toString()
 }

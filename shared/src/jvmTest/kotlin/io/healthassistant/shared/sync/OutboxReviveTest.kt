@@ -28,7 +28,7 @@ class OutboxReviveTest {
         assertNull(revived?.deadReason)
 
         // And it is claimable again on the next drain.
-        val claimed = store.claim(OutboxLane.DEFAULT, 10)
+        val claimed = store.claim(OutboxLane.DEFAULT, 10, now = Long.MAX_VALUE)
         assertEquals(1, claimed.size)
         assertEquals("x", claimed[0].id)
     }
