@@ -126,6 +126,7 @@ fun SyncSettingsDetailRoute(onBack: () -> Unit) {
         onBack = onBack,
         historyPermissionGranted = controller.historyPermissionGranted,
         onImportHistory = controller.onImportHistory,
+        batteryWhitelisted = controller.batteryOptimizationWhitelisted,
     )
 }
 

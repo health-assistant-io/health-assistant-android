@@ -31,7 +31,6 @@ class SyncSettingsScreenTest {
             sourceEnabled = mapOf(SyncSettings.SOURCE_HEALTH_CONNECT to true),
             enabledTypes = setOf(HcType.HEART_RATE),
             syncIntervalMinutes = 60,
-            batteryOptimizationWhitelisted = false,
         )
 
     @Test

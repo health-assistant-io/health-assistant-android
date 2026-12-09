@@ -32,6 +32,8 @@ class SyncSettingsController(
     val settings: SyncSettings,
     val sourceAvailable: Boolean,
     val historyPermissionGranted: Boolean,
+    /** Live `PowerManager` state — never persisted; the system owns it. */
+    val batteryOptimizationWhitelisted: Boolean,
     val onToggleSource: (Boolean) -> Unit,
     val onToggleType: (HcType, Boolean) -> Unit,
     val onRequestTypePermission: (Set<String>) -> Unit,
@@ -128,9 +130,10 @@ fun rememberSyncSettingsController(
         }
 
     return SyncSettingsController(
-        settings = settings.copy(batteryOptimizationWhitelisted = batteryWhitelisted),
+        settings = settings,
         sourceAvailable = sourceAvailable,
         historyPermissionGranted = historyPermissionGranted,
+        batteryOptimizationWhitelisted = batteryWhitelisted,
         onToggleSource = { enabled ->
             scope.launch { repository.setSourceEnabled(sourceId, enabled) }
         },

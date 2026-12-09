@@ -118,6 +118,7 @@ fun SyncSettingsContent(
     onResetCursors: () -> Unit,
     historyPermissionGranted: Boolean = false,
     onImportHistory: () -> Unit = {},
+    batteryWhitelisted: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var advancedOpen by remember { mutableStateOf(false) }
@@ -210,7 +211,7 @@ fun SyncSettingsContent(
             onToggle = { advancedOpen = !advancedOpen },
             onRequestBatteryWhitelist = onRequestBatteryWhitelist,
             onRereadHistory = { showResetConfirm = true },
-            batteryWhitelisted = settings.batteryOptimizationWhitelisted,
+            batteryWhitelisted = batteryWhitelisted,
         )
     }
 }
@@ -340,6 +341,7 @@ fun SyncSettingsScreen(
     onBack: () -> Unit,
     historyPermissionGranted: Boolean = false,
     onImportHistory: () -> Unit = {},
+    batteryWhitelisted: Boolean = false,
 ) {
     Scaffold(
         topBar = {
@@ -362,6 +364,7 @@ fun SyncSettingsScreen(
             onResetCursors = onResetCursors,
             historyPermissionGranted = historyPermissionGranted,
             onImportHistory = onImportHistory,
+            batteryWhitelisted = batteryWhitelisted,
             modifier =
                 Modifier
                     .fillMaxSize()

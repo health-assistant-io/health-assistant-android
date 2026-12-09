@@ -44,7 +44,8 @@ Included builds (android/settings.gradle.kts):
 app/android/app/  (Jetpack Compose, io.healthassistant.android)
 ├── HAApplication         Koin + periodic SyncWorker + 6 notification channels + AppLockManager
 ├── MainActivity          FragmentActivity (for BiometricPrompt) + AppLock gate + ProcessLifecycleOwner
-├── data/                 CredentialStore, SqliteOutboxStore (legacy fallback), RoomOutboxStore
+├── data/                 CredentialStore, SqliteOutboxStore (legacy, no longer constructed),
+│                         RoomOutboxStore
 │                         (Phase C — encrypted Room), MutationQueueProvider (UUID/clock + sender
 │                         adapter for the shared mutation queue), ConnectionRepository,
 │                         DocumentOpener (FileProvider + remembered viewer),

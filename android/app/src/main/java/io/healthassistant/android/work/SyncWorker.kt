@@ -8,7 +8,6 @@ import io.healthassistant.android.alerts.AlertEngineHost
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.EncryptedStagedFileStore
 import io.healthassistant.android.data.LargeDocumentFiles
-import io.healthassistant.android.data.SqliteOutboxStore
 import io.healthassistant.android.monitoring.SyncMonitorRepository
 import io.healthassistant.android.monitoring.SyncStatus
 import io.healthassistant.android.settings.SyncHistoryWindow
@@ -25,6 +24,7 @@ import io.healthassistant.shared.sync.OutboxStore
 import io.healthassistant.shared.sync.SyncCoordinator
 import io.healthassistant.shared.sync.SyncItems
 import kotlinx.coroutines.flow.first
+import org.koin.core.Koin
 import org.koin.core.context.GlobalContext
 
 /**
@@ -42,9 +42,11 @@ import org.koin.core.context.GlobalContext
  *    to the shared [SyncMonitorRepository] after every batch, so the Monitoring
  *    dashboard's progress bar updates in real time.
  *
- * The worker always returns success — the periodic schedule + per-item
+ * A completed pass returns success — the periodic schedule + per-item
  * `nextAttemptAt` + the self-reschedule own cadence; failures surface as a
- * `SyncStatus.Error` on the monitor, not as WorkManager retries.
+ * `SyncStatus.Error` on the monitor, not as WorkManager retries. If the
+ * injected encrypted outbox is unavailable the run fails closed instead of
+ * falling back to a plaintext store.
  */
 class SyncWorker(
     context: Context,
@@ -56,7 +58,14 @@ class SyncWorker(
                 ?: return Result.success() // no connection → nothing to sync
 
         val koin = GlobalContext.getOrNull()
-        val outbox: OutboxStore = koin?.get() ?: SqliteOutboxStore(applicationContext)
+        val outbox =
+            resolveOutbox(koin)
+                ?: run {
+                    // Fail closed: the outbox holds patient data and must stay in
+                    // the SQLCipher-backed database — never a plaintext fallback.
+                    Log.e(TAG, "sync aborted: encrypted outbox unavailable (DI not started)")
+                    return Result.failure()
+                }
         val settingsRepo = koin?.get<SyncSettingsRepository>()
         val monitorRepo = koin?.get<SyncMonitorRepository>()
         val registry = koin?.get<SourceRegistry>()
@@ -261,3 +270,10 @@ class SyncWorker(
         const val READ_RESUME_THRESHOLD = 1_000 // don't read more while the backlog exceeds this
     }
 }
+
+/**
+ * The injected (SQLCipher-backed) outbox, or null when Koin is not started.
+ * There is deliberately no plaintext fallback: the outbox carries patient data
+ * and the app claims an encrypted store.
+ */
+internal fun resolveOutbox(koin: Koin?): OutboxStore? = koin?.getOrNull()
