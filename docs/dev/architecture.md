@@ -112,8 +112,10 @@ PENDING ──▶ IN_FLIGHT ──▶ SYNCED        (success → delete row)
 
 ### Mutation queue and conflict policy (BUG-012)
 
-User mutations (medications, allergies, vaccines, clinical events, examination
-creates) go through `MutationQueue` rather than calling the bridge inline. Every
+User mutations go through `MutationQueue` rather than calling the bridge inline.
+**Medications and allergies are wired (C0.5); vaccines, clinical events,
+examination creates and document uploads still call the bridge inline and
+migrate in the next C0.5 slice.** Every
 mutation gets a **client-generated UUID** as its outbox id (the idempotency key)
 and the DEFAULT lane; `create`/`update`/`delete` return a typed `MutationOutcome`
 and `status(id)` exposes the id, state and any conflict for the Sync screen.

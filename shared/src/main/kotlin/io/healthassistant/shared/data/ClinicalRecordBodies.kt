@@ -21,26 +21,32 @@ import kotlinx.serialization.json.put
 object ClinicalRecordBodies {
     private val json = Json { encodeDefaults = false }
 
-    /** `POST /medications` body: `{code: {text}, status: ACTIVE, dosage?}`. */
+    /** `POST /medications` body: `{id?, code: {text}, status: ACTIVE, dosage?}`.
+     *  [id] is the client-generated UUID the server persists as `external_id`
+     *  (idempotency key — a retried create never duplicates). */
     fun medicationCreateBody(
         name: String,
         dosage: String?,
+        id: String? = null,
     ): ByteArray =
         encode(
             buildJsonObject {
+                id?.takeIf { it.isNotBlank() }?.let { put("id", it) }
                 put("code", buildJsonObject { put("text", name.trim()) })
                 dosage?.takeIf { it.isNotBlank() }?.let { put("dosage", it.trim()) }
                 put("status", "ACTIVE")
             },
         )
 
-    /** `POST /allergies` body: `{code: {text}, clinical_status: ACTIVE, criticality?}`. */
+    /** `POST /allergies` body: `{id?, code: {text}, clinical_status: ACTIVE, criticality?}`. */
     fun allergyCreateBody(
         name: String,
         criticality: String?,
+        id: String? = null,
     ): ByteArray =
         encode(
             buildJsonObject {
+                id?.takeIf { it.isNotBlank() }?.let { put("id", it) }
                 put("code", buildJsonObject { put("text", name.trim()) })
                 criticality?.takeIf { it.isNotBlank() }?.let { raw ->
                     normalizeCriticality(raw)?.let { put("criticality", it) }

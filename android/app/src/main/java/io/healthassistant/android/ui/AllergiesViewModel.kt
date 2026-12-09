@@ -6,27 +6,43 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.android.data.PullSyncRepository
 import io.healthassistant.bridge.Allergy
-import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.data.ClinicalRecordBodies
+import io.healthassistant.shared.data.displayName
 import io.healthassistant.shared.data.repository.ClinicalRecordRepository
 import io.healthassistant.shared.data.repository.RefreshOutcome
+import io.healthassistant.shared.sync.MutationOutcome
+import io.healthassistant.shared.sync.MutationQueue
+import io.healthassistant.shared.sync.OutboxStatus
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/** An allergy create accepted by the outbox but not yet confirmed by the
+ *  server (BUG-012). */
+data class PendingAllergy(
+    val id: String,
+    val name: String,
+    val criticality: String?,
+)
+
 /**
  * Phase H — immutable UI state for the Allergies screen. Mirrors
- * [MedicationsUiState]: the list survives silent refreshes, [loading] is true
- * only for the first load, [error] holds a failure message.
+ * [MedicationsUiState]: the list survives silent refreshes, [pending] holds
+ * outbox-accepted creates, [loading] is true only for the first load, [error]
+ * holds a failure message.
  */
 data class AllergiesUiState(
     val loading: Boolean = true,
     val allergies: List<Allergy> = emptyList(),
+    val pending: List<PendingAllergy> = emptyList(),
     val error: String? = null,
+    val mutationIssue: MutationIssue? = null,
     val submitting: Boolean = false,
 )
 
@@ -36,32 +52,56 @@ data class AllergiesUiState(
  * **Offline-first (M5):** the list reads from the clinical-record cache via
  * [ClinicalRecordRepository.observeAllergies] (Room-backed, reactive,
  * offline). [reload] only refreshes the cache; offline or a failed refresh
- * keeps the saved list on screen. Mutations use the `org.json.JSONObject` +
- * `requestText` pattern; a successful delete drops the cached row instantly.
+ * keeps the saved list on screen.
+ *
+ * **Durable mutations (BUG-012):** creates go through [MutationQueue.create]
+ * (client UUID = server-side idempotency key) and appear immediately as
+ * pending rows; deletes go through [MutationQueue.delete] (online-only, with a
+ * visible "needs a connection" message instead of a silent drop).
  *
  * Observes the Phase G [PullSyncRepository.lastPullEpochMs] signal so an allergy
  * added on the PWA surfaces here automatically.
  */
 class AllergiesViewModel(
-    private val client: BridgeClient,
+    private val queue: MutationQueue,
     private val repo: ClinicalRecordRepository,
+    private val drainAfterQueue: () -> Unit = {},
     pullSync: PullSyncRepository? = null,
 ) : ViewModel() {
     private val submitting = MutableStateFlow(false)
     private val refreshOutcome = MutableStateFlow<RefreshOutcome?>(null)
+    private val pending = MutableStateFlow<List<PendingAllergy>>(emptyList())
+    private val mutationIssue = MutableStateFlow<MutationIssue?>(null)
 
     val state: StateFlow<AllergiesUiState> =
-        combine(repo.observeAllergies(), refreshOutcome, submitting) { allergies, outcome, submittingFlag ->
+        combine(
+            repo.observeAllergies(),
+            refreshOutcome,
+            submitting,
+            pending,
+            mutationIssue,
+        ) { allergies, outcome, submittingFlag, pendingRows, issue ->
             when {
-                allergies.isNotEmpty() -> AllergiesUiState(loading = false, allergies = allergies, submitting = submittingFlag)
-                outcome == null -> AllergiesUiState(loading = true, submitting = submittingFlag)
-                outcome == RefreshOutcome.REFRESHED ->
+                allergies.isNotEmpty() || pendingRows.isNotEmpty() ->
                     AllergiesUiState(
                         loading = false,
                         allergies = allergies,
+                        pending = pendingRows,
+                        error = null,
+                        mutationIssue = issue,
                         submitting = submittingFlag,
                     )
-                else -> AllergiesUiState(loading = false, error = "load failed", submitting = submittingFlag)
+                outcome == null ->
+                    AllergiesUiState(loading = true, mutationIssue = issue, submitting = submittingFlag)
+                outcome == RefreshOutcome.REFRESHED ->
+                    AllergiesUiState(loading = false, mutationIssue = issue, submitting = submittingFlag)
+                else ->
+                    AllergiesUiState(
+                        loading = false,
+                        error = "load failed",
+                        mutationIssue = issue,
+                        submitting = submittingFlag,
+                    )
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, AllergiesUiState())
 
@@ -79,10 +119,12 @@ class AllergiesViewModel(
     fun reload() {
         viewModelScope.launch {
             refreshOutcome.value = repo.refreshAllergies()
+            settlePending()
         }
     }
 
-    /** Add an allergy. [name] is required; [criticality] optional. */
+    /** Add an allergy. [name] is required; [criticality] optional. The create
+     *  is queued durably and shown as pending. */
     fun add(
         name: String,
         criticality: String?,
@@ -90,30 +132,96 @@ class AllergiesViewModel(
         if (name.isBlank()) return
         viewModelScope.launch {
             submitting.value = true
-            val body = ClinicalRecordBodies.allergyCreateBody(name, criticality)
-            val ok = runCatching { client.requestText("POST", "/allergies", body) }.isSuccess
+            mutationIssue.value = null
+            val bodyName = name.trim()
+            val bodyCriticality = criticality?.trim()?.takeIf { it.isNotBlank() }
+            val outcome =
+                runCatching {
+                    queue.create("/allergies") { id ->
+                        ClinicalRecordBodies.allergyCreateBody(bodyName, bodyCriticality, id)
+                    }
+                }.getOrNull()
             submitting.value = false
-            if (!ok) refreshOutcome.value = RefreshOutcome.FAILED
+            if (outcome == null) {
+                mutationIssue.value = MutationIssue.REJECTED
+                return@launch
+            }
+            when (outcome) {
+                is MutationOutcome.Queued -> {
+                    val id = outcome.mutation.id
+                    pending.value = pending.value + PendingAllergy(id, bodyName, bodyCriticality)
+                    drainAfterQueue()
+                    awaitDrained(id)
+                }
+                is MutationOutcome.Sent -> reload()
+                is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
+                is MutationOutcome.Rejected -> mutationIssue.value = MutationIssue.REJECTED
+                is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
+            }
+        }
+    }
+
+    /** Soft-delete an allergy. Online-only: on success the cached row drops
+     *  instantly; without a connection (or on a conflict) the row stays and the
+     *  reason is surfaced. */
+    fun delete(id: String) {
+        viewModelScope.launch {
+            mutationIssue.value = null
+            val outcome = runCatching { queue.delete("/allergies/$id") }.getOrNull()
+            if (outcome == null) {
+                mutationIssue.value = MutationIssue.REJECTED
+            } else {
+                when (outcome) {
+                    is MutationOutcome.Sent -> repo.onAllergyDeleted(id)
+                    is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
+                    is MutationOutcome.Rejected -> mutationIssue.value = MutationIssue.REJECTED
+                    is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
+                    is MutationOutcome.Queued -> Unit
+                }
+            }
             reload()
         }
     }
 
-    /** Soft-delete an allergy, drop the cached row, then silently refresh. */
-    fun delete(id: String) {
-        viewModelScope.launch {
-            val ok = runCatching { client.requestText("DELETE", "/allergies/$id") }.isSuccess
-            if (ok) repo.onAllergyDeleted(id) else refreshOutcome.value = RefreshOutcome.FAILED
-            reload()
+    private suspend fun awaitDrained(id: String) {
+        for (attempt in 0 until DRAIN_POLL_ATTEMPTS) {
+            delay(DRAIN_POLL_INTERVAL_MS)
+            val status = queue.status(id)
+            if (status == null || status.status == OutboxStatus.DEAD_LETTER) break
         }
+        reload()
+    }
+
+    /** Reconcile pending rows with the outbox: drop a drained row once the
+     *  server snapshot shows it, and surface a dead-lettered create. */
+    private suspend fun settlePending() {
+        if (pending.value.isEmpty()) return
+        val cachedNames = repo.observeAllergies().first()
+        val names = cachedNames.mapNotNull { it.displayName?.trim()?.lowercase() }.toSet()
+        val kept = mutableListOf<PendingAllergy>()
+        for (row in pending.value) {
+            val status = queue.status(row.id)
+            when {
+                status == null -> if (row.name.lowercase() in names) Unit else kept += row
+                status.status == OutboxStatus.DEAD_LETTER ->
+                    mutationIssue.value = if (status.conflict) MutationIssue.CONFLICT else MutationIssue.REJECTED
+                else -> kept += row
+            }
+        }
+        pending.value = kept
     }
 
     companion object {
+        private const val DRAIN_POLL_ATTEMPTS = 10
+        private const val DRAIN_POLL_INTERVAL_MS = 400L
+
         fun factory(
-            client: BridgeClient,
+            queue: MutationQueue,
             repo: ClinicalRecordRepository,
+            drainAfterQueue: () -> Unit = {},
             pullSync: PullSyncRepository? = null,
         ) = viewModelFactory {
-            initializer { AllergiesViewModel(client, repo, pullSync) }
+            initializer { AllergiesViewModel(queue, repo, drainAfterQueue, pullSync) }
         }
     }
 }

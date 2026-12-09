@@ -33,12 +33,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.healthassistant.android.R
+import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.data.PullSyncRepository
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.data.cache.RoomCaches
@@ -46,6 +48,7 @@ import io.healthassistant.android.data.repository.BridgeClinicalRecordGateway
 import io.healthassistant.android.ui.components.DetailRow
 import io.healthassistant.android.ui.components.RecordDetailSheet
 import io.healthassistant.android.ui.components.StaleChipSlot
+import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.bridge.Medication
 import io.healthassistant.shared.data.cache.CacheDomain
@@ -67,13 +70,16 @@ fun MedicationsRoute(
     val pullSync: PullSyncRepository = koinInject()
     val db: ObservationDatabase = koinInject()
     val connectivity: ConnectivityProvider = koinInject()
+    val queueProvider: MutationQueueProvider = koinInject()
+    val context = LocalContext.current
+    val queue = remember(client) { queueProvider.forClient(client) }
     val caches = remember(client) { RoomCaches(db, client.integrationId) }
     val repo =
         remember(client) {
             ClinicalRecordRepository(caches.records, BridgeClinicalRecordGateway(client), connectivity, caches.meta)
         }
     val vm: MedicationsViewModel =
-        viewModel(factory = MedicationsViewModel.factory(client, repo, pullSync))
+        viewModel(factory = MedicationsViewModel.factory(queue, repo, { SyncScheduler.syncNow(context) }, pullSync))
     val state by vm.state.collectAsStateWithLifecycle()
     val staleMeta by caches.meta.observe(CacheDomain.MEDICATIONS).collectAsStateWithLifecycle(initialValue = null)
     val online = rememberConnectivity() == Connectivity.Online
@@ -102,6 +108,7 @@ fun MedicationsScreen(
     var showAdd by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Medication?>(null) }
     var selected by remember { mutableStateOf<Medication?>(null) }
+    val mutationMessage = state.mutationIssue?.let { stringResource(it.messageRes()) }
 
     Scaffold(
         topBar = {
@@ -124,13 +131,13 @@ fun MedicationsScreen(
             when {
                 state.loading ->
                     CircularProgressIndicator(Modifier.align(Alignment.Center))
-                state.error != null && state.medications.isEmpty() ->
+                state.error != null && state.medications.isEmpty() && state.pending.isEmpty() ->
                     Text(
                         state.error ?: "",
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.align(Alignment.Center).padding(24.dp),
                     )
-                state.medications.isEmpty() ->
+                state.medications.isEmpty() && state.pending.isEmpty() ->
                     Text(
                         stringResource(R.string.medications_empty),
                         style = MaterialTheme.typography.bodyLarge,
@@ -139,6 +146,22 @@ fun MedicationsScreen(
                 else ->
                     LazyColumn(Modifier.fillMaxSize()) {
                         item { StaleChipSlot(meta = staleMeta, online = online, onRetry = onRetry) }
+                        items(state.pending, key = { "pending-${it.id}" }) { med ->
+                            ListItem(
+                                headlineContent = {
+                                    Text(med.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                supportingContent = {
+                                    Column {
+                                        med.dosage?.takeIf { it.isNotBlank() }?.let { Text(it, maxLines = 2) }
+                                        Text(
+                                            stringResource(R.string.records_pending),
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    }
+                                },
+                            )
+                        }
                         items(state.medications, key = { it.id }) { med ->
                             val name = med.displayName ?: med.id
                             ListItem(
@@ -165,8 +188,8 @@ fun MedicationsScreen(
                         }
                     }
             }
-            state.error?.let { err ->
-                if (!state.loading && state.medications.isNotEmpty()) {
+            (state.error ?: mutationMessage)?.let { err ->
+                if (!state.loading && (state.medications.isNotEmpty() || state.pending.isNotEmpty())) {
                     Text(
                         err,
                         color = MaterialTheme.colorScheme.error,

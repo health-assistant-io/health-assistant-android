@@ -68,6 +68,21 @@ class ClinicalRecordBodiesTest {
     }
 
     @Test
+    fun `create bodies carry the client id when the outbox supplies one`() {
+        val med = parse(ClinicalRecordBodies.medicationCreateBody("Aspirin", "100 mg", "client-1"))
+        assertEquals("client-1", med["id"]?.jsonPrimitive?.content)
+        val allergy = parse(ClinicalRecordBodies.allergyCreateBody("Peanuts", null, "client-2"))
+        assertEquals("client-2", allergy["id"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `create bodies omit the id for the direct path`() {
+        assertFalse(parse(ClinicalRecordBodies.medicationCreateBody("Aspirin", null)).containsKey("id"))
+        assertFalse(parse(ClinicalRecordBodies.allergyCreateBody("Peanuts", null)).containsKey("id"))
+        assertFalse(parse(ClinicalRecordBodies.medicationCreateBody("Aspirin", null, "  ")).containsKey("id"))
+    }
+
+    @Test
     fun `bodies carry exactly the expected keys`() {
         val med = parse(ClinicalRecordBodies.medicationCreateBody("Aspirin", "100 mg"))
         assertEquals(setOf("code", "status", "dosage"), med.keys)

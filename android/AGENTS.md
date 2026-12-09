@@ -31,7 +31,8 @@ app/android/app/  (Jetpack Compose, io.healthassistant.android)
 ├── HAApplication         Koin + periodic SyncWorker + 6 notification channels + AppLockManager
 ├── MainActivity          FragmentActivity (for BiometricPrompt) + AppLock gate + ProcessLifecycleOwner
 ├── data/                 CredentialStore, SqliteOutboxStore (legacy fallback), RoomOutboxStore
-│                         (Phase C — encrypted Room), ConnectionRepository,
+│                         (Phase C — encrypted Room), MutationQueueProvider (UUID/clock + sender
+│                         adapter for the shared mutation queue), ConnectionRepository,
 │                         DocumentOpener (FileProvider + remembered viewer),
 │                         AppLockManager (biometric + PIN + 60s grace),
 │                         PullSyncRepository (Phase G — /changes cursor + lastPullEpochMs signal),

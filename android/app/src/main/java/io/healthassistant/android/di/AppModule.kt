@@ -11,6 +11,7 @@ import io.healthassistant.android.data.ConnectivityRepository
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.DatabaseKeyProvider
 import io.healthassistant.android.data.MedicationReminderRepository
+import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.data.PullSyncRepository
 import io.healthassistant.android.data.RoomOutboxStore
 import io.healthassistant.android.data.ServerReachabilityMonitor
@@ -64,6 +65,7 @@ val appModule: Module =
         single { OnboardingPrefsRepository(get()) }
         single { DashboardPrefsRepository(get()) }
         single<OutboxStore> { RoomOutboxStore(get<ObservationDatabase>().outboxDao()) }
+        single { MutationQueueProvider(get()) }
 
         // Phase G — two-way incremental sync cursor store + the observable
         // "last pull" signal that Home/Today/Inbox collect to re-fetch on

@@ -365,6 +365,10 @@
     <string name="allergies_add_failed">Couldn\'t add the allergy.</string>
     <string name="allergies_delete_confirm">Delete %1$s?</string>
     <string name="allergies_delete_failed">Couldn\'t delete the allergy.</string>
+    <string name="records_pending">Pending — not yet synced</string>
+    <string name="mutation_conflict">This record changed on the server. Refresh and try again.</string>
+    <string name="mutation_rejected">The server rejected this change.</string>
+    <string name="mutation_needs_connection">Needs a connection. Try again when online.</string>
     <string name="vaccines_title">Vaccines</string>
     <string name="vaccines_empty">No vaccinations recorded.</string>
     <string name="vaccines_load_failed">Couldn\'t load vaccinations.</string>
