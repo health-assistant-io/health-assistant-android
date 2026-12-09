@@ -280,6 +280,11 @@
     <string name="sync_syncing">Syncing…</string>
     <string name="sync_sync_now">Sync now</string>
     <string name="sync_details">What was synced</string>
+    <string name="sync_diagnostics">Diagnostics</string>
+    <string name="sync_diagnostics_preview_title">Diagnostics preview</string>
+    <string name="sync_diagnostics_preview_body">This is exactly what will be shared. It contains no health values, names, files or tokens.</string>
+    <string name="sync_diagnostics_share">Share</string>
+    <string name="sync_diagnostics_chooser">Share diagnostics</string>
     <string name="sync_no_sync_run">No sync has run yet.</string>
     <string name="sync_processed_pct">Sent %1$d of %2$d (%3$d%%)</string>
     <string name="sync_synced_with_failed">%1$d synced · %2$d failed</string>

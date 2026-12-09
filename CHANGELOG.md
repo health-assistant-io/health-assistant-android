@@ -8,6 +8,8 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ### Added
 
+- **Shareable diagnostics from Profile › Sync** — a preview-first export built from an explicit allowlist (app version/code, Android API level, sync counters and status classes, dead-letter counts and reason classes, error classes and timings). Names, record ids, filenames, free text, health values and tokens never enter the bundle, and nothing is uploaded by the app.
+
 - **About page** (Profile › About) — the family `AboutPanel` pattern as a native page: app identity + version, description, Contact & Connect links (website, GitHub, tap-to-copy email), creator, tech-stack chips, the medical disclaimer, open-source licenses, and copyright — in English and Greek.
 
 - **In-app language picker (Profile › Language)** — System default / English / Ελληνικά, applied instantly (platform `LocaleManager` on Android 13+, `AppCompatDelegate` below). `MainActivity` is now `AppCompatActivity` with `launchMode="singleTop"` — which also fixes widget taps on an already-open app silently dropping their navigation.

@@ -51,12 +51,42 @@ fun SyncScreen(
     onRetryFailed: (String) -> Unit = {},
     onRetryAllFailed: (() -> Unit)? = null,
     onClearPending: (() -> Unit)? = null,
+    onBuildDiagnostics: (() -> String)? = null,
+    onShareDiagnostics: (String) -> Unit = {},
     onBack: () -> Unit,
     historyCoverageFromMs: Long? = null,
     historyImportPending: Boolean = false,
 ) {
     var showDetails by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var diagnostics by remember { mutableStateOf<String?>(null) }
+
+    diagnostics?.let { text ->
+        AlertDialog(
+            onDismissRequest = { diagnostics = null },
+            title = { Text(stringResource(R.string.sync_diagnostics_preview_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        stringResource(R.string.sync_diagnostics_preview_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(text, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onShareDiagnostics(text)
+                    diagnostics = null
+                }) { Text(stringResource(R.string.sync_diagnostics_share)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { diagnostics = null }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
     val clearBody = stringResource(R.string.sync_clear_pending_body, monitor.outboxPending, monitor.outboxDeadLettered)
 
     if (showDetails) {
@@ -137,6 +167,11 @@ fun SyncScreen(
                 }
                 OutlinedButton(onClick = { showDetails = true }, enabled = monitor.progress != null) {
                     Text(stringResource(R.string.sync_details))
+                }
+                onBuildDiagnostics?.let { build ->
+                    OutlinedButton(onClick = { diagnostics = build() }) {
+                        Text(stringResource(R.string.sync_diagnostics))
+                    }
                 }
                 if (monitor.outboxDeadLettered > 0) {
                     OutlinedButton(onClick = onViewFailed) {

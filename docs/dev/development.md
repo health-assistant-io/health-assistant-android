@@ -142,6 +142,19 @@ Tag-driven, via the family-unified version manager:
    Bump `versionCode` by hand in the same release commit (noted in
    `version_manager.toml`).
 4. Local stop point — publishing is a separate, explicit `--push`.
+5. **Release checklist** (all verifiable from the tag):
+   - `versionName` in `android/app/build.gradle.kts` equals the tag `vX.Y.Z`
+     (`version_manager.toml` reads the same field) and `CHANGELOG.md` has a
+     matching `## [vX.Y.Z]` section — `release.yml` fails the build otherwise.
+   - The attached APK is `health-assistant-android-$VERSION.apk` plus the stable
+     `-latest` alias, signed by the CI keystore when the secrets are configured.
+   - Upgrade check recorded on a device: install the previous release, create a
+     connection and sync once, then install the new APK **over it** (no
+     uninstall) and confirm the credentials, cached data and pending outbox
+     survive.
+   - Diagnostics: open Profile › Sync › Diagnostics and confirm the preview
+     shows only allowlisted version/counter/class/timing keys — no names,
+     files, health values or tokens.
 
 
 ## The phased delivery model
