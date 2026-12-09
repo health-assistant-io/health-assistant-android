@@ -1,5 +1,7 @@
 package io.healthassistant.shared.sync
 
+import kotlin.time.Clock
+
 /** Outbox lane: DEFAULT = small JSON payloads (batched); LARGE = doc uploads (one-at-a-time, content ref). */
 enum class OutboxLane { DEFAULT, LARGE }
 
@@ -25,7 +27,7 @@ data class OutboxItem(
     val status: OutboxStatus = OutboxStatus.PENDING,
     val attempts: Int = 0,
     val nextAttemptAt: Long = 0L,
-    val createdAt: Long = System.currentTimeMillis(),
+    val createdAt: Long = Clock.System.now().toEpochMilliseconds(),
     val deadReason: String? = null,
 ) {
     override fun equals(other: Any?): Boolean = other is OutboxItem && other.id == id

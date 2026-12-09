@@ -3,8 +3,9 @@ package io.healthassistant.shared.sync
 import io.healthassistant.bridge.ClientRecord
 import io.healthassistant.bridge.SyncPayload
 import kotlinx.serialization.json.Json
-import java.time.Instant
-import java.util.UUID
+import kotlin.time.Clock
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 /** Convenience builders for outbox items — used by the Health Connect adapter
  *  (Phase 3) and by the dashboard's "Sync now" debug trigger (Phase 5). */
@@ -26,6 +27,7 @@ object SyncItems {
     }
 
     /** A `/sync` POST item carrying one quantitative record (e.g. an HC reading). */
+    @OptIn(ExperimentalUuidApi::class)
     fun recordItem(
         clientVersion: String,
         sourceSystem: String,
@@ -33,7 +35,7 @@ object SyncItems {
         cursor: String? = null,
     ): OutboxItem =
         OutboxItem(
-            id = UUID.randomUUID().toString(),
+            id = Uuid.random().toString(),
             method = "POST",
             path = "/sync",
             payload = recordBody(clientVersion, sourceSystem, record, cursor),
@@ -49,7 +51,7 @@ object SyncItems {
         ClientRecord(
             type = "quantitative", code = "8867-4", codingSystem = "loinc",
             name = "Heart Rate", value = bpm, unit = "bpm",
-            timestamp = Instant.now().toString(),
+            timestamp = Clock.System.now().toString(),
         ),
     )
 
