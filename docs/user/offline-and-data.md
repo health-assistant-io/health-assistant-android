@@ -14,8 +14,9 @@ Everything you've opened at least once:
 Screens show **"Showing saved data · offline"** instead of pretending to be
 fresh, and every cached screen carries an **"Updated X ago"** chip so you
 always know how old the data is. New writes (a manual reading, a medication
-edit) queue in an on-device outbox and drain automatically when you're back
-online.
+edit) queue in a durable on-device outbox and drain automatically when you're
+back online — a manual reading you add is kept even if the app is closed or the
+phone restarts before it syncs.
 
 ## Where it lives
 

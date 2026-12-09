@@ -9,10 +9,13 @@ import io.healthassistant.shared.data.ClinicalRecordBodies
 import io.healthassistant.shared.data.ExaminationSummary
 import io.healthassistant.shared.data.repository.ExaminationRepository
 import io.healthassistant.shared.data.repository.RefreshOutcome
-import io.healthassistant.shared.source.ManualEntrySource
+import io.healthassistant.shared.healthconnect.HcType
+import io.healthassistant.shared.healthconnect.HealthConnectMapper
+import io.healthassistant.shared.healthconnect.RawSample
 import io.healthassistant.shared.sync.MutationOutcome
 import io.healthassistant.shared.sync.MutationQueue
 import io.healthassistant.shared.sync.OutboxStatus
+import io.healthassistant.shared.sync.SyncItems
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -81,16 +84,17 @@ sealed interface UploadResult {
  *   reactive, offline). [reload] only refreshes the cache from the bridge; a
  *   failure or offline leaves the saved list on screen. The `Error` state
  *   appears only when there is nothing cached AND the refresh can't succeed.
- * - The manual-reading submit to `ManualEntrySource` (queued for the next
- *   sync — the sync scheduler fires separately).
+ * - The manual-reading submit through the durable outbox (`/sync`, BUG-012):
+ *   queued with the same [MutationQueue] as every other mutation, drained by the
+ *   existing `/sync` grouping.
  *
  * The Route builds this VM via [factory] (the per-connection [BridgeClient]
- * is the non-Koin dep; [ManualEntrySource] is Koin-resolved at the call site).
+ * is the non-Koin dep; the queue is built from [MutationQueueProvider] at the
+ * call site).
  */
 class RecordsViewModel(
     private val queue: MutationQueue,
     private val client: BridgeClient,
-    private val manualSource: ManualEntrySource,
     private val examRepo: ExaminationRepository,
     private val loadFailedMsg: String,
     private val drainAfterQueue: () -> Unit = {},
@@ -133,14 +137,19 @@ class RecordsViewModel(
         }
     }
 
-    /** Submit a manual reading (queued for the next sync via [ManualEntrySource]). */
+    /** Submit a manual reading through the durable outbox (BUG-012). The reading
+     *  is mapped to a `SyncPayload` and queued on `/sync`, so it survives a
+     *  process restart and drains with the existing `/sync` grouping. The item
+     *  id is not part of `SyncPayload`, so a retry after an unacknowledged send
+     *  can duplicate the observation server-side; BUG-014 (server observation
+     *  identity) closes that residual risk. */
     fun addReading(
-        type: io.healthassistant.shared.healthconnect.HcType,
+        type: HcType,
         value: Double,
     ) {
         viewModelScope.launch {
-            manualSource.submit(
-                io.healthassistant.shared.healthconnect.RawSample(
+            val sample =
+                RawSample(
                     hcType = type,
                     value = value,
                     unit = type.defaultUnit,
@@ -148,8 +157,26 @@ class RecordsViewModel(
                         java.time.Instant
                             .now()
                             .toString(),
-                ),
-            )
+                )
+            val outcome =
+                runCatching {
+                    queue.create("/sync") {
+                        SyncItems.recordBody(
+                            clientVersion = MANUAL_CLIENT_VERSION,
+                            sourceSystem = MANUAL_SOURCE_SYSTEM,
+                            record = HealthConnectMapper.map(sample),
+                        )
+                    }
+                }.getOrNull()
+            when (outcome) {
+                is MutationOutcome.Queued -> drainAfterQueue()
+                is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
+                is MutationOutcome.Sent -> Unit
+                is MutationOutcome.Rejected,
+                is MutationOutcome.RetryLater,
+                null,
+                -> mutationIssue.value = MutationIssue.REJECTED
+            }
         }
     }
 
@@ -244,24 +271,25 @@ class RecordsViewModel(
     companion object {
         private const val DRAIN_POLL_ATTEMPTS = 10
         private const val DRAIN_POLL_INTERVAL_MS = 400L
+        private const val MANUAL_CLIENT_VERSION = "0.1"
+        private const val MANUAL_SOURCE_SYSTEM = "manual"
 
         fun factory(
             queue: MutationQueue,
             client: BridgeClient,
-            manualSource: ManualEntrySource,
             examRepo: ExaminationRepository,
             loadFailedMsg: String,
             drainAfterQueue: () -> Unit = {},
         ) = viewModelFactory {
-            initializer { RecordsViewModel(queue, client, manualSource, examRepo, loadFailedMsg, drainAfterQueue) }
+            initializer { RecordsViewModel(queue, client, examRepo, loadFailedMsg, drainAfterQueue) }
         }
     }
 }
 
 /** Pure mapping from an [UploadResult] to the user-facing status line. Top-level
  *  so it's unit-testable without instantiating the VM (which would need a fake
- *  BridgeClient + ManualEntrySource — tracked as a follow-up after mockk or
- *  an interface extraction lands). */
+ *  BridgeClient + MutationQueue — tracked as a follow-up after mockk or an
+ *  interface extraction lands). */
 fun formatUploadStatus(
     result: UploadResult,
     uploading: String,

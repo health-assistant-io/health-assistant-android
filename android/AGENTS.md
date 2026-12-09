@@ -92,7 +92,8 @@ dropdown with "New examination" + "Add reading":
 - "New examination" → AlertDialog (date picker + notes) → queued through
   `MutationQueue.create("/examinations")` (client UUID = idempotency key)
 - "Add reading" → ModalBottomSheet (searchable biomarker picker → value entry) →
-  `ManualEntrySource.submit` + `SyncScheduler.syncNow`
+  `MutationQueue.create("/sync")` (durable outbox, mapped through
+  `HealthConnectMapper`) + `SyncScheduler.syncNow`
 
 No inline "Add a reading" card — the FAB is the single entry point for creating items.
 

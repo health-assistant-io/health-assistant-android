@@ -1,6 +1,7 @@
 package io.healthassistant.android.ui
 
 import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.bridge.SyncPayload
 import io.healthassistant.shared.data.ExaminationSummary
 import io.healthassistant.shared.data.cache.CacheRefreshMeta
 import io.healthassistant.shared.data.cache.ExaminationCache
@@ -8,7 +9,7 @@ import io.healthassistant.shared.data.cache.ExaminationDeltaRow
 import io.healthassistant.shared.data.repository.ConnectivityProvider
 import io.healthassistant.shared.data.repository.ExaminationGateway
 import io.healthassistant.shared.data.repository.ExaminationRepository
-import io.healthassistant.shared.source.ManualEntrySource
+import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.sync.InMemoryOutboxStore
 import io.healthassistant.shared.sync.MutationQueue
 import io.healthassistant.shared.sync.OutboxItem
@@ -58,7 +59,6 @@ class RecordsViewModelTest {
     ) = RecordsViewModel(
         queue = queue,
         client = BridgeClient("http://localhost", "test-integration"),
-        manualSource = ManualEntrySource(),
         examRepo = repo,
         loadFailedMsg = "load failed",
         drainAfterQueue = drains,
@@ -150,6 +150,51 @@ class RecordsViewModelTest {
         }
 
     @Test
+    fun `a manual reading survives a restart and drains as exactly one sync payload`() =
+        runTest(dispatcher) {
+            val store = InMemoryOutboxStore()
+            val idle = RecordingSender(SendResult.Transient(503))
+            val firstQueue = MutationQueue(store, idle, idGenerator = { "reading-1" }, clock = { 7L })
+            val repo = testExaminationRepository(FakeExaminationCache(), FakeExaminationGateway(), online = false)
+            var drains = 0
+            val first = vm(firstQueue, repo) { drains++ }
+            advanceUntilIdle()
+
+            first.addReading(HcType.HEART_RATE, 72.0)
+            advanceUntilIdle()
+
+            assertEquals("queueing must wake the drain", 1, drains)
+            assertEquals("a queued reading must not hit the network inline", 0, idle.calls.size)
+            val item = store.get("reading-1")!!
+            assertEquals("POST", item.method)
+            assertEquals("/sync", item.path)
+
+            // Process restart: a fresh queue + ViewModel over the same store.
+            val sender = RecordingSender(SendResult.Success)
+            val restartedQueue = MutationQueue(store, sender, idGenerator = { "unused" }, clock = { 7L })
+            vm(restartedQueue, repo)
+            advanceUntilIdle()
+            SyncCoordinator(store, sender).drain(now = 1_000L)
+
+            assertEquals(
+                "exactly one /sync request",
+                1,
+                sender.calls.count { it.first == "POST" && it.second == "/sync" },
+            )
+            val body =
+                sender.calls
+                    .single { it.first == "POST" && it.second == "/sync" }
+                    .third
+                    .decodeToString()
+            val payload = SYNC_JSON.decodeFromString(SyncPayload.serializer(), body)
+            assertEquals("manual", payload.sourceSystem)
+            val record = payload.records!!.single()
+            assertEquals("8867-4", record.code)
+            assertEquals(72.0, record.value!!, 0.0)
+            assertTrue("the drained reading is gone from the outbox", store.snapshot().isEmpty())
+        }
+
+    @Test
     fun `RecordsViewModel never posts an examination directly`() {
         val source = sourceFile("src/main/java/io/healthassistant/android/ui/RecordsViewModel.kt").readText()
         assertTrue(
@@ -170,6 +215,10 @@ class RecordsViewModelTest {
             dir = dir?.parentFile
         }
         error("source file not found: $path (from ${System.getProperty("user.dir")})")
+    }
+
+    private companion object {
+        val SYNC_JSON = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     }
 }
 

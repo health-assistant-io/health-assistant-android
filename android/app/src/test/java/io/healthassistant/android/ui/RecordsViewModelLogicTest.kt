@@ -16,7 +16,7 @@ import org.junit.Test
  *
  * What's NOT covered here (needs more infrastructure):
  * - The full RecordsViewModel reload + upload flow — needs a fake
- *   ManualEntrySource + BridgeClient. Tracked as a follow-up once mockk
+ *   MutationQueue + BridgeClient. Tracked as a follow-up once mockk
  *   lands or the bridge-client surface gets an interface extraction. The
  *   on-device verification covers correctness in the meantime.
  * - HomeViewModel + ExaminationDetailViewModel end-to-end — same reason.

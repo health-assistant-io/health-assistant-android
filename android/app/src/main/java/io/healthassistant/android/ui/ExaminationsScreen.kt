@@ -70,7 +70,6 @@ import io.healthassistant.shared.data.repository.ConnectivityProvider
 import io.healthassistant.shared.data.repository.ExaminationRepository
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.richtext.toSnippet
-import io.healthassistant.shared.source.ManualEntrySource
 import org.koin.compose.koinInject
 import java.time.Instant
 import java.time.LocalDate
@@ -98,7 +97,6 @@ fun ExaminationsRoute(
     onOpenExam: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val manualSource: ManualEntrySource = koinInject()
     val db: ObservationDatabase = koinInject()
     val connectivity: ConnectivityProvider = koinInject()
     val queueProvider: MutationQueueProvider = koinInject()
@@ -115,7 +113,6 @@ fun ExaminationsRoute(
                 RecordsViewModel.factory(
                     queue,
                     client,
-                    manualSource,
                     examRepo,
                     loadFailedMsg,
                     { SyncScheduler.syncNow(context) },
@@ -133,10 +130,7 @@ fun ExaminationsRoute(
         onOpenExam = { exam -> onOpenExam(exam.id) },
         onRetry = { vm.reload() },
         onCreateExam = { date, notes -> vm.createExam(date, notes) },
-        onAddReading = { type, value ->
-            vm.addReading(type, value)
-            SyncScheduler.syncNow(context)
-        },
+        onAddReading = { type, value -> vm.addReading(type, value) },
     )
 }
 

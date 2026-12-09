@@ -12,17 +12,32 @@ object SyncItems {
 
     private val json = Json { encodeDefaults = false }
 
+    /** Encode a one-record `/sync` request body (the outbox payload). Also used
+     *  by the manual-reading path, which enqueues through [MutationQueue] so the
+     *  reading survives a restart. */
+    fun recordBody(
+        clientVersion: String,
+        sourceSystem: String,
+        record: ClientRecord,
+        cursor: String? = null,
+    ): ByteArray {
+        val payload = SyncPayload(clientVersion, sourceSystem, cursor, listOf(record))
+        return json.encodeToString(SyncPayload.serializer(), payload).encodeToByteArray()
+    }
+
     /** A `/sync` POST item carrying one quantitative record (e.g. an HC reading). */
     fun recordItem(
         clientVersion: String,
         sourceSystem: String,
         record: ClientRecord,
         cursor: String? = null,
-    ): OutboxItem {
-        val payload = SyncPayload(clientVersion, sourceSystem, cursor, listOf(record))
-        val body = json.encodeToString(SyncPayload.serializer(), payload).encodeToByteArray()
-        return OutboxItem(id = UUID.randomUUID().toString(), method = "POST", path = "/sync", payload = body)
-    }
+    ): OutboxItem =
+        OutboxItem(
+            id = UUID.randomUUID().toString(),
+            method = "POST",
+            path = "/sync",
+            payload = recordBody(clientVersion, sourceSystem, record, cursor),
+        )
 
     /** A synthetic Heart Rate reading (for the Phase 5 on-device "Sync now" trigger). */
     fun heartRateItem(
