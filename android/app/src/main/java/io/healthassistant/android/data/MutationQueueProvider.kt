@@ -1,5 +1,6 @@
 package io.healthassistant.android.data
 
+import android.content.Context
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.sync.BridgeSyncSender
 import io.healthassistant.shared.sync.MutationQueue
@@ -21,4 +22,6 @@ class MutationQueueProvider(
             idGenerator = { UUID.randomUUID().toString() },
             clock = { System.currentTimeMillis() },
         )
+
+    fun documentUploads(context: Context): DocumentUploadQueue = DocumentUploadQueue(context, store)
 }

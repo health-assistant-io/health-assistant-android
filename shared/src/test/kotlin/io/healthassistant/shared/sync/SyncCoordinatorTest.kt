@@ -4,6 +4,8 @@ import io.healthassistant.bridge.ClientRecord
 import io.healthassistant.bridge.SyncPayload
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -119,15 +121,106 @@ class SyncCoordinatorTest {
     fun `large lane drained one at a time`() = runBlocking {
         val store = InMemoryOutboxStore()
         val sender = FakeSender()
-        val coord = SyncCoordinator(store, sender)
-        store.enqueue(OutboxItem(id = "d1", method = "POST", path = "/examinations/x/documents", lane = OutboxLane.LARGE, contentRef = "/cache/doc1.pdf"))
-        store.enqueue(OutboxItem(id = "d2", method = "POST", path = "/examinations/x/documents", lane = OutboxLane.LARGE, contentRef = "/cache/doc2.pdf"))
+        val coord = SyncCoordinator(store, sender, SyncCoordinator.Config(largeBody = { "body".encodeToByteArray() }))
+        store.enqueue(OutboxItem(id = "d1", method = "POST", path = "/examinations/x/documents", lane = OutboxLane.LARGE, contentRef = "/files/doc1.pdf"))
+        store.enqueue(OutboxItem(id = "d2", method = "POST", path = "/examinations/x/documents", lane = OutboxLane.LARGE, contentRef = "/files/doc2.pdf"))
 
         coord.drain(now = 0L)
         assertEquals(1, sender.calls.size)
         coord.drain(now = 0L)
         assertEquals(2, sender.calls.size)
         assertEquals(0, store.pendingCount(OutboxLane.LARGE))
+    }
+
+    @Test
+    fun `large lane builds the bridge document body from the file bytes exactly once`() = runBlocking {
+        val store = InMemoryOutboxStore()
+        val sender = FakeSender()
+        val bytes = "scan-bytes".encodeToByteArray()
+        val file = java.io.File.createTempFile("doc", ".pdf").apply { writeBytes(bytes) }
+        val metadata = """{"filename":"scan.pdf","content_type":"application/pdf"}""".encodeToByteArray()
+        val coord =
+            SyncCoordinator(
+                store,
+                sender,
+                SyncCoordinator.Config(largeBody = { item -> LargeDocumentBody.encode(item, file.readBytes()) }),
+            )
+        store.enqueue(
+            OutboxItem(
+                id = "doc-1",
+                method = "POST",
+                path = "/examinations/x/documents",
+                payload = metadata,
+                lane = OutboxLane.LARGE,
+                contentRef = file.path,
+            ),
+        )
+
+        try {
+            coord.drain(now = 0L)
+            coord.drain(now = 0L)
+
+            assertEquals("exactly one request for one item", 1, sender.calls.size)
+            val body = Json.parseToJsonElement(sender.calls.single().third.decodeToString()).jsonObject
+            assertEquals("doc-1", body["id"]!!.jsonPrimitive.content)
+            assertEquals("scan.pdf", body["filename"]!!.jsonPrimitive.content)
+            assertEquals("application/pdf", body["content_type"]!!.jsonPrimitive.content)
+            assertEquals(
+                java.util.Base64.getEncoder().encodeToString(bytes),
+                body["data"]!!.jsonPrimitive.content,
+            )
+            assertEquals(0, store.pendingCount(OutboxLane.LARGE))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `missing large body dead-letters instead of sending`() = runBlocking {
+        val store = InMemoryOutboxStore()
+        val sender = FakeSender()
+        val coord = SyncCoordinator(store, sender, SyncCoordinator.Config(largeBody = { null }))
+        store.enqueue(
+            OutboxItem(
+                id = "doc-1",
+                method = "POST",
+                path = "/examinations/x/documents",
+                lane = OutboxLane.LARGE,
+                contentRef = "/files/gone.pdf",
+            ),
+        )
+
+        val r = coord.drain(now = 0L)
+
+        assertEquals(0, sender.calls.size)
+        assertEquals(1, r.deadLettered)
+        val dead = store.deadLetters().single()
+        assertEquals("doc-1", dead.id)
+        assertTrue("the reason names the missing body: ${dead.deadReason}", dead.deadReason!!.contains("missing large body"))
+        assertTrue("the reason names the content ref: ${dead.deadReason}", dead.deadReason!!.contains("/files/gone.pdf"))
+    }
+
+    @Test
+    fun `settled large item callback fires on success and dead-letter`() = runBlocking {
+        val store = InMemoryOutboxStore()
+        val sender = FakeSender()
+        val settled = mutableListOf<Pair<String, Boolean>>()
+        val coord =
+            SyncCoordinator(
+                store,
+                sender,
+                SyncCoordinator.Config(
+                    largeBody = { item -> if (item.contentRef == null) null else "body".encodeToByteArray() },
+                    onLargeItemSettled = { item, synced -> settled += item.id to synced },
+                ),
+            )
+        store.enqueue(OutboxItem(id = "ok", method = "POST", path = "/examinations/x/documents", lane = OutboxLane.LARGE, contentRef = "/files/ok.pdf"))
+        store.enqueue(OutboxItem(id = "gone", method = "POST", path = "/examinations/x/documents", lane = OutboxLane.LARGE, contentRef = null))
+
+        coord.drain(now = 0L)
+        coord.drain(now = 0L)
+
+        assertEquals(listOf("ok" to true, "gone" to false), settled)
     }
 
     @Test

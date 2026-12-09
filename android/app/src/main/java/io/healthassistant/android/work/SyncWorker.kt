@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import io.healthassistant.android.alerts.AlertEngineHost
 import io.healthassistant.android.data.CredentialStore
+import io.healthassistant.android.data.LargeDocumentFiles
 import io.healthassistant.android.data.SqliteOutboxStore
 import io.healthassistant.android.monitoring.SyncMonitorRepository
 import io.healthassistant.android.monitoring.SyncStatus
@@ -91,6 +92,8 @@ class SyncWorker(
                         runCatching { alertEngine?.onSyncedItems(items) }
                     },
                     onDeadItems = { items -> items.forEach { tally(it, perTypeFailed) } },
+                    largeBody = LargeDocumentFiles::body,
+                    onLargeItemSettled = { item, _ -> LargeDocumentFiles.delete(item) },
                 ),
             )
 

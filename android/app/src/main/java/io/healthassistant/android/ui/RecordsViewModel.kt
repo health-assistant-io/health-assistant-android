@@ -1,14 +1,10 @@
 package io.healthassistant.android.ui
 
-import android.content.ContentResolver
-import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.bridge.BridgeClient
-import io.healthassistant.shared.data.BridgeUploads
 import io.healthassistant.shared.data.ClinicalRecordBodies
 import io.healthassistant.shared.data.ExaminationSummary
 import io.healthassistant.shared.data.repository.ExaminationRepository
@@ -25,7 +21,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 /** An examination create accepted by the outbox but not yet confirmed by the
  *  server (BUG-012) — rendered as a "pending" row until a refresh shows it. */
@@ -86,9 +81,6 @@ sealed interface UploadResult {
  *   reactive, offline). [reload] only refreshes the cache from the bridge; a
  *   failure or offline leaves the saved list on screen. The `Error` state
  *   appears only when there is nothing cached AND the refresh can't succeed.
- * - The ContentResolver filename + size queries (Phase A.5 — early
- *   rejection of > 25 MiB picks before `readBytes()` OOMs a low-end device).
- * - The base64 upload via `BridgeUploads.uploadDocument`.
  * - The manual-reading submit to `ManualEntrySource` (queued for the next
  *   sync — the sync scheduler fires separately).
  *
@@ -102,7 +94,6 @@ class RecordsViewModel(
     private val examRepo: ExaminationRepository,
     private val loadFailedMsg: String,
     private val drainAfterQueue: () -> Unit = {},
-    private val uploadCapBytes: Long = MAX_UPLOAD_BYTES,
 ) : ViewModel() {
     private val _upload = MutableStateFlow<UploadResult>(UploadResult.None)
     val upload: StateFlow<UploadResult> = _upload.asStateFlow()
@@ -139,51 +130,6 @@ class RecordsViewModel(
         viewModelScope.launch {
             refreshOutcome.value = examRepo.refresh()
             settlePending()
-        }
-    }
-
-    /** Phase A.5 — upload a picked document. The size pre-check happens via
-     *  OpenableColumns.SIZE so a 100 MB pick never reaches readBytes() and
-     *  OOMs a low-end device. The bridge's 25 MiB cap is enforced server-side
-     *  too; this is the early client-side guard. */
-    fun uploadDocument(
-        exam: ExaminationSummary,
-        uri: Uri,
-        resolver: ContentResolver,
-    ) {
-        viewModelScope.launch {
-            _upload.value = UploadResult.Uploading
-            val sizeBytes = resolver.querySize(uri) ?: -1L
-            if (sizeBytes > uploadCapBytes) {
-                _upload.value = UploadResult.TooLarge
-                return@launch
-            }
-            val outcome =
-                runCatching {
-                    val bytes =
-                        resolver.openInputStream(uri)?.use { it.readBytes() }
-                            ?: error("Couldn't read the file.")
-                    if (bytes.size.toLong() > uploadCapBytes) {
-                        _upload.value = UploadResult.TooLarge
-                        return@launch
-                    }
-                    val filename = resolver.queryFileName(uri) ?: "upload.bin"
-                    val contentType = resolver.getType(uri)
-                    BridgeUploads.uploadDocument(
-                        client = client,
-                        examId = exam.id,
-                        filename = filename,
-                        content = bytes,
-                        clientRequestId = UUID.randomUUID().toString(),
-                        contentType = contentType,
-                        includeInExtraction = false,
-                    )
-                    UploadResult.Uploaded(filename)
-                }.getOrElse { UploadResult.Failed(it.message ?: "Upload failed.") }
-            _upload.value = outcome
-            // A successful upload should surface the new doc on the parent
-            // exam — reload the list.
-            if (outcome is UploadResult.Uploaded) reload()
         }
     }
 
@@ -296,11 +242,6 @@ class RecordsViewModel(
     ): String? = formatUploadStatus(_upload.value, uploading, uploadedTemplate, failedTemplate, tooLarge)
 
     companion object {
-        /** The bridge upload cap (provider.py MAX_UPLOAD_BYTES). Mirrored
-         *  locally so the client rejects an oversized pick BEFORE reading it
-         *  into memory. */
-        const val MAX_UPLOAD_BYTES = 25L * 1024 * 1024
-
         private const val DRAIN_POLL_ATTEMPTS = 10
         private const val DRAIN_POLL_INTERVAL_MS = 400L
 
@@ -334,18 +275,4 @@ fun formatUploadStatus(
         is UploadResult.Uploaded -> uploadedTemplate.format(result.filename)
         is UploadResult.Failed -> failedTemplate.format(result.message)
         UploadResult.TooLarge -> tooLarge
-    }
-
-/** Best-effort filename via OpenableColumns.DISPLAY_NAME. */
-private fun ContentResolver.queryFileName(uri: Uri): String? =
-    query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-        if (it.moveToFirst()) it.getString(0) else null
-    }
-
-/** Best-effort byte size via OpenableColumns.SIZE. Returns null when the
- *  provider doesn't expose it (some cloud Pickers); the caller re-checks
- *  the actual ByteArray.size after readBytes(). */
-private fun ContentResolver.querySize(uri: Uri): Long? =
-    query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
-        if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
     }

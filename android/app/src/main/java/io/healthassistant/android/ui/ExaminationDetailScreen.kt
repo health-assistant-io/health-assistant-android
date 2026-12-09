@@ -98,6 +98,8 @@ fun ExaminationDetailScreen(
     onDeleteDocument: (String) -> Unit,
     onReExtractDocument: (String) -> Unit,
     onUpload: () -> Unit,
+    pendingUploads: List<PendingUpload> = emptyList(),
+    mutationIssue: MutationIssue? = null,
 ) {
     var showDeleteExamDialog by remember { mutableStateOf(false) }
     var showDeleteDocDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -297,7 +299,7 @@ fun ExaminationDetailScreen(
                         }
                     }
                 DocListState.Loaded ->
-                    if (documents.isEmpty()) {
+                    if (documents.isEmpty() && pendingUploads.isEmpty()) {
                         Text(
                             stringResource(R.string.records_no_documents),
                             style = MaterialTheme.typography.bodyMedium,
@@ -316,6 +318,22 @@ fun ExaminationDetailScreen(
                             HorizontalDivider()
                         }
                     }
+            }
+            pendingUploads.forEach { pending ->
+                Text(
+                    "Upload pending: ${pending.filename ?: "document"}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+            mutationIssue?.let { issue ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(issue.messageRes()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -581,6 +599,9 @@ fun ExaminationDetailRoute(
     val db: ObservationDatabase = koinInject()
     val byteStore: DocumentByteStore = koinInject()
     val connectivity: ConnectivityProvider = koinInject()
+    val queueProvider: io.healthassistant.android.data.MutationQueueProvider = koinInject()
+    val queue = remember(client) { queueProvider.forClient(client) }
+    val uploadQueue = remember(context, queueProvider) { queueProvider.documentUploads(context) }
     val caches = remember(client) { RoomCaches(db, client.integrationId) }
     val examRepo =
         remember(client) {
@@ -596,7 +617,20 @@ fun ExaminationDetailRoute(
         }
     val vm: ExaminationDetailViewModel =
         viewModel(
-            factory = ExaminationDetailViewModel.factory(client, examRepo, docRepo, byteRepo, examId),
+            factory =
+                ExaminationDetailViewModel.factory(
+                    client,
+                    examRepo,
+                    docRepo,
+                    byteRepo,
+                    examId,
+                    queue,
+                    uploadQueue,
+                    {
+                        io.healthassistant.android.work.SyncScheduler
+                            .syncNow(context)
+                    },
+                ),
         )
     val state by vm.state.collectAsStateWithLifecycle()
 
@@ -627,6 +661,8 @@ fun ExaminationDetailRoute(
         onDeleteDocument = { docId -> vm.deleteDocument(docId) },
         onReExtractDocument = { docId -> vm.reExtractDocument(docId) },
         onUpload = { picker.launch(arrayOf("*/*")) },
+        pendingUploads = state.pendingUploads,
+        mutationIssue = state.mutationIssue,
     )
 }
 

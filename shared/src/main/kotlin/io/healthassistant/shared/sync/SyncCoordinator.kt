@@ -42,6 +42,19 @@ class SyncCoordinator(
         val onSyncedItems: (suspend (List<OutboxItem>) -> Unit)? = null,
         /** Invoked with each newly dead-lettered item (for per-type failure tally). */
         val onDeadItems: (suspend (List<OutboxItem>) -> Unit)? = null,
+        /**
+         * Resolves the bytes to send for a LARGE-lane item: the Android adapter
+         * reads [OutboxItem.contentRef] and merges the item's small metadata
+         * payload into the bridge body. A `null` result (missing/unreadable
+         * file) is a permanent failure and is dead-lettered with a clear reason.
+         */
+        val largeBody: ((OutboxItem) -> ByteArray?)? = null,
+        /**
+         * Invoked once a LARGE item is finalized with `true` when synced or
+         * `false` when dead-lettered, so the owner can delete the durable
+         * upload file and not leak it.
+         */
+        val onLargeItemSettled: ((OutboxItem, Boolean) -> Unit)? = null,
     )
 
     data class DrainResult(
@@ -140,8 +153,27 @@ class SyncCoordinator(
         val synced: Int
         val retried: Int
         val dead: Int
-        when (val r = sender.send(item.method, item.path, item.payload)) {
-            is SendResult.Success -> { store.markSynced(listOf(item.id)); config.onSyncedItems?.invoke(listOf(item)); synced = 1; retried = 0; dead = 0 }
+        val body =
+            if (item.lane == OutboxLane.LARGE) {
+                val resolved = config.largeBody?.invoke(item)
+                if (resolved == null) {
+                    val reason = "missing large body: ${item.contentRef ?: "no contentRef"}"
+                    store.markDead(item.id, reason)
+                    config.onDeadItems?.invoke(listOf(item))
+                    config.onLargeItemSettled?.invoke(item, false)
+                    return Quad(0, 0, 1, null)
+                }
+                resolved
+            } else {
+                item.payload
+            }
+        when (val r = sender.send(item.method, item.path, body)) {
+            is SendResult.Success -> {
+                store.markSynced(listOf(item.id))
+                config.onSyncedItems?.invoke(listOf(item))
+                if (item.lane == OutboxLane.LARGE) config.onLargeItemSettled?.invoke(item, true)
+                synced = 1; retried = 0; dead = 0
+            }
             is SendResult.Transient ->
                 when (val outcome = classifyTransient(r, item.attempts + 1, now)) {
                     is Outcome.RateLimited -> {
@@ -150,10 +182,20 @@ class SyncCoordinator(
                         synced = 0; retried = 1; dead = 0
                     }
                     is Outcome.Retry -> { store.markRetry(item.id, outcome.until); synced = 0; retried = 1; dead = 0 }
-                    is Outcome.Dead -> { store.markDead(item.id, outcome.reason); config.onDeadItems?.invoke(listOf(item)); synced = 0; retried = 0; dead = 1 }
+                    is Outcome.Dead -> {
+                        store.markDead(item.id, outcome.reason)
+                        config.onDeadItems?.invoke(listOf(item))
+                        if (item.lane == OutboxLane.LARGE) config.onLargeItemSettled?.invoke(item, false)
+                        synced = 0; retried = 0; dead = 1
+                    }
                     is Outcome.Synced -> { synced = 0; retried = 0; dead = 0 }
                 }
-            is SendResult.Permanent -> { store.markDead(item.id, "permanent (${r.statusCode}): ${r.message}"); config.onDeadItems?.invoke(listOf(item)); synced = 0; retried = 0; dead = 1 }
+            is SendResult.Permanent -> {
+                store.markDead(item.id, "permanent (${r.statusCode}): ${r.message}")
+                config.onDeadItems?.invoke(listOf(item))
+                if (item.lane == OutboxLane.LARGE) config.onLargeItemSettled?.invoke(item, false)
+                synced = 0; retried = 0; dead = 1
+            }
         }
         return Quad(synced, retried, dead, rateLimited)
     }
