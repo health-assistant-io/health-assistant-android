@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import io.healthassistant.android.alerts.AlertEngineHost
 import io.healthassistant.android.data.CredentialStore
+import io.healthassistant.android.data.EncryptedStagedFileStore
 import io.healthassistant.android.data.LargeDocumentFiles
 import io.healthassistant.android.data.SqliteOutboxStore
 import io.healthassistant.android.monitoring.SyncMonitorRepository
@@ -71,6 +72,7 @@ class SyncWorker(
                 apiSecret = credential.apiSecret,
             )
         val pipeline = HealthSyncPipeline(outbox)
+        val stagedUploads = LargeDocumentFiles(EncryptedStagedFileStore(applicationContext))
 
         val settings = settingsRepo?.current()
         val sources = registry?.syncEnabled(settings ?: SyncSettings()).orEmpty()
@@ -92,8 +94,8 @@ class SyncWorker(
                         runCatching { alertEngine?.onSyncedItems(items) }
                     },
                     onDeadItems = { items -> items.forEach { tally(it, perTypeFailed) } },
-                    largeBody = LargeDocumentFiles::body,
-                    onLargeItemSettled = { item, _ -> LargeDocumentFiles.delete(item) },
+                    largeBody = stagedUploads::body,
+                    onLargeItemSettled = { item, _ -> stagedUploads.delete(item) },
                 ),
             )
 

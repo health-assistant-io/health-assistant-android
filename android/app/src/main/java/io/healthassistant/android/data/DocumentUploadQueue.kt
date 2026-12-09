@@ -13,7 +13,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.io.File
+import java.io.ByteArrayOutputStream
 import java.util.UUID
 
 /** Outcome of handing a picked document to the durable LARGE lane. */
@@ -40,20 +40,18 @@ interface DocumentUploader {
 }
 
 /**
- * Copies a picked content URI into durable app storage (`filesDir/ha_uploads`,
- * never the cache dir) and enqueues a LARGE-lane [OutboxItem]. The item id is
- * the bridge idempotency key and the bridge body is built at drain time by
+ * Copies a picked content URI into encrypted durable staging (never the cache
+ * dir) and enqueues a LARGE-lane [OutboxItem]. The item id is the bridge
+ * idempotency key and the bridge body is built at drain time by
  * [LargeDocumentFiles], so an offline upload survives a process restart.
  */
 class DocumentUploadQueue(
-    context: android.content.Context,
     private val store: OutboxStore,
+    private val stagedFiles: StagedFileStore,
     private val idGenerator: () -> String = { UUID.randomUUID().toString() },
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val uploadCapBytes: Long = MAX_UPLOAD_BYTES,
 ) : DocumentUploader {
-    private val appContext = context.applicationContext
-
     override suspend fun enqueue(
         examId: String,
         uri: Uri,
@@ -65,32 +63,28 @@ class DocumentUploadQueue(
             val filename = resolver.queryFileName(uri) ?: "upload.bin"
             val contentType = resolver.getType(uri)
             val id = idGenerator()
-            val dir = File(appContext.filesDir, DIR_NAME).apply { mkdirs() }
-            val file = File(dir, "$id.bin")
-            val copy =
+            val bytes =
                 runCatching {
                     resolver.openInputStream(uri)?.use { input ->
-                        file.outputStream().use { output ->
-                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                            var total = 0L
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read <= 0) break
-                                total += read
-                                if (total > uploadCapBytes) {
-                                    file.delete()
-                                    return@withContext DocumentUploadResult.TooLarge
-                                }
-                                output.write(buffer, 0, read)
-                            }
+                        val out = ByteArrayOutputStream()
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        var total = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            total += read
+                            if (total > uploadCapBytes) return@withContext DocumentUploadResult.TooLarge
+                            out.write(buffer, 0, read)
                         }
+                        out.toByteArray()
                     } ?: error("Couldn't read the file.")
+                }.getOrElse { e ->
+                    return@withContext DocumentUploadResult.Failed(e.message ?: "Couldn't read the file.")
                 }
-            copy.exceptionOrNull()?.let { e ->
-                file.delete()
-                return@withContext DocumentUploadResult.Failed(e.message ?: "Couldn't read the file.")
-            }
-            if (!file.exists()) return@withContext DocumentUploadResult.Failed("Couldn't read the file.")
+            val contentRef =
+                runCatching { stagedFiles.write(id, bytes) }.getOrElse {
+                    return@withContext DocumentUploadResult.Failed("Couldn't stage the file.")
+                }
             val payload = metadataJson(filename, contentType)
             store.enqueue(
                 OutboxItem(
@@ -99,7 +93,7 @@ class DocumentUploadQueue(
                     path = "/examinations/$examId/documents",
                     payload = payload,
                     lane = OutboxLane.LARGE,
-                    contentRef = file.absolutePath,
+                    contentRef = contentRef,
                     createdAt = clock(),
                 ),
             )
@@ -131,27 +125,26 @@ class DocumentUploadQueue(
 
     companion object {
         const val MAX_UPLOAD_BYTES = 25L * 1024 * 1024
-        const val DIR_NAME = "ha_uploads"
 
         private val JSON = Json { encodeDefaults = false }
     }
 }
 
 /**
- * Drain-time reader for a LARGE-lane document item: reads [OutboxItem.contentRef]
- * into the bridge JSON body and deletes the durable copy once the item settles.
+ * Drain-time reader for a LARGE-lane document item: decrypts
+ * [OutboxItem.contentRef] through the [StagedFileStore], builds the bridge JSON
+ * body, and deletes the staged copy once the item settles.
  */
-object LargeDocumentFiles {
+class LargeDocumentFiles(
+    private val stagedFiles: StagedFileStore,
+) {
     fun body(item: OutboxItem): ByteArray? {
         val ref = item.contentRef ?: return null
-        val file = File(ref)
-        if (!file.isFile) return null
-        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
+        val bytes = stagedFiles.read(ref) ?: return null
         return LargeDocumentBody.encode(item, bytes)
     }
 
     fun delete(item: OutboxItem) {
-        val ref = item.contentRef ?: return
-        runCatching { File(ref).delete() }
+        item.contentRef?.let(stagedFiles::delete)
     }
 }

@@ -108,17 +108,20 @@ PENDING ──▶ IN_FLIGHT ──▶ SYNCED        (success → delete row)
   Batched (1000 records merged into one `SyncPayload`).
 - **LARGE** (document uploads): drained one-at-a-time from a content
   reference (local file path), NOT the bytes — so retries don't re-load
-  megabytes into memory.
+  megabytes into memory. Staged upload bytes are encrypted at rest with
+  `EncryptedFile` (Keystore `ha_db_master_key`, AES-256-GCM) and decrypted only
+  in memory at drain time; the staged file is deleted when the item settles
+  (synced or dead-lettered).
 
 ### Mutation queue and conflict policy (BUG-012)
 
 User mutations go through `MutationQueue` rather than calling the bridge inline.
-**Medications, allergies and examination creates are wired (C0.5); vaccines,
-document uploads and destructive exam/document actions still call the bridge
-inline and migrate in the next C0.5 slice.** Every
-mutation gets a **client-generated UUID** as its outbox id (the idempotency key)
-and the DEFAULT lane; `create`/`update`/`delete` return a typed `MutationOutcome`
-and `status(id)` exposes the id, state and any conflict for the Sync screen.
+**Medications, allergies and examination creates are wired (C0.5), as are
+document uploads (LARGE lane) and destructive exam/document actions
+(online-only).** Every mutation gets a **client-generated UUID** as its outbox id
+(the idempotency key); `create`/`update`/`delete` return a typed
+`MutationOutcome` and `status(id)` exposes the id, state and any conflict for the
+Sync screen.
 
 **Pending rows survive a process restart.** The ViewModel's pending list is not
 the source of truth: on `init`, medications, allergies and examinations seed
@@ -328,6 +331,9 @@ observable. BiometricPrompt auto-fires when biometrics are enrolled; a
   Keystore is unavailable but a legacy key exists, it is served **degraded**:
   kept on disk (no data loss), logged without key material, and exposed via
   `DatabaseKeyProvider.secureStorageDegraded`; migration retries next launch.
+- **Staged document uploads** (`filesDir/ha_uploads`) are encrypted at rest with
+  `androidx.security.crypto.EncryptedFile` (AES-256-GCM, `ha_db_master_key`) and
+  deleted when the LARGE outbox item syncs or dead-letters (BUG-012).
 - **`allowBackup=false`** — health data never backs up to Google Drive.
 
 ### In transit

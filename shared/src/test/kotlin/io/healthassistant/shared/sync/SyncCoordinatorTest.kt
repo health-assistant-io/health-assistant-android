@@ -9,7 +9,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
+@OptIn(ExperimentalEncodingApi::class)
 class SyncCoordinatorTest {
 
     private val json = Json { encodeDefaults = false }
@@ -166,7 +169,7 @@ class SyncCoordinatorTest {
             assertEquals("scan.pdf", body["filename"]!!.jsonPrimitive.content)
             assertEquals("application/pdf", body["content_type"]!!.jsonPrimitive.content)
             assertEquals(
-                java.util.Base64.getEncoder().encodeToString(bytes),
+                Base64.Default.encode(bytes),
                 body["data"]!!.jsonPrimitive.content,
             )
             assertEquals(0, store.pendingCount(OutboxLane.LARGE))

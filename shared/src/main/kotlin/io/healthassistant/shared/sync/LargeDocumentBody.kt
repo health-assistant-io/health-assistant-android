@@ -8,7 +8,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import java.util.Base64
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
  * Builds the bridge `POST /examinations/{id}/documents` body for a LARGE-lane
@@ -21,6 +22,9 @@ object LargeDocumentBody {
 
     private val JSON = Json { encodeDefaults = false }
 
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun encodeBase64(content: ByteArray): String = Base64.Default.encode(content)
+
     fun encode(
         item: OutboxItem,
         content: ByteArray,
@@ -31,7 +35,7 @@ object LargeDocumentBody {
             put("filename", meta?.string("filename") ?: "upload.bin")
             meta?.string("content_type")?.let { put("content_type", it) }
             meta?.boolean("include_in_extraction")?.let { put("include_in_extraction", it) }
-            put("data", JsonPrimitive(Base64.getEncoder().encodeToString(content)))
+            put("data", JsonPrimitive(encodeBase64(content)))
         }
         return JSON.encodeToString(JsonObject.serializer(), body).encodeToByteArray()
     }

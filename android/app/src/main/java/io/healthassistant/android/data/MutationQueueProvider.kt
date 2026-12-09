@@ -23,5 +23,5 @@ class MutationQueueProvider(
             clock = { System.currentTimeMillis() },
         )
 
-    fun documentUploads(context: Context): DocumentUploadQueue = DocumentUploadQueue(context, store)
+    fun documentUploads(context: Context): DocumentUploadQueue = DocumentUploadQueue(store, EncryptedStagedFileStore(context))
 }
