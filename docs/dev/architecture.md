@@ -63,7 +63,7 @@ Health-Assistant/                         # parent (NOT a git repo)
 
 | Package | Responsibility |
 |---|---|
-| `sync/` | Outbox + state machine (`PENDING → IN_FLIGHT → SYNCED | DEAD_LETTER`), `SyncCoordinator` (1000-record grouped batches, full-jitter backoff, dead-letter), `BridgeSyncSender`, `HealthSyncPipeline` (source.read → mapper → enqueue) |
+| `sync/` | Outbox + state machine (`PENDING → IN_FLIGHT → SYNCED | DEAD_LETTER`), `SyncCoordinator` (1000-record grouped batches, full-jitter backoff, dead-letter), `BridgeSyncSender`, `MutationQueue` (durable create/update/delete with typed outcomes + conflict policy), `HealthSyncPipeline` (source.read → mapper → enqueue) |
 | `healthconnect/` | `HcType` enum (13 types with LOINC codes), `RawSample`, `HealthConnectMapper` (HcType → `ClientRecord`) |
 | `source/` | `HealthDataSource` plugin contract + `ManualEntrySource` (queues readings for the next sync) |
 | `onboarding/` | `ConnectionCredential` + QR / deep-link / manual parsers |
@@ -109,6 +109,25 @@ PENDING ──▶ IN_FLIGHT ──▶ SYNCED        (success → delete row)
 - **LARGE** (document uploads): drained one-at-a-time from a content
   reference (local file path), NOT the bytes — so retries don't re-load
   megabytes into memory.
+
+### Mutation queue and conflict policy (BUG-012)
+
+User mutations (medications, allergies, vaccines, clinical events, examination
+creates) go through `MutationQueue` rather than calling the bridge inline. Every
+mutation gets a **client-generated UUID** as its outbox id (the idempotency key)
+and the DEFAULT lane; `create`/`update`/`delete` return a typed `MutationOutcome`
+and `status(id)` exposes the id, state and any conflict for the Sync screen.
+
+- **Creates — client-wins.** Always queued; a duplicate delivery is a no-op
+  server-side because the client UUID is the key.
+- **Edits — server-wins with a visible conflict.** Attempted immediately. A
+  `409`/`412` returns `Conflict` and is not queued, so a stale local edit never
+  overwrites the server; the caller refetches. A transient failure queues the
+  edit, and if the retry later conflicts the coordinator dead-letters it with the
+  status code in `MutationStatus.deadReason` (`conflict = true`).
+- **Deletes — online-only by default.** A transient failure returns `RetryLater`
+  and is not persisted; a caller that explicitly wants an offline delete passes
+  `queue = true`. A `404` is an idempotent success.
 
 ### The drain loop
 
@@ -282,6 +301,10 @@ observable. BiometricPrompt auto-fires when biometrics are enrolled; a
   `EncryptedSharedPreferences` (Keystore-backed master key — see
   `DatabaseKeyProvider`). The plaintext `SqliteOutboxStore` was migrated to
   `RoomOutboxStore` via a one-shot, row-preserving `DatabaseMigrator`.
+  A legacy `ha_db_key_plain` passphrase is migrated into the encrypted store and
+  deleted from plaintext before use; if the Keystore is unavailable and no
+  legacy key exists, key resolution **fails closed** (`secure storage
+  unavailable`) instead of creating a new plaintext key (BUG-012).
 - **`allowBackup=false`** — health data never backs up to Google Drive.
 
 ### In transit

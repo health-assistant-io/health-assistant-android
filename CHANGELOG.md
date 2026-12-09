@@ -19,6 +19,7 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ### Fixed
 
+- **The database passphrase no longer falls back to plaintext** — an existing `ha_db_key_plain` passphrase is migrated into the Keystore-backed store and deleted before use; if secure storage is unavailable and there is no legacy key, key resolution fails closed instead of creating a plaintext key. The mutation queue now carries the durable create/update/delete API (client UUID, typed outcomes, server-wins edit conflicts) used by the offline-write migration.
 - **Health Connect sync no longer silently skips data after a failed read** — a type's cursor now advances only after a clean read; a revoked permission or transient error keeps the old cursor, retries the same window on the next sync, and records the per-type error class (no health values in logs).
 - **Layout switching now applies instantly** (Home status dropdown › Layout) — the layout pick updates the UI synchronously via an optimistic override instead of waiting on the DataStore write round-trip, with a live-collector regression test pinning the repository's reactivity.
 - **Profile redesign** — the gray card containers are gone: settings render as transparent groups with inset hairline dividers between rows (the modern settings-list look), matching the mode + appearance sections and the flattened connection block. The **Simple/Advanced** and **Appearance** selectors are now single compact rows (current value as the subtitle) that open dropdown menus — the fully-expanded mode picker remains in the onboarding wizard.
