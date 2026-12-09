@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.health.connect.client.PermissionController
 import io.healthassistant.android.source.HealthConnectSource
+import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.shared.healthconnect.HcType
 import kotlinx.coroutines.launch
 
@@ -87,7 +88,10 @@ fun rememberSyncSettingsController(
             }
         },
         onSetInterval = { minutes ->
-            scope.launch { repository.setSyncIntervalMinutes(minutes) }
+            scope.launch {
+                repository.setSyncIntervalMinutes(minutes)
+                SyncScheduler.schedulePeriodic(context, minutes)
+            }
         },
         onSetBackgroundReads = { enabled ->
             scope.launch { repository.setBackgroundReadsEnabled(enabled) }

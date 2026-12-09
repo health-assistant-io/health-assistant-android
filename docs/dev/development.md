@@ -73,6 +73,12 @@ On MIUI/POCO devices the instrumented run needs Developer Options →
 the `*.test` APK install needs **Install via USB**; otherwise
 `connectedDebugAndroidTest` hangs or fails. See TROUBLESHOOTING.md.
 
+**Device check — "Manual only" sync frequency:** choosing it must cancel the
+periodic `SyncWorker`. Confirm no `SyncWorker` job remains
+(`adb shell dumpsys jobscheduler | grep -i io.healthassistant.android`) and that
+"Sync now" still runs one pass. Choosing 15/30/60 re-creates the periodic job
+at that cadence.
+
 ## How to add features
 
 | Task | Where | Recipe |

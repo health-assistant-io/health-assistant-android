@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import io.healthassistant.android.settings.SyncSettingsRepository
 import java.util.concurrent.TimeUnit
 
 /** Schedules the [SyncWorker]: a periodic network-constrained drain + an on-demand
@@ -31,14 +32,27 @@ object SyncScheduler {
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
 
-    fun schedulePeriodic(context: Context) {
-        val request =
-            PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
-                .setConstraints(networkConstraint)
-                .build()
-        WorkManager
-            .getInstance(context)
-            .enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
+    suspend fun schedulePeriodic(context: Context) {
+        schedulePeriodic(context, SyncSettingsRepository(context).current().syncIntervalMinutes)
+    }
+
+    fun schedulePeriodic(
+        context: Context,
+        intervalMinutes: Int,
+    ) {
+        when (val action = periodicSyncAction(intervalMinutes)) {
+            PeriodicSyncAction.Cancel ->
+                WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
+            is PeriodicSyncAction.Schedule -> {
+                val request =
+                    PeriodicWorkRequestBuilder<SyncWorker>(action.intervalMinutes.toLong(), TimeUnit.MINUTES)
+                        .setConstraints(networkConstraint)
+                        .build()
+                WorkManager
+                    .getInstance(context)
+                    .enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, request)
+            }
+        }
     }
 
     fun syncNow(context: Context) {

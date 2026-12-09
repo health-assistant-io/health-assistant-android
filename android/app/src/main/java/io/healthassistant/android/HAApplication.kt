@@ -70,7 +70,7 @@ class HAApplication : Application() {
             }
         }
         appLockManager = get()
-        SyncScheduler.schedulePeriodic(this)
+        runBlocking { SyncScheduler.schedulePeriodic(this@HAApplication) }
         SyncScheduler.schedulePullPeriodic(this)
         SyncScheduler.scheduleDocumentEvictor(this)
         SyncScheduler.scheduleWidgetRefresh(this)
