@@ -36,6 +36,8 @@ interface HealthDataSource {
 data class ReadResult(
     val samples: List<RawSample>,
     val newCursors: Map<HcType, Long>,
+    /** Per-type sync health for the read that produced this result. */
+    val health: Map<HcType, HcTypeHealth> = emptyMap(),
 )
 
 /** A JVM-testable fake [HealthDataSource] for unit tests + shared-layer wiring. */

@@ -3,6 +3,7 @@ package io.healthassistant.shared.sync
 import io.healthassistant.shared.healthconnect.HealthConnectMapper
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
+import io.healthassistant.shared.source.HcTypeHealth
 import io.healthassistant.shared.source.HealthDataSource
 
 /**
@@ -28,6 +29,8 @@ class HealthSyncPipeline(
         val newCursors: Map<HcType, Long>,
         /** The most recent sample observed per type this pass (for the UI). */
         val latestByType: Map<HcType, RawSample> = emptyMap(),
+        /** Per-type read health; a failed type has no advanced cursor. */
+        val health: Map<HcType, HcTypeHealth> = emptyMap(),
     )
 
     suspend fun readAndEnqueue(
@@ -39,7 +42,7 @@ class HealthSyncPipeline(
     ): Result {
         if (types.isEmpty()) return Result(0, emptyMap(), emptyMap())
         val read = source.read(types, cursors)
-        if (read.samples.isEmpty()) return Result(0, emptyMap(), read.newCursors)
+        if (read.samples.isEmpty()) return Result(0, emptyMap(), read.newCursors, health = read.health)
 
         val perType = mutableMapOf<HcType, Int>()
         val latest = mutableMapOf<HcType, RawSample>()
@@ -49,7 +52,7 @@ class HealthSyncPipeline(
             perType[sample.hcType] = (perType[sample.hcType] ?: 0) + 1
             latest[sample.hcType] = latest[sample.hcType]?.takeIf { isLater(it, sample) } ?: sample
         }
-        return Result(read.samples.size, perType, read.newCursors, latest)
+        return Result(read.samples.size, perType, read.newCursors, latest, read.health)
     }
 
     private fun isLater(a: RawSample, b: RawSample): Boolean =

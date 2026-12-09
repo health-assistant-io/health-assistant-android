@@ -7,9 +7,12 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
+import io.healthassistant.shared.source.HcErrorClass
+import io.healthassistant.shared.source.HcTypeHealth
 import io.healthassistant.shared.sync.OutboxLane
 import io.healthassistant.shared.sync.OutboxStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -104,6 +107,38 @@ class SyncMonitorRepository(
                 }
             }
         persistCounts(sources, prefs)
+        update { it.copy(sources = sources) }
+    }
+
+    /** Persist the per-type read health from one read pass, merging with the
+     *  stored values so a success keeps the last error and vice versa. */
+    suspend fun recordTypeHealth(
+        sourceId: String,
+        health: Map<HcType, HcTypeHealth>,
+    ) {
+        if (health.isEmpty()) return
+        val prefs = store.data.first()
+        val sources =
+            sourceIds.map { desc ->
+                if (desc.id != sourceId) {
+                    currentSource(desc, prefs)
+                } else {
+                    val current = currentSource(desc, prefs)
+                    val merged = current.typeHealth.toMutableMap()
+                    health.forEach { (type, observed) ->
+                        val prev = merged[type] ?: HcTypeHealth()
+                        merged[type] =
+                            HcTypeHealth(
+                                lastErrorClass = observed.lastErrorClass ?: prev.lastErrorClass,
+                                lastErrorAtMs = observed.lastErrorAtMs ?: prev.lastErrorAtMs,
+                                lastSuccessAtMs = observed.lastSuccessAtMs ?: prev.lastSuccessAtMs,
+                                lastSuccessCursorMs = observed.lastSuccessCursorMs ?: prev.lastSuccessCursorMs,
+                            )
+                    }
+                    current.copy(typeHealth = merged)
+                }
+            }
+        persistTypeHealth(sources)
         update { it.copy(sources = sources) }
     }
 
@@ -231,7 +266,13 @@ class SyncMonitorRepository(
     suspend fun resetCounts() {
         store.edit { prefs ->
             sourceIds.forEach { desc ->
-                HcType.entries.forEach { type -> prefs.remove(countKey(desc.id, type)) }
+                HcType.entries.forEach { type ->
+                    prefs.remove(countKey(desc.id, type))
+                    prefs.remove(errorClassKey(desc.id, type))
+                    prefs.remove(errorAtKey(desc.id, type))
+                    prefs.remove(successAtKey(desc.id, type))
+                    prefs.remove(successCursorKey(desc.id, type))
+                }
                 prefs.remove(lastSyncKey(desc.id))
             }
         }
@@ -260,6 +301,22 @@ class SyncMonitorRepository(
                 HcType.entries.associateWith { type -> prefs[countKey(desc.id, type)] ?: 0 },
             lastSyncAt = prefs[lastSyncKey(desc.id)],
             lastSyncStatus = SyncStatus.Idle,
+            typeHealth =
+                HcType.entries
+                    .mapNotNull { type ->
+                        val errorClass =
+                            prefs[errorClassKey(desc.id, type)]?.let { name ->
+                                runCatching { HcErrorClass.valueOf(name) }.getOrNull()
+                            }
+                        val errorAt = prefs[errorAtKey(desc.id, type)]
+                        val successAt = prefs[successAtKey(desc.id, type)]
+                        val successCursor = prefs[successCursorKey(desc.id, type)]
+                        if (errorClass == null && errorAt == null && successAt == null && successCursor == null) {
+                            null
+                        } else {
+                            type to HcTypeHealth(errorClass, errorAt, successAt, successCursor)
+                        }
+                    }.toMap(),
         )
 
     private suspend fun persistCounts(
@@ -270,6 +327,19 @@ class SyncMonitorRepository(
             sources.forEach { source ->
                 source.totalSyncedPerType.forEach { (type, count) -> ed[countKey(source.sourceId, type)] = count }
                 source.lastSyncAt?.let { ed[lastSyncKey(source.sourceId)] = it }
+            }
+        }
+    }
+
+    private suspend fun persistTypeHealth(sources: List<SourceState>) {
+        store.edit { ed ->
+            sources.forEach { source ->
+                source.typeHealth.forEach { (type, health) ->
+                    health.lastErrorClass?.let { ed[errorClassKey(source.sourceId, type)] = it.name }
+                    health.lastErrorAtMs?.let { ed[errorAtKey(source.sourceId, type)] = it }
+                    health.lastSuccessAtMs?.let { ed[successAtKey(source.sourceId, type)] = it }
+                    health.lastSuccessCursorMs?.let { ed[successCursorKey(source.sourceId, type)] = it }
+                }
             }
         }
     }
@@ -288,6 +358,26 @@ class SyncMonitorRepository(
     private fun availabilityKey(sourceId: String) = booleanPreferencesKey("avail_$sourceId")
 
     private fun permissionsKey(sourceId: String) = booleanPreferencesKey("perms_$sourceId")
+
+    private fun errorClassKey(
+        sourceId: String,
+        type: HcType,
+    ) = stringPreferencesKey("hc_error_class_${sourceId}_${type.name}")
+
+    private fun errorAtKey(
+        sourceId: String,
+        type: HcType,
+    ) = longPreferencesKey("hc_error_at_${sourceId}_${type.name}")
+
+    private fun successAtKey(
+        sourceId: String,
+        type: HcType,
+    ) = longPreferencesKey("hc_success_at_${sourceId}_${type.name}")
+
+    private fun successCursorKey(
+        sourceId: String,
+        type: HcType,
+    ) = longPreferencesKey("hc_success_cursor_${sourceId}_${type.name}")
 
     private companion object {
         const val DEAD_PREVIEW_LIMIT = 100

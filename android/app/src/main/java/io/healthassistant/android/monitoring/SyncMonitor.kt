@@ -2,6 +2,7 @@ package io.healthassistant.android.monitoring
 
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
+import io.healthassistant.shared.source.HcTypeHealth
 
 /**
  * Status of the most recent sync pass (Phase C of the health-connect-sync plan,
@@ -44,6 +45,8 @@ data class SourceState(
     val totalSyncedPerType: Map<HcType, Int> = emptyMap(),
     val lastSyncAt: Long? = null,
     val lastSyncStatus: SyncStatus = SyncStatus.Idle,
+    /** Persisted per-type read health (last error class + last successful cursor). */
+    val typeHealth: Map<HcType, HcTypeHealth> = emptyMap(),
 )
 
 /**

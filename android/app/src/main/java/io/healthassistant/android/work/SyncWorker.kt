@@ -122,6 +122,14 @@ class SyncWorker(
                             }
                         val windowStart = cursors.values.minOrNull() ?: backfillFloor
                         val result = pipeline.readAndEnqueue(source, types, cursors)
+                        if (result.health.isNotEmpty() && monitorRepo != null) {
+                            monitorRepo.recordTypeHealth(source.id, result.health)
+                        }
+                        result.health.forEach { (type, health) ->
+                            health.lastErrorClass?.let { error ->
+                                Log.w(TAG, "read ${source.id}: $type failed ($error)")
+                            }
+                        }
                         Log.i(TAG, "read ${source.id}: window from ${fmt(windowStart)} enqueued=${result.enqueued}")
                         monitorRepo?.reportReadingWindow("${fmt(windowStart)} → ${fmt(nowMs)}")
                         if (result.newCursors.isNotEmpty() && settingsRepo != null) {
