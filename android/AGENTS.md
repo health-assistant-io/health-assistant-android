@@ -17,15 +17,29 @@ identity. Open source (Apache-2.0), privacy-first, no third-party cloud.
 repos. App code commits here; the Kotlin SDK + bridge backend commit in
 `core/`. The parent `Health-Assistant/` is NOT a git repo.
 
-## Module map (v2)
+## Module map (v2: KMP)
 
 ```
-app/shared/  (KMP kotlin-jvm; group io.healthassistant)
-├── sync/          Outbox, SyncCoordinator, HealthSyncPipeline, BridgeSyncSender
-├── healthconnect/ HcType (13 types) + RawSample + HealthConnectMapper
-├── source/        HealthDataSource interface + ManualEntrySource
-├── onboarding/    ConnectionCredential + QR/deep-link/manual parsers
-└── data/          BridgeReads (typed readers) + BridgeUploads + DocumentSummary + cache
+app/shared/  (Kotlin Multiplatform: jvm() + linuxX64(); group io.healthassistant)
+├── commonMain/    platform-neutral domain + pure wire models
+│   ├── sync/          Outbox, SyncCoordinator, HealthSyncPipeline, MutationQueue, SyncItems
+│   ├── healthconnect/ HcType (13 types) + RawSample + HealthConnectMapper
+│   ├── source/        HealthDataSource/Clock + cursor read loop + ManualEntrySource
+│   ├── onboarding/    ConnectionCredential + QR/deep-link/manual parsers
+│   ├── reminders/     MedicationReminderPlanner
+│   ├── richtext/      HtmlToMarkdown + TextFormat
+│   ├── time/          Clock / SystemClock
+│   └── data/          BridgeModels (pure DTOs) + cache rows + Normalization/Stats/Chart*
+├── jvmMain/       JVM-only I/O boundary
+│   ├── data/          BridgeReads + BridgeUploads + DocumentSummary + cache
+│   │                  + repositories/gateways
+│   └── sync/          BridgeSyncSender (wraps BridgeClient)
+└── jvmTest/       JVM unit + contract/golden tests (HMAC is in the SDK's jvmTest)
+
+Included builds (android/settings.gradle.kts):
+├── ../shared                      root project `shared`        (jvm + linuxX64)
+├── <core>/…/kotlin-sdk            root project `kotlin-sdk`    (JVM-only: BridgeClient, Signing)
+└── <core>/…/bridge-models         root project `bridge-models` (pure @Serializable models, jvm + linuxX64)
 
 app/android/app/  (Jetpack Compose, io.healthassistant.android)
 ├── HAApplication         Koin + periodic SyncWorker + 6 notification channels + AppLockManager
@@ -66,6 +80,10 @@ app/android/app/  (Jetpack Compose, io.healthassistant.android)
 │   └── navigation/                                HATab (5 tabs) + HARoutes (detail routes)
 └── web/                  WebAppLauncher (Custom Tabs hand-off to the PWA — assistant + web dashboard)
 ```
+
+The `commonMain`/`jvmMain` boundary and the ports a second platform must
+implement are specified in
+[`docs/MOBILE_PLATFORM_CONTRACT.md`](../docs/MOBILE_PLATFORM_CONTRACT.md).
 
 ## Screen / Route pattern (Phase D)
 
@@ -190,12 +208,13 @@ export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64   # JDK 25
 export ANDROID_HOME=$HOME/Android/Sdk
 cd app/android
 ./gradlew build                          # compile + app unit tests + ktlint + Lint
-./gradlew :shared:test :kotlin-sdk:test  # composite builds are NOT wired into root `build` — run explicitly
+./gradlew :shared:jvmTest :kotlin-sdk:test :shared:compileKotlinLinuxX64 :bridge-models:compileKotlinLinuxX64
+# ^ composite builds + KMP native compile are NOT wired into root `build` — run explicitly
 # The FULL gate is BOTH lines above. Koin DI linkage is runtime-only: the
 # on-device AppModuleResolutionTest (androidTest, no activity launch — MIUI-safe)
 # is the net that catches binding misses; run it when touching di/AppModule.kt.
 ./gradlew :app:testDebugUnitTest         # JVM unit tests (fast loop)
-./gradlew :shared:test :kotlin-sdk:test  # shared core + SDK
+./gradlew :shared:jvmTest :kotlin-sdk:test  # shared core + SDK
 ./gradlew :app:ktlintFormat              # auto-format — RUN BEFORE committing
 ./gradlew :app:assembleDebug             # debug APK
 ./gradlew :app:assembleRelease           # release APK (R8 + resource shrinking, 7.5 MB)

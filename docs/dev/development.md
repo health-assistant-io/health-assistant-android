@@ -57,7 +57,8 @@ Four layers (see [the mobile skill](../../core/.opencode/skills/mobile/SKILL.md)
 
 ```bash
 ./gradlew :app:testDebugUnitTest         # JVM unit tests (fast loop)
-./gradlew :shared:test :kotlin-sdk:test  # shared core + SDK (incl. HMAC parity)
+./gradlew :shared:jvmTest :kotlin-sdk:test  # shared core + SDK (incl. HMAC parity)
+./gradlew :shared:compileKotlinLinuxX64 :bridge-models:compileKotlinLinuxX64  # KMP native compile
 ./gradlew :app:ktlintCheck               # lint gate
 ./gradlew :app:connectedDebugAndroidTest # instrumented/Compose UI tests (device)
 ```
@@ -125,7 +126,8 @@ Tag-driven, via the family-unified version manager:
 1. Changelog-first: user-visible changes get a `CHANGELOG.md` `[Unreleased]`
    entry **in the same commit** as the change. At release time the section
    is renamed to `## [vX.Y.Z] - DATE` and a fresh `[Unreleased]` goes on top.
-2. Run the full release gate: `./gradlew build :shared:test :kotlin-sdk:test
+2. Run the full release gate: `./gradlew build :shared:jvmTest :kotlin-sdk:test
+   :shared:compileKotlinLinuxX64 :bridge-models:compileKotlinLinuxX64
    :app:assembleRelease` (+ the on-device `AppModuleResolutionTest` when DI
    changed).
 3. `python3 scripts/version_manager.py bump {patch|minor|major} --git` —
@@ -155,7 +157,7 @@ The app is delivered in verifiable slices (full history in
    polish & a11y sweep. Shipped as **v1.2.0**.
 
 Each phase has a concrete test gate: `./gradlew build` **+**
-`:shared:test :kotlin-sdk:test` green before commit (composite builds are
+`:shared:jvmTest :kotlin-sdk:test` green before commit (composite builds are
 not wired into the root `build` task). **One phase per opencode session.**
 See [architecture.md](./architecture.md) for the full module map.
 Implementation plans live in the repo's gitignored `dev/` directory.

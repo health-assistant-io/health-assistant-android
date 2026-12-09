@@ -32,14 +32,14 @@ export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64
 export ANDROID_HOME=$HOME/Android/Sdk
 
 ./gradlew build                           # compile + unit tests + ktlint + Android Lint
-./gradlew :shared:test :kotlin-sdk:test   # shared core + SDK (composite builds)
+./gradlew :shared:jvmTest :kotlin-sdk:test   # shared core + SDK (composite builds)
 ./gradlew :app:testDebugUnitTest          # fast JVM unit-test loop
 ./gradlew :app:ktlintCheck                # formatting gate
 ./gradlew :app:connectedDebugAndroidTest  # instrumented / Compose UI tests (device)
 ```
 
 `./gradlew build` does **not** include the composite-build suites; run
-`:shared:test :kotlin-sdk:test` explicitly. CI runs both, so a green local
+`:shared:jvmTest :kotlin-sdk:test` explicitly. CI runs both, so a green local
 `build` alone is not a green PR.
 
 The HMAC parity test (`SigningParityTest`) is a correctness gate: the Kotlin

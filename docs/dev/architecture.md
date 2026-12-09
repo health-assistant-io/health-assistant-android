@@ -59,7 +59,13 @@ Health-Assistant/                         # parent (NOT a git repo)
 
 ## 3. Module structure
 
-### `app/shared/` (KMP shared core — pure Kotlin, JVM-tested)
+### `app/shared/` (KMP shared core — `commonMain` + `jvmMain`)
+
+`commonMain` is platform-neutral and compiles for `jvm()` + `linuxX64()`;
+JVM-only I/O (`BridgeClient`, `BridgeSyncSender`, `BridgeReads`/`BridgeUploads`,
+repositories) lives in `jvmMain`. The boundary and the ports a second platform
+must implement are specified in
+[`docs/MOBILE_PLATFORM_CONTRACT.md`](../MOBILE_PLATFORM_CONTRACT.md).
 
 | Package | Responsibility |
 |---|---|
@@ -466,7 +472,8 @@ Four layers; only the bottom needs a device.
 
 | Layer | Scope | Command |
 |---|---|---|
-| JVM unit | `shared` (sync engine, mapper, onboarding), `kotlin-sdk` (HMAC parity) | `./gradlew :shared:test :kotlin-sdk:test` |
+| JVM unit | `shared` (sync engine, mapper, onboarding), `kotlin-sdk` (HMAC parity) | `./gradlew :shared:jvmTest :kotlin-sdk:test` |
+| KMP native compile | `shared/commonMain` + `bridge-models` compile for `linuxX64` (proves the platform-neutral source set) | `./gradlew :shared:compileKotlinLinuxX64 :bridge-models:compileKotlinLinuxX64` |
 | JVM unit | `:app` (formatUploadStatus, VM logic) | `./gradlew :app:testDebugUnitTest` |
 | Instrumented | Compose UI, HC reads, Room | `./gradlew :app:connectedDebugAndroidTest` |
 | Backend | Bridge paths (DB-backed, cross-patient isolation) | `cd core/backend && pytest tests/test_bridge_*.py` |

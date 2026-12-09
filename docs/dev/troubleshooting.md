@@ -85,7 +85,7 @@ Gotchas in order of how often they bite:
   Developer Options → **Background activity launch** (MIUI-optimization). If it
   still hangs, **fall back to `installDebug` + uiautomator** (§4) — that is the
   reliable verification path for this device. The JVM tests
-  (`:app:testDebugUnitTest`, `:shared:test`) and the build gate run fine.
+  (`:app:testDebugUnitTest`, `:shared:jvmTest`) and the build gate run fine.
 
 ### 6. Instrumented tests always run the same credential flow
 Compose tests use `createComposeRule()` + `setContent` (never
