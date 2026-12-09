@@ -8,6 +8,7 @@ import io.healthassistant.shared.sync.OutboxItem
 import io.healthassistant.shared.sync.OutboxLane
 import io.healthassistant.shared.sync.OutboxStatus
 import io.healthassistant.shared.sync.OutboxStore
+import io.healthassistant.shared.sync.PendingPreview
 
 /**
  * Phase C — the production [OutboxStore] backed by the SQLCipher-encrypted Room
@@ -82,6 +83,14 @@ class RoomOutboxStore(
     override suspend fun deadLetterPreviews(limit: Int): List<DeadLetterPreview> =
         dao.deadLetterPreviews(OutboxStatus.DEAD_LETTER, limit).map {
             DeadLetterPreview(it.id, it.method, it.path, it.attempts, it.deadReason)
+        }
+
+    override suspend fun pendingPreviews(
+        pathPrefix: String,
+        limit: Int,
+    ): List<PendingPreview> =
+        dao.pendingPreviews(OutboxStatus.PENDING, pathPrefix, limit).map {
+            PendingPreview(it.id, it.method, it.path, it.createdAt)
         }
 
     override suspend fun reviveAll(): Int = dao.reviveAll(OutboxStatus.DEAD_LETTER, OutboxStatus.PENDING)

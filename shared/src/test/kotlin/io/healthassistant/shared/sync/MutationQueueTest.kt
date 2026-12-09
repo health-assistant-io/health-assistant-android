@@ -165,6 +165,46 @@ class MutationQueueTest {
         }
 
     @Test
+    fun `pending previews are payload-free, path-filtered and oldest first`() =
+        runBlocking {
+            val store = InMemoryOutboxStore()
+            store.enqueue(
+                OutboxItem(id = "later", method = "POST", path = "/examinations", payload = "secret".encodeToByteArray(), createdAt = 20L),
+            )
+            store.enqueue(OutboxItem(id = "earlier", method = "POST", path = "/examinations", createdAt = 10L))
+            store.enqueue(OutboxItem(id = "other", method = "POST", path = "/medications", createdAt = 5L))
+            store.enqueue(
+                OutboxItem(id = "dead", method = "POST", path = "/examinations", status = OutboxStatus.DEAD_LETTER, createdAt = 1L),
+            )
+
+            val previews = queue(store, FakeSender()).pending("/examinations")
+
+            assertEquals(listOf("earlier", "later"), previews.map { it.id })
+            assertEquals("POST", previews.first().method)
+            assertEquals("/examinations", previews.first().path)
+            assertEquals(10L, previews.first().createdAt)
+        }
+
+    @Test
+    fun `attempt is online-only and never persists a non-idempotent mutation`() =
+        runBlocking {
+            val store = InMemoryOutboxStore()
+            val sender = FakeSender(SendResult.Transient(503))
+
+            val outcome =
+                queue(store, sender).attempt(
+                    "POST",
+                    "/clinical-events/e1/occurrences",
+                    "{\"occurred_at\":\"2026-12-09T10:00:00Z\"}".encodeToByteArray(),
+                )
+
+            assertEquals(MutationOutcome.RetryLater("client-uuid", 503), outcome)
+            assertEquals("POST", sender.calls.single().first)
+            assertEquals("/clinical-events/e1/occurrences", sender.calls.single().second)
+            assertNull("a non-idempotent online-only mutation is never queued", store.get("client-uuid"))
+        }
+
+    @Test
     fun `status surfaces id, state and a dead-letter conflict`() =
         runBlocking {
             val store = InMemoryOutboxStore()

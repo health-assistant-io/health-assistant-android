@@ -91,6 +91,20 @@ class ClinicalRecordBodiesTest {
     }
 
     @Test
+    fun `examination body carries the client id and optional date and notes`() {
+        val body = parse(ClinicalRecordBodies.examinationCreateBody("  2026-12-09 ", "  fasting  ", "exam-1"))
+        assertEquals("exam-1", body["id"]?.jsonPrimitive?.content)
+        assertEquals("2026-12-09", body["date"]?.jsonPrimitive?.content)
+        assertEquals("fasting", body["notes"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `examination body omits blank date and notes`() {
+        val body = parse(ClinicalRecordBodies.examinationCreateBody(null, "   ", "exam-1"))
+        assertEquals(setOf("id"), body.keys)
+    }
+
+    @Test
     fun `names with quotes and special characters are valid JSON`() {
         val body = parse(ClinicalRecordBodies.medicationCreateBody("Tylenol \"PM\" \\ Extra", null))
         assertEquals("Tylenol \"PM\" \\ Extra", (body["code"] as JsonObject)["text"]?.jsonPrimitive?.content)

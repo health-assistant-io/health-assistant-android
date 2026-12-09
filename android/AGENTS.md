@@ -89,7 +89,8 @@ composable-owned (HC permission launcher).
 
 RecordsScreen has a **FloatingActionButton** at the bottom-right. Tapping it opens a
 dropdown with "New examination" + "Add reading":
-- "New examination" → AlertDialog (date picker + notes) → `POST /examinations`
+- "New examination" → AlertDialog (date picker + notes) → queued through
+  `MutationQueue.create("/examinations")` (client UUID = idempotency key)
 - "Add reading" → ModalBottomSheet (searchable biomarker picker → value entry) →
   `ManualEntrySource.submit` + `SyncScheduler.syncNow`
 

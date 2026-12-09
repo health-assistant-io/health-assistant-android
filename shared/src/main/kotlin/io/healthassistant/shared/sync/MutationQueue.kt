@@ -148,8 +148,41 @@ class MutationQueue(
         }
     }
 
+    /**
+     * Online-only best-effort send for a mutation that is **not** idempotent on
+     * a client id (e.g. clinical-event occurrences, which append a row per
+     * delivery). Nothing is persisted: a transient failure returns
+     * [MutationOutcome.RetryLater] so the caller can surface "needs a
+     * connection" instead of silently dropping the tap, and a permanent failure
+     * is a visible [MutationOutcome.Rejected]/[MutationOutcome.Conflict].
+     */
+    suspend fun attempt(
+        method: String,
+        path: String,
+        body: ByteArray,
+    ): MutationOutcome {
+        val id = idGenerator()
+        return when (val result = sender.send(method, path, body)) {
+            is SendResult.Success -> MutationOutcome.Sent(id)
+            is SendResult.Permanent ->
+                if (result.statusCode in conflictCodes) {
+                    MutationOutcome.Conflict(id, result.statusCode)
+                } else {
+                    MutationOutcome.Rejected(id, result.statusCode, result.message)
+                }
+            is SendResult.Transient -> MutationOutcome.RetryLater(id, result.statusCode)
+        }
+    }
+
     /** The queued/known state for [id], or null once drained/never queued. */
     suspend fun status(id: String): MutationStatus? = store.get(id)?.toStatus()
+
+    /** Payload-free PENDING rows on [pathPrefix] (restart seeding for the
+     *  "pending" UI); never returns body bytes. */
+    suspend fun pending(
+        pathPrefix: String,
+        limit: Int = 50,
+    ): List<PendingPreview> = store.pendingPreviews(pathPrefix, limit)
 
     private fun newItem(
         id: String,

@@ -47,6 +47,14 @@ interface OutboxStore {
     /** Up to [limit] dead-letter previews (no payload bytes), oldest first. */
     suspend fun deadLetterPreviews(limit: Int): List<DeadLetterPreview>
 
+    /** Up to [limit] PENDING previews (no payload bytes) whose path starts with
+     *  [pathPrefix], oldest first. Seeds the "pending" rows after a process
+     *  restart, when the in-memory list is gone but the outbox is not. */
+    suspend fun pendingPreviews(
+        pathPrefix: String,
+        limit: Int,
+    ): List<PendingPreview>
+
     /** Revive every DEAD_LETTER item back to PENDING (attempts reset); returns how many. */
     suspend fun reviveAll(): Int
 }
@@ -58,6 +66,15 @@ data class DeadLetterPreview(
     val path: String,
     val attempts: Int,
     val deadReason: String?,
+)
+
+/** Payload-free projection of a pending item: only what a "pending" row needs
+ *  after a restart (identity + route + age), never the body/PHI. */
+data class PendingPreview(
+    val id: String,
+    val method: String,
+    val path: String,
+    val createdAt: Long,
 )
 
 /** In-memory store for JVM tests (and a reference for the state-machine semantics). */
@@ -129,6 +146,18 @@ class InMemoryOutboxStore : OutboxStore {
                 .filter { it.status == OutboxStatus.DEAD_LETTER }
                 .take(limit)
                 .map { DeadLetterPreview(it.id, it.method, it.path, it.attempts, it.deadReason) }
+        }
+
+    override suspend fun pendingPreviews(
+        pathPrefix: String,
+        limit: Int,
+    ): List<PendingPreview> =
+        mutex.withLock {
+            items.values
+                .filter { it.status == OutboxStatus.PENDING && it.path.startsWith(pathPrefix) }
+                .sortedBy { it.createdAt }
+                .take(limit)
+                .map { PendingPreview(it.id, it.method, it.path, it.createdAt) }
         }
 
     override suspend fun reviveAll(): Int =

@@ -113,12 +113,21 @@ PENDING ──▶ IN_FLIGHT ──▶ SYNCED        (success → delete row)
 ### Mutation queue and conflict policy (BUG-012)
 
 User mutations go through `MutationQueue` rather than calling the bridge inline.
-**Medications and allergies are wired (C0.5); vaccines, clinical events,
-examination creates and document uploads still call the bridge inline and
-migrate in the next C0.5 slice.** Every
+**Medications, allergies and examination creates are wired (C0.5); vaccines,
+document uploads and destructive exam/document actions still call the bridge
+inline and migrate in the next C0.5 slice.** Every
 mutation gets a **client-generated UUID** as its outbox id (the idempotency key)
 and the DEFAULT lane; `create`/`update`/`delete` return a typed `MutationOutcome`
 and `status(id)` exposes the id, state and any conflict for the Sync screen.
+
+**Pending rows survive a process restart.** The ViewModel's pending list is not
+the source of truth: on `init`, medications, allergies and examinations seed
+their "pending" rows from the outbox with a payload-free query
+(`OutboxStore.pendingPreviews(pathPrefix, limit)` → `PendingPreview(id, method,
+path, createdAt)`). Only the id and route are read — never the body/PHI — so a
+restarted app still shows that a create is queued. If the row drained while the
+app was closed it is gone from the store and disappears on the first refresh;
+a row still PENDING stays visible.
 
 - **Creates — client-wins.** Always queued. `create(path, buildBody)` generates the
   client UUID and passes it to `buildBody` so it is the item id *and* the body's
@@ -131,6 +140,14 @@ and `status(id)` exposes the id, state and any conflict for the Sync screen.
 - **Deletes — online-only by default.** A transient failure returns `RetryLater`
   and is not persisted; a caller that explicitly wants an offline delete passes
   `queue = true`. A `404` is an idempotent success.
+- **Only idempotent mutations enter the queue.** A route qualifies when the
+  bridge dedups on a client `id`/`client_request_id` (examination, medication,
+  allergy and clinical-event creates; updates and deletes keyed by row id).
+  Clinical-event **occurrences** (`POST /clinical-events/{id}/occurrences`)
+  append a row per delivery and have no client idempotency key, so they stay
+  **online-only** via `MutationQueue.attempt`: a transient failure surfaces
+  "needs a connection" instead of being queued (a retry would duplicate the
+  occurrence and is not persisted).
 
 ### The drain loop
 

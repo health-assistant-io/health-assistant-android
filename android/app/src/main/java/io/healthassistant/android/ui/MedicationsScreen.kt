@@ -149,7 +149,11 @@ fun MedicationsScreen(
                         items(state.pending, key = { "pending-${it.id}" }) { med ->
                             ListItem(
                                 headlineContent = {
-                                    Text(med.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        med.name.ifBlank { stringResource(R.string.records_pending) },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 },
                                 supportingContent = {
                                     Column {

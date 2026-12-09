@@ -76,6 +76,33 @@ class MedicationsViewModelTest {
         }
 
     @Test
+    fun `a new ViewModel instance seeds the pending row from the store`() =
+        runTest(dispatcher) {
+            val store = InMemoryOutboxStore()
+            store.enqueue(
+                io.healthassistant.shared.sync.OutboxItem(
+                    id = "client-1",
+                    method = "POST",
+                    path = "/medications",
+                    createdAt = 7L,
+                ),
+            )
+            val queue = MutationQueue(store, RecordingSender(SendResult.Transient(503)), idGenerator = { "unused" }, clock = { 7L })
+            val cache = FakeClinicalRecordCache()
+            val repo = testClinicalRecordRepository(cache, FakeClinicalRecordGateway(), online = false)
+
+            val restarted = MedicationsViewModel(queue, repo)
+            advanceUntilIdle()
+
+            assertEquals(
+                "the outbox still holds the create after a restart",
+                listOf("client-1"),
+                restarted.state.value.pending
+                    .map { it.id },
+            )
+        }
+
+    @Test
     fun `a drained create replaces the pending row with the server row`() =
         runTest(dispatcher) {
             val store = InMemoryOutboxStore()

@@ -106,7 +106,10 @@ class AllergiesViewModel(
         }.stateIn(viewModelScope, SharingStarted.Eagerly, AllergiesUiState())
 
     init {
-        reload()
+        viewModelScope.launch {
+            seedPending()
+            reload()
+        }
         if (pullSync != null) {
             viewModelScope.launch {
                 pullSync.lastPullEpochMs.drop(1).collect { reload() }
@@ -192,6 +195,19 @@ class AllergiesViewModel(
         reload()
     }
 
+    /** Restore the "pending" rows the durable outbox still holds after a process
+     *  restart. Payload-free: only the id + route survive, so the display name is
+     *  blank until [settlePending] or a fresh create supplies it. */
+    private suspend fun seedPending() {
+        val stored =
+            queue
+                .pending("/allergies")
+                .filter { it.method == "POST" }
+                .filter { preview -> pending.value.none { it.id == preview.id } }
+        if (stored.isEmpty()) return
+        pending.value = pending.value + stored.map { PendingAllergy(it.id, name = "", criticality = null) }
+    }
+
     /** Reconcile pending rows with the outbox: drop a drained row once the
      *  server snapshot shows it, and surface a dead-lettered create. */
     private suspend fun settlePending() {
@@ -202,7 +218,7 @@ class AllergiesViewModel(
         for (row in pending.value) {
             val status = queue.status(row.id)
             when {
-                status == null -> if (row.name.lowercase() in names) Unit else kept += row
+                status == null -> if (row.name.isBlank() || row.name.lowercase() in names) Unit else kept += row
                 status.status == OutboxStatus.DEAD_LETTER ->
                     mutationIssue.value = if (status.conflict) MutationIssue.CONFLICT else MutationIssue.REJECTED
                 else -> kept += row

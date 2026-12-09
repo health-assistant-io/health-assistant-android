@@ -67,6 +67,33 @@ class AllergiesViewModelTest {
         }
 
     @Test
+    fun `a new ViewModel instance seeds the pending row from the store`() =
+        runTest(dispatcher) {
+            val store = InMemoryOutboxStore()
+            store.enqueue(
+                io.healthassistant.shared.sync.OutboxItem(
+                    id = "allergy-1",
+                    method = "POST",
+                    path = "/allergies",
+                    createdAt = 7L,
+                ),
+            )
+            val queue = MutationQueue(store, RecordingSender(SendResult.Transient(503)), idGenerator = { "unused" }, clock = { 7L })
+            val cache = FakeClinicalRecordCache()
+            val repo = testClinicalRecordRepository(cache, FakeClinicalRecordGateway(), online = false)
+
+            val restarted = AllergiesViewModel(queue, repo)
+            advanceUntilIdle()
+
+            assertEquals(
+                "the outbox still holds the create after a restart",
+                listOf("allergy-1"),
+                restarted.state.value.pending
+                    .map { it.id },
+            )
+        }
+
+    @Test
     fun `online delete goes through the queue and drops the cached row`() =
         runTest(dispatcher) {
             val store = InMemoryOutboxStore()

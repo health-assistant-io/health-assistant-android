@@ -158,7 +158,11 @@ fun AllergiesScreen(
                                 }
                             ListItem(
                                 headlineContent = {
-                                    Text(allergy.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        allergy.name.ifBlank { stringResource(R.string.records_pending) },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 },
                                 supportingContent = { Text(meta.joinToString(" · "), maxLines = 1) },
                             )

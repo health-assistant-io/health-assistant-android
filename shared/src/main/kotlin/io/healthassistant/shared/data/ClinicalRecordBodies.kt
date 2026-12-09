@@ -55,6 +55,22 @@ object ClinicalRecordBodies {
             },
         )
 
+    /** `POST /examinations` body: `{id, date?, notes?}`. [id] is the
+     *  client-generated UUID persisted server-side as `external_id`, so a
+     *  retried create cannot duplicate an examination. */
+    fun examinationCreateBody(
+        date: String?,
+        notes: String?,
+        id: String? = null,
+    ): ByteArray =
+        encode(
+            buildJsonObject {
+                id?.takeIf { it.isNotBlank() }?.let { put("id", it) }
+                date?.takeIf { it.isNotBlank() }?.let { put("date", it.trim()) }
+                notes?.takeIf { it.isNotBlank() }?.let { put("notes", it.trim()) }
+            },
+        )
+
     /**
      * Map a user's free-text severity to the valid `AllergyCriticality` enum
      * values (case-insensitive, spaces → underscores). Anything that doesn't
