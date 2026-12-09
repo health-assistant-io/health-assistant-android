@@ -17,15 +17,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Clone the sibling core/ repo (bridge Kotlin SDK)
-        run: git clone --depth 1 https://github.com/health-assistant-io/health-assistant.git "$GITHUB_WORKSPACE/../core"
+      # Pinned to the same core release as ci.yml so a release builds against
+      # exactly the SDK the gate validated.
+      - name: Clone the sibling core/ repo (bridge Kotlin SDK, pinned)
+        run: git clone --depth 1 --branch v0.13.1 https://github.com/health-assistant-io/health-assistant.git "$GITHUB_WORKSPACE/../core"
 
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       - name: Verify tag matches app version
         working-directory: .
@@ -66,7 +68,7 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk "dist/health-assistant-android-latest.apk"
 
       - name: Attach to the GitHub release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: |
             dist/health-assistant-android-${{ env.VERSION }}.apk

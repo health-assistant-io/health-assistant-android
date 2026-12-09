@@ -39,17 +39,15 @@ Health-Assistant/                         # parent (NOT a git repo)
 ├── core/   # git: backend + integrations + frontend + Kotlin SDK
 │   ├── backend/                          # FastAPI + SQLAlchemy + Celery
 │   ├── frontend/                         # React/Vite PWA
-│   ├── integrations/health_assistant_bridge/
-│   │   ├── provider.py                   # the bridge read/management/mutation paths
-│   │   ├── kotlin-sdk/                   # io.healthassistant:kotlin-sdk:0.4.0
-│   │   ├── docs/                         # the wire contract (api-reference.md, etc.)
-│   │   └── manifest.json                 # advertises sdks.kotlin = 0.4.0
-│   └── dev/plans/                        # gitignored working plans (bridge phases)
+│   └── integrations/health-assistant-bridge/
+│       ├── provider.py                   # the bridge read/management/mutation paths
+│       ├── kotlin-sdk/                   # io.healthassistant:kotlin-sdk:0.4.0
+│       ├── docs/                         # the wire contract (api-reference.md, etc.)
+│       └── manifest.json                 # advertises sdks.kotlin = 0.4.0
 └── app/    # git: THIS repo (the Android app)
     ├── shared/                           # KMP shared core (pure Kotlin, JVM-tested)
     ├── android/                          # Gradle composite root (:app + includeBuild)
-    ├── docs/                             # this file + UI.md + CONTRIBUTING.md
-    └── dev/plans/                        # gitignored working plans (mobile-app-v2)
+    └── docs/                             # this file + UI patterns + support docs
 ```
 
 - App code (`app/android`, `app/shared`) commits in `app/`.
@@ -377,7 +375,7 @@ The bridge Phase 8 backend is shipped (`MobilePushTarget` model +
 
 ## 8. The Kotlin SDK (io.healthassistant:kotlin-sdk:0.4.0)
 
-Lives in `core/integrations/health_assistant_bridge/kotlin-sdk/`. Three
+Lives in `core/integrations/health-assistant-bridge/kotlin-sdk/`. Three
 source files:
 
 | File | Contents |
@@ -427,7 +425,7 @@ vectors.
 
 ## 11. The bridge wire contract (summary)
 
-Authoritative: `core/integrations/health_assistant_bridge/docs/`.
+Authoritative: `core/integrations/health-assistant-bridge/docs/`.
 
 - **Base path:** `{base_url}/api/v1/integrations/health_assistant_bridge/api/{integration_id}/{path}`
 - **Auth:** `GET /status` is never signed. Every other path is HMAC-gated
@@ -448,5 +446,5 @@ Authoritative: `core/integrations/health_assistant_bridge/docs/`.
 - [`ui-patterns.md`](./ui-patterns.md) — the Compose UI architecture deep-dive.
 - [`development.md`](./development.md) — dev setup, phased delivery, testing.
 - [`troubleshooting.md`](./troubleshooting.md) — MIUI issues, JDK, HMAC 401.
-- [`core/integrations/health_assistant_bridge/docs/`](../../core/integrations/health_assistant_bridge/docs/) — the bridge wire contract.
+- [`core/integrations/health-assistant-bridge/docs/`](../../core/integrations/health-assistant-bridge/docs/) — the bridge wire contract.
 - [`core/docs/MOBILE_SYNC.md`](../../core/docs/MOBILE_SYNC.md) — public-facing mobile-sync overview.

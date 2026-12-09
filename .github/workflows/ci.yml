@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -22,15 +26,19 @@ jobs:
       # but the Kotlin bridge SDK is included from the sibling core/ checkout
       # (health-assistant-io/health-assistant, public). CI clones it next to
       # the workspace so the default includeBuild path resolves unchanged.
-      - name: Clone the sibling core/ repo (bridge Kotlin SDK)
-        run: git clone --depth 1 https://github.com/health-assistant-io/health-assistant.git "$GITHUB_WORKSPACE/../core"
+      # Pinned: core main renamed the SDK module to
+      # integrations/health-assistant-bridge/kotlin-sdk, so an unpinned clone
+      # drifts with core. Bump this tag (and release.yml) together with the
+      # app's SDK usage.
+      - name: Clone the sibling core/ repo (bridge Kotlin SDK, pinned)
+        run: git clone --depth 1 --branch v0.13.1 https://github.com/health-assistant-io/health-assistant.git "$GITHUB_WORKSPACE/../core"
 
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 

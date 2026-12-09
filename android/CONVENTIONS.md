@@ -31,8 +31,8 @@
   `ui/theme/` tokens (`MaterialTheme.spacing`, `HATheme`). No hard-coded `dp`,
   `Color`, or font literals in screens; no hard-coded user-facing strings
   (use `res/values/strings.xml` via `stringResource`).
-- **UI redesign track:** shipped in R-phases (R1–R8, see
-  the internal (gitignored) `dev/plans/UI-REDESIGN-PLAN.md`); plain language for all user-facing copy.
+- **UI redesign track:** shipped in R-phases (R1–R8); plain language for all
+  user-facing copy.
 
 ## Tests
 - **Test-first.** Every new module lands with at least one JVM unit test.

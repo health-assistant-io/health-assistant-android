@@ -21,7 +21,7 @@ separate git repos that must be checked out side by side.
 ```
 Health-Assistant/                         # parent (NOT a git repo)
 ├── core/   # git: backend + integrations/ + frontend/ + the Kotlin SDK
-│   └── integrations/health_assistant_bridge/kotlin-sdk/   # the SDK (consumed via includeBuild)
+│   └── integrations/health-assistant-bridge/kotlin-sdk/   # the SDK (consumed via includeBuild)
 └── app/    # git: THIS repo — the Android app
     ├── shared/    # KMP shared core (sync engine, mapper, onboarding, reads)
     └── android/   # Gradle composite root: :app (Compose) + includeBuild("../shared") + kotlin-sdk
@@ -34,9 +34,9 @@ one in each repo — kept in the same working session.
 
 ## Skills (shared with `core/` via symlink)
 
-`.opencode/skills` is a **symlink to `../core/.opencode/skills`** — a single
-source of truth, so every skill is available here with no duplication or drift.
-Load the matching skill before a task:
+The skill pack is shared with `core/` — a single source of truth, so every
+skill is available here with no duplication or drift. Load the matching skill
+before a task:
 
 | Task | Skill |
 |---|---|
@@ -50,7 +50,7 @@ Load the matching skill before a task:
 
 **Path convention in skills:** skill paths are expressed relative to the
 `Health-Assistant/` parent. From this `app/` workspace, prefix `core/...` paths
-with `../` (e.g. `../core/integrations/health_assistant_bridge/kotlin-sdk/`).
+with `../` (e.g. `../core/integrations/health-assistant-bridge/kotlin-sdk/`).
 `app/...` paths resolve directly from here.
 
 ## Build & test (opencode shell — CRITICAL)
@@ -60,7 +60,7 @@ opencode's bash shell is non-interactive and does NOT source `~/.bashrc`, so
 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64   # JDK 25 (host openjdk-21 is corrupted)
-export ANDROID_HOME=/home/ilias/Android/Sdk
+export ANDROID_HOME=$HOME/Android/Sdk
 cd android
 ./gradlew build                    # full gate (compile + unit tests + ktlint + Android Lint)
 ./gradlew :app:testDebugUnitTest   # JVM unit tests (fast loop)
@@ -80,4 +80,4 @@ Kotlin 2.3.20 · daemon JDK 25 · minSdk 28 · compileSdk/targetSdk 37 · Koin 4
 - [`../core/AGENTS.md`](../core/AGENTS.md) — the cross-cutting backend/frontend
   conventions (tenant isolation, JSONB `flag_modified`, no comments, CHANGELOG).
 - [`README.md`](README.md) — the app's architecture / build / security front door.
-- `../core/integrations/health_assistant_bridge/docs/` — the bridge wire contract.
+- `../core/integrations/health-assistant-bridge/docs/` — the bridge wire contract.

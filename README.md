@@ -213,10 +213,12 @@ Support Health Assistant: [Buy Me a Coffee](https://buymeacoffee.com/healthassis
 
 ## Contributing
 
-See [docs/dev/development.md](docs/dev/development.md) (dev setup, the
-phase-delivery model, commit and release conventions). Issues and PRs
-welcome — for bug reports include app version, Android version + device,
-and what you expected vs. what happened.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, build/test commands and the
+commit and PR conventions, and
+[docs/dev/development.md](docs/dev/development.md) for the deeper walkthrough
+(phase-delivery model, release runbook). Issues and PRs are welcome — for bug
+reports include app version, Android version + device, and what you expected
+vs. what happened.
 
 ## Security
 
