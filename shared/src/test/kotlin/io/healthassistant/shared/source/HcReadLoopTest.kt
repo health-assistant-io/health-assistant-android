@@ -6,8 +6,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.io.IOException
-import java.util.concurrent.TimeoutException
 
 /**
  * BUG-001 regression: a failing per-type read must leave that type's cursor
@@ -33,7 +31,7 @@ class HcReadLoopTest {
             untilMs: Long,
         ): List<RawSample> {
             calls += Triple(type, sinceMs, untilMs)
-            if (type in failing) throw SecurityException("permission revoked")
+            if (type in failing) throw HcPermissionException("permission revoked")
             return samples[type].orEmpty()
         }
     }
@@ -77,11 +75,26 @@ class HcReadLoopTest {
     }
 
     @Test
-    fun `classifies errors without exposing health values`() {
-        assertEquals(HcErrorClass.PERMISSION, HcReadLoop.classify(SecurityException()))
+    fun `classifies the shared error types without exposing health values`() {
+        assertEquals(HcErrorClass.PERMISSION, HcReadLoop.classify(HcPermissionException()))
         assertEquals(HcErrorClass.AUTH, HcReadLoop.classify(HcAuthException()))
-        assertEquals(HcErrorClass.TRANSIENT, HcReadLoop.classify(IOException()))
-        assertEquals(HcErrorClass.TRANSIENT, HcReadLoop.classify(TimeoutException()))
+        assertEquals(HcErrorClass.TRANSIENT, HcReadLoop.classify(HcTransientException()))
         assertEquals(HcErrorClass.PROTOCOL, HcReadLoop.classify(IllegalStateException()))
+    }
+
+    @Test
+    fun `a success after a failure clears the stored error`() {
+        val failed =
+            HcTypeHealth()
+                .afterRead(HcTypeHealth(lastErrorClass = HcErrorClass.PERMISSION, lastErrorAtMs = 1_000L))
+        assertEquals(HcErrorClass.PERMISSION, failed.lastErrorClass)
+
+        val recovered =
+            failed.afterRead(HcTypeHealth(lastSuccessAtMs = 2_000L, lastSuccessCursorMs = 2_000L))
+
+        assertNull(recovered.lastErrorClass)
+        assertNull(recovered.lastErrorAtMs)
+        assertEquals(2_000L, recovered.lastSuccessAtMs)
+        assertEquals(2_000L, recovered.lastSuccessCursorMs)
     }
 }

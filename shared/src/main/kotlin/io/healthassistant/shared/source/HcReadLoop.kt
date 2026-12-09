@@ -3,8 +3,6 @@ package io.healthassistant.shared.source
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
 import kotlinx.coroutines.CancellationException
-import java.io.IOException
-import java.util.concurrent.TimeoutException
 
 /**
  * Reads one Health Connect type over a bounded window. A thrown exception means
@@ -42,7 +40,25 @@ data class HcTypeHealth(
     val lastErrorAtMs: Long? = null,
     val lastSuccessAtMs: Long? = null,
     val lastSuccessCursorMs: Long? = null,
-)
+) {
+    /** Merge this pass's [observed] state; a success clears the stored error. */
+    fun afterRead(observed: HcTypeHealth): HcTypeHealth =
+        if (observed.lastErrorClass != null) {
+            HcTypeHealth(
+                lastErrorClass = observed.lastErrorClass,
+                lastErrorAtMs = observed.lastErrorAtMs ?: lastErrorAtMs,
+                lastSuccessAtMs = lastSuccessAtMs,
+                lastSuccessCursorMs = lastSuccessCursorMs,
+            )
+        } else {
+            HcTypeHealth(
+                lastErrorClass = null,
+                lastErrorAtMs = null,
+                lastSuccessAtMs = observed.lastSuccessAtMs ?: lastSuccessAtMs,
+                lastSuccessCursorMs = observed.lastSuccessCursorMs ?: lastSuccessCursorMs,
+            )
+        }
+}
 
 /**
  * Pure cursor/state machine for a Health Connect read pass. A type's cursor
@@ -85,16 +101,28 @@ class HcReadLoop(
 
         fun classify(error: Throwable): HcErrorClass =
             when (error) {
-                is SecurityException -> HcErrorClass.PERMISSION
+                is HcPermissionException -> HcErrorClass.PERMISSION
                 is HcAuthException -> HcErrorClass.AUTH
-                is IOException, is TimeoutException -> HcErrorClass.TRANSIENT
+                is HcTransientException -> HcErrorClass.TRANSIENT
                 else -> HcErrorClass.PROTOCOL
             }
     }
 }
 
+/** Signals a missing or revoked permission; classified as [HcErrorClass.PERMISSION]. */
+class HcPermissionException(
+    message: String? = null,
+    cause: Throwable? = null,
+) : Exception(message, cause)
+
 /** Signals an authentication failure from a reader; classified as [HcErrorClass.AUTH]. */
 class HcAuthException(
+    message: String? = null,
+    cause: Throwable? = null,
+) : Exception(message, cause)
+
+/** Signals a retryable I/O failure; classified as [HcErrorClass.TRANSIENT]. */
+class HcTransientException(
     message: String? = null,
     cause: Throwable? = null,
 ) : Exception(message, cause)

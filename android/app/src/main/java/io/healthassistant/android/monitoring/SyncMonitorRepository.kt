@@ -127,13 +127,7 @@ class SyncMonitorRepository(
                     val merged = current.typeHealth.toMutableMap()
                     health.forEach { (type, observed) ->
                         val prev = merged[type] ?: HcTypeHealth()
-                        merged[type] =
-                            HcTypeHealth(
-                                lastErrorClass = observed.lastErrorClass ?: prev.lastErrorClass,
-                                lastErrorAtMs = observed.lastErrorAtMs ?: prev.lastErrorAtMs,
-                                lastSuccessAtMs = observed.lastSuccessAtMs ?: prev.lastSuccessAtMs,
-                                lastSuccessCursorMs = observed.lastSuccessCursorMs ?: prev.lastSuccessCursorMs,
-                            )
+                        merged[type] = prev.afterRead(observed)
                     }
                     current.copy(typeHealth = merged)
                 }
@@ -335,8 +329,18 @@ class SyncMonitorRepository(
         store.edit { ed ->
             sources.forEach { source ->
                 source.typeHealth.forEach { (type, health) ->
-                    health.lastErrorClass?.let { ed[errorClassKey(source.sourceId, type)] = it.name }
-                    health.lastErrorAtMs?.let { ed[errorAtKey(source.sourceId, type)] = it }
+                    val errorClass = health.lastErrorClass
+                    if (errorClass == null) {
+                        ed.remove(errorClassKey(source.sourceId, type))
+                    } else {
+                        ed[errorClassKey(source.sourceId, type)] = errorClass.name
+                    }
+                    val errorAt = health.lastErrorAtMs
+                    if (errorAt == null) {
+                        ed.remove(errorAtKey(source.sourceId, type))
+                    } else {
+                        ed[errorAtKey(source.sourceId, type)] = errorAt
+                    }
                     health.lastSuccessAtMs?.let { ed[successAtKey(source.sourceId, type)] = it }
                     health.lastSuccessCursorMs?.let { ed[successCursorKey(source.sourceId, type)] = it }
                 }

@@ -12,11 +12,16 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
 import io.healthassistant.shared.source.Clock
+import io.healthassistant.shared.source.HcPermissionException
 import io.healthassistant.shared.source.HcReadLoop
 import io.healthassistant.shared.source.HcReader
+import io.healthassistant.shared.source.HcTransientException
 import io.healthassistant.shared.source.HealthDataSource
 import io.healthassistant.shared.source.ReadResult
+import kotlinx.coroutines.CancellationException
+import java.io.IOException
 import java.time.Instant
+import java.util.concurrent.TimeoutException
 
 /**
  * Health Connect source adapter (Phase A of the health-connect-sync plan). Reads
@@ -50,8 +55,18 @@ class HealthConnectSource(
                         Instant.ofEpochMilli(sinceMs),
                         Instant.ofEpochMilli(untilMs),
                     )
-                readType(client, type, filter).also {
-                    android.util.Log.i(TAG, "readType $type: ${it.size} samples")
+                try {
+                    readType(client, type, filter).also {
+                        android.util.Log.i(TAG, "readType $type: ${it.size} samples")
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SecurityException) {
+                    throw HcPermissionException(cause = e)
+                } catch (e: IOException) {
+                    throw HcTransientException(cause = e)
+                } catch (e: TimeoutException) {
+                    throw HcTransientException(cause = e)
                 }
             }
         return HcReadLoop(reader, Clock { System.currentTimeMillis() }).read(types, since)
