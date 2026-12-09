@@ -23,7 +23,7 @@ includeBuild("../shared")
 // other layouts override with HA_KOTLIN_SDK_DIR (docs/dev/development.md).
 val kotlinSdkDir =
     providers.environmentVariable("HA_KOTLIN_SDK_DIR").orNull
-        ?: "../../core/integrations/health_assistant_bridge/kotlin-sdk"
+        ?: "../../core/integrations/health-assistant-bridge/kotlin-sdk"
 includeBuild(kotlinSdkDir)
 
 dependencyResolutionManagement {

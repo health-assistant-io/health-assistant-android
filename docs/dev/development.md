@@ -36,7 +36,7 @@ app/
 ```
 
 The Kotlin bridge SDK lives in the **sibling `core/ repo** at
-`integrations/health_assistant_bridge/kotlin-sdk/` and is consumed via Gradle
+`integrations/health-assistant-bridge/kotlin-sdk/` and is consumed via Gradle
 composite `includeBuild`. Both repos must be checked out under the same
 `Health-Assistant/` parent.
 
@@ -111,8 +111,10 @@ The Gradle build is a **composite**: `shared/` lives here, but the bridge
 Kotlin SDK is included from `../../core` (the two-repo model — see
 [architecture.md](./architecture.md)). CI (`ci.yml`, `release.yml`) clones
 the public [health-assistant](https://github.com/health-assistant-io/health-assistant)
-repo to the sibling path so the default resolves unchanged; other layouts
-can point `HA_KOTLIN_SDK_DIR` at the SDK instead. Release APKs: `release.yml`
+repo to the sibling path so the default resolves unchanged, **pinned to the
+core tag `v0.13.1`** (Kotlin SDK 0.6.0) rather than the moving `main` branch —
+bump the pin in `ci.yml` and `release.yml` together. Other layouts can point
+`HA_KOTLIN_SDK_DIR` at the SDK instead. Release APKs: `release.yml`
 signs with repo secrets (`KEYSTORE_BASE64` + password/alias secrets) when
 configured, else falls back to debug signing (see the workflow).
 

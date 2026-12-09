@@ -110,7 +110,7 @@ primary auth; a 4-digit PIN is the fallback. 60s grace window via `ProcessLifecy
 
 ## The bridge wire contract
 
-Authoritative: `core/integrations/health_assistant_bridge/docs/api-reference.md`.
+Authoritative: `core/integrations/health-assistant-bridge/docs/api-reference.md`.
 Key facts:
 - Base: `{base_url}/api/v1/integrations/health_assistant_bridge/api/{integration_id}/{path}`
 - **`GET /status` is NEVER signed.** Every other path is HMAC-gated when `api_secret` is set.
@@ -152,7 +152,7 @@ Display names: `io.healthassistant.shared.data.ClinicalRecordDisplays`.
 
 ## Kotlin SDK (0.4.0)
 
-`core/integrations/health_assistant_bridge/kotlin-sdk/` — `BridgeClient` with typed
+`core/integrations/health-assistant-bridge/kotlin-sdk/` — `BridgeClient` with typed
 readers (`getObservationsLatest`, `getMedications`, `getNotificationInbox`, etc.) +
 binary download (`requestBytes`, `getDocumentContent`) + mutation wrappers
 (`createMedication`, `deleteExam` via `requestText("DELETE", ...)`) + the generic
@@ -184,7 +184,7 @@ Home/Insights/Today pick it up automatically.
 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64   # JDK 25
-export ANDROID_HOME=/home/ilias/Android/Sdk
+export ANDROID_HOME=$HOME/Android/Sdk
 cd app/android
 ./gradlew build                          # compile + app unit tests + ktlint + Lint
 ./gradlew :shared:test :kotlin-sdk:test  # composite builds are NOT wired into root `build` — run explicitly
