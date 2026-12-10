@@ -199,6 +199,15 @@
             </intent-filter>
         </receiver>
 
+        <!--
+          W2.2.2 (dose actions): the reminder notification's Taken / Skipped /
+          Snooze actions broadcast here; the receiver enqueues the durable
+          DoseActionWorker and dismisses the reminder.
+        -->
+        <receiver
+            android:name=".work.DoseActionReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".widget.LatestVitalsWidgetReceiver"
             android:exported="false"

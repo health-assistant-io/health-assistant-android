@@ -16,6 +16,7 @@ object SyncNotifications {
     private const val CHANNEL_ID = "ha_sync"
     private const val NOTIF_ID_DEAD = 1001
     private const val NOTIF_ID_SUCCESS = 1002
+    private const val NOTIF_ID_DOSE_FAILED = 1003
 
     fun createChannel(context: Context) {
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -42,6 +43,21 @@ object SyncNotifications {
                 .setAutoCancel(true)
                 .build()
         runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID_DEAD, notif) }
+    }
+
+    /** W2.2 fix 6 — a dose tap that could not be queued (no credential/DI or a
+     *  queue write failure) is reported, never silently dropped. */
+    @SuppressLint("MissingPermission")
+    fun postDoseActionFailed(context: Context) {
+        val notif =
+            NotificationCompat
+                .Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_notify_error)
+                .setContentTitle(context.getString(R.string.dose_action_failed_title))
+                .setContentText(context.getString(R.string.dose_action_failed_body))
+                .setAutoCancel(true)
+                .build()
+        runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID_DOSE_FAILED, notif) }
     }
 
     @SuppressLint("MissingPermission")

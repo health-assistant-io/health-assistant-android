@@ -11,6 +11,7 @@ import androidx.work.WorkerParameters
 import io.healthassistant.android.HAApplication
 import io.healthassistant.android.R
 import io.healthassistant.android.data.MedicationReminderRepository
+import io.healthassistant.shared.doses.DoseAction
 import org.koin.core.context.GlobalContext
 
 /**
@@ -42,12 +43,13 @@ class MedicationReminderWorker(
         val dosage = inputData.getString(EXTRA_DOSAGE)
         val atMs = inputData.getLong(EXTRA_AT_MS, 0L)
         if (atMs <= 0L) return Result.success()
+        val scheduledAtMs = inputData.getLong(EXTRA_SCHEDULED_AT_MS, atMs)
 
         // WorkManager may run early in edge cases; never fire a dose ahead of time.
         if (System.currentTimeMillis() < atMs - EARLY_TOLERANCE_MS) return Result.retry()
 
         Log.i(TAG, "posting one scheduled medication reminder")
-        MedicationReminderNotifications.postDose(applicationContext, medicationId, name, dosage, atMs)
+        MedicationReminderNotifications.postDose(applicationContext, medicationId, name, dosage, atMs, scheduledAtMs)
         MedicationReminderResync.refreshAndSchedule(applicationContext, repo)
         return Result.success()
     }
@@ -58,15 +60,20 @@ class MedicationReminderWorker(
         const val EXTRA_DOSAGE = "dosage"
         const val EXTRA_AT_MS = "at_ms"
 
+        /** The occurrence the actions target. Defaults to [EXTRA_AT_MS] for a
+         *  regular dose; a snooze re-fire fires at `snoozed_until` but keeps the
+         *  original occurrence so the dose row/`client_uuid` stay the same. */
+        const val EXTRA_SCHEDULED_AT_MS = "scheduled_at_ms"
+
         private const val TAG = "HAMedReminder"
         private const val EARLY_TOLERANCE_MS = 60_000L
     }
 }
 
 /**
- * W2.1 — posts the reminder notification for one derived dose. No actions: a
- * dose action needs a synced dose event (W2.2), so the reminder stays
- * informational and opens the app.
+ * W2.1 + W2.2 — posts the reminder notification for one derived dose. W2.1 left
+ * it action-free; W2.2.2 adds Taken / Skipped / Snooze, each a synced dose event
+ * (the snooze carries `snoozed_until`). The notification still opens the app.
  */
 object MedicationReminderNotifications {
     const val CHANNEL = HAApplication.CHANNEL_MEDICATION
@@ -78,8 +85,9 @@ object MedicationReminderNotifications {
         name: String,
         dosage: String?,
         atMs: Long,
+        scheduledAtMs: Long = atMs,
     ) {
-        val notifId = notificationId(medicationId, atMs)
+        val notifId = notificationId(medicationId, scheduledAtMs)
         val contentIntent =
             PendingIntent.getActivity(
                 context,
@@ -96,10 +104,35 @@ object MedicationReminderNotifications {
                     dosage?.takeIf { it.isNotBlank() }
                         ?: context.getString(R.string.medication_reminder_body, name),
                 ).setContentIntent(contentIntent)
+                .addAction(doseAction(context, medicationId, scheduledAtMs, DoseAction.TAKEN, R.string.dose_action_taken))
+                .addAction(doseAction(context, medicationId, scheduledAtMs, DoseAction.SKIPPED, R.string.dose_action_skipped))
+                .addAction(doseAction(context, medicationId, scheduledAtMs, DoseAction.SNOOZED, R.string.dose_action_snooze))
                 .setAutoCancel(true)
                 .build()
         runCatching { NotificationManagerCompat.from(context).notify(notifId, notif) }
     }
+
+    /** W2.2.2 — one synced dose action: a broadcast the [DoseActionReceiver] turns
+     *  into a durable outbox write (taken / skipped / snoozed). */
+    private fun doseAction(
+        context: Context,
+        medicationId: String,
+        scheduledAtMs: Long,
+        action: DoseAction,
+        label: Int,
+    ): NotificationCompat.Action =
+        NotificationCompat.Action(
+            actionIcon(action),
+            context.getString(label),
+            DoseActionIntents.pendingIntent(context, medicationId, scheduledAtMs, action),
+        )
+
+    private fun actionIcon(action: DoseAction): Int =
+        when (action) {
+            DoseAction.TAKEN -> android.R.drawable.checkbox_on_background
+            DoseAction.SKIPPED -> android.R.drawable.ic_menu_close_clear_cancel
+            DoseAction.SNOOZED -> android.R.drawable.ic_menu_recent_history
+        }
 
     /** Stable id per (medication, dose instant) — never per run. */
     fun notificationId(

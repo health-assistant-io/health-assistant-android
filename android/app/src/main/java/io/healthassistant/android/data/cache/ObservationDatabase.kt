@@ -17,7 +17,8 @@ import androidx.room.RoomDatabase
  * `SqliteOutboxStore`); version 3 adds `biomarker_cache` (offline-first M2);
  * version 4 adds `examination_cache` + `document_cache` (offline-first M3);
  * version 9 scopes every cache table by `connection_id` and adds `cache_meta`
- * (offline-first M9) — see [CacheMigrations].
+ * (offline-first M9); version 10 adds the `dose_event` local dose ledger (W2.2)
+ * — see [CacheMigrations].
  */
 @Database(
     entities = [
@@ -32,8 +33,9 @@ import androidx.room.RoomDatabase
         CachedClinicalEvent::class,
         CachedNotification::class,
         CacheMetaEntity::class,
+        DoseEventEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class ObservationDatabase : RoomDatabase() {
@@ -52,4 +54,6 @@ abstract class ObservationDatabase : RoomDatabase() {
     abstract fun notificationDao(): NotificationCacheDao
 
     abstract fun cacheMetaDao(): CacheMetaDao
+
+    abstract fun doseEventDao(): DoseEventDao
 }

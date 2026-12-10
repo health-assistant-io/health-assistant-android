@@ -95,8 +95,12 @@ class SqliteOutboxStore(
                     }
                 items.forEach {
                     db.execSQL(
-                        "UPDATE outbox SET status=? WHERE id=?",
-                        arrayOf(OutboxStatus.IN_FLIGHT.name, it.id),
+                        "UPDATE outbox SET status=?, next_attempt_at=? WHERE id=?",
+                        arrayOf(
+                            OutboxStatus.IN_FLIGHT.name,
+                            (now + OutboxStore.IN_FLIGHT_LEASE_MS).toString(),
+                            it.id,
+                        ),
                     )
                 }
                 db.setTransactionSuccessful()
@@ -104,6 +108,24 @@ class SqliteOutboxStore(
             } finally {
                 db.endTransaction()
             }
+        }
+
+    override suspend fun reclaimInFlight(now: Long): Int =
+        withContext(Dispatchers.IO) {
+            val db = writableDatabase
+            val cursor =
+                db.rawQuery(
+                    "SELECT COUNT(*) FROM outbox WHERE status=? AND next_attempt_at<=?",
+                    arrayOf(OutboxStatus.IN_FLIGHT.name, now.toString()),
+                )
+            val count = cursor.use { if (it.moveToFirst()) it.getInt(0) else 0 }
+            if (count > 0) {
+                db.execSQL(
+                    "UPDATE outbox SET status=?, next_attempt_at=0 WHERE status=? AND next_attempt_at<=?",
+                    arrayOf(OutboxStatus.PENDING.name, OutboxStatus.IN_FLIGHT.name, now.toString()),
+                )
+            }
+            count
         }
 
     override suspend fun release(

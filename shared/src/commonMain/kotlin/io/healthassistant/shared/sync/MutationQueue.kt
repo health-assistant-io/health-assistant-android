@@ -90,13 +90,14 @@ class MutationQueue(
      * Queue a create (client-wins). The generated client UUID is passed to
      * [buildBody] so the caller can embed it as the server-side idempotency key;
      * a retried create then cannot duplicate the row. The same UUID is the
-     * outbox item id.
+     * outbox item id. A caller may supply [id] (e.g. a deterministic notification
+     * action id) so a duplicate delivery resolves to one row.
      */
     suspend fun create(
         path: String,
+        id: String = idGenerator(),
         buildBody: (id: String) -> ByteArray,
     ): MutationOutcome {
-        val id = idGenerator()
         val item = newItem(id, "POST", path, buildBody(id))
         store.enqueue(item)
         return MutationOutcome.Queued(item.queued(MutationKind.CREATE))

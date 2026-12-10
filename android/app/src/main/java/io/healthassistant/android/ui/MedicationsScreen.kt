@@ -1,5 +1,6 @@
 package io.healthassistant.android.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +37,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.healthassistant.android.R
+import io.healthassistant.android.data.DoseActionService
 import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.data.PullSyncRepository
 import io.healthassistant.android.data.cache.ObservationDatabase
@@ -63,8 +67,13 @@ import io.healthassistant.shared.data.cache.CacheDomain
 import io.healthassistant.shared.data.displayName
 import io.healthassistant.shared.data.repository.ClinicalRecordRepository
 import io.healthassistant.shared.data.repository.ConnectivityProvider
+import io.healthassistant.shared.doses.DoseAction
+import io.healthassistant.shared.doses.DoseSyncState
 import io.healthassistant.shared.reminders.DoseTime
 import io.healthassistant.shared.reminders.MedicationSchedule
+import io.healthassistant.shared.reminders.MedicationSchedules
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
@@ -90,6 +99,12 @@ fun MedicationsRoute(
     val context = LocalContext.current
     val queue = remember(client) { queueProvider.forClient(client) }
     val caches = remember(client) { RoomCaches(db, client.integrationId) }
+    val doseActions =
+        remember(client) {
+            DoseActionService.forConnection(queue, db.doseEventDao(), client.integrationId, context)
+        }
+    val zone = MedicationReminderResync.reminderZone()
+    val scope = rememberCoroutineScope()
     val repo =
         remember(client) {
             ClinicalRecordRepository(caches.records, BridgeClinicalRecordGateway(client), connectivity, caches.meta)
@@ -103,6 +118,7 @@ fun MedicationsRoute(
                     { SyncScheduler.syncNow(context) },
                     pullSync,
                     { MedicationReminderResync.request(context) },
+                    zone = zone,
                 ),
         )
     val state by vm.state.collectAsStateWithLifecycle()
@@ -119,6 +135,16 @@ fun MedicationsRoute(
         onEditSchedule = { id, times, days, asNeeded, everyNDays ->
             vm.editSchedule(id, times, days, asNeeded, everyNDays)
         },
+        onDoseAction = { id, scheduledAtMs, action ->
+            scope.launch {
+                val row = doseActions.record(id, scheduledAtMs, action)
+                if (row.syncState == DoseSyncState.DEAD_LETTER) {
+                    Toast.makeText(context, R.string.dose_action_failed_body, Toast.LENGTH_LONG).show()
+                }
+                SyncScheduler.syncNow(context)
+            }
+        },
+        zone = zone,
     )
 }
 
@@ -134,11 +160,21 @@ fun MedicationsScreen(
     onDelete: (id: String) -> Unit,
     onEditSchedule: (id: String, times: List<DoseTime>, days: Set<Int>, asNeeded: Boolean, everyNDays: Int?) -> Unit =
         { _, _, _, _, _ -> },
+    onDoseAction: (id: String, scheduledAtMs: Long, action: DoseAction) -> Unit = { _, _, _ -> },
+    zone: TimeZone = TimeZone.currentSystemDefault(),
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Medication?>(null) }
     var selected by remember { mutableStateOf<Medication?>(null) }
     var editingSchedule by remember { mutableStateOf<Medication?>(null) }
+    // W2.2 — the due occurrence moves out of the 6 h window while the sheet is
+    // open; re-derive on a minute tick so the actions do not go stale.
+    val now by produceState(initialValue = Clock.System.now()) {
+        while (true) {
+            delay(60_000L)
+            value = Clock.System.now()
+        }
+    }
     val mutationMessage = state.mutationIssue?.let { stringResource(it.messageRes()) }
 
     Scaffold(
@@ -288,11 +324,8 @@ fun MedicationsScreen(
         val schedule = state.schedules[med.id]
         val saving = med.id in state.pendingSchedules
         val nextDose = state.nextDoses[med.id]
-        val today =
-            Clock.System
-                .now()
-                .toLocalDateTime(TimeZone.currentSystemDefault())
-                .date
+        val dueDose = state.schedules[med.id]?.let { MedicationSchedules.mostRecentDose(now, zone, it) }
+        val today = now.toLocalDateTime(zone).date
         val nextDoseLabel =
             nextDose?.let { next ->
                 val time = next.dose.wire
@@ -334,8 +367,26 @@ fun MedicationsScreen(
             onDismiss = { selected = null },
             extraContent = {
                 if (!saving) {
-                    TextButton(onClick = { editingSchedule = med }) {
-                        Text(stringResource(R.string.medications_schedule_edit))
+                    Column {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = { editingSchedule = med }) {
+                                Text(stringResource(R.string.medications_schedule_edit))
+                            }
+                        }
+                        dueDose?.let { due ->
+                            val atMs = due.time.toEpochMilliseconds()
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { onDoseAction(med.id, atMs, DoseAction.TAKEN) }) {
+                                    Text(stringResource(R.string.dose_action_taken))
+                                }
+                                TextButton(onClick = { onDoseAction(med.id, atMs, DoseAction.SKIPPED) }) {
+                                    Text(stringResource(R.string.dose_action_skipped))
+                                }
+                                TextButton(onClick = { onDoseAction(med.id, atMs, DoseAction.SNOOZED) }) {
+                                    Text(stringResource(R.string.dose_action_snooze))
+                                }
+                            }
+                        }
                     }
                 }
             },

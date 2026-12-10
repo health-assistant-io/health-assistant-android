@@ -50,11 +50,21 @@ interface OutboxDao {
         limit: Int,
     ): List<OutboxEntity>
 
-    @Query("UPDATE outbox SET status = :status WHERE id = :id")
-    suspend fun setStatus(
-        id: String,
+    @Query("UPDATE outbox SET status = :status, next_attempt_at = :leaseUntil WHERE id IN (:ids)")
+    suspend fun markInFlight(
+        ids: List<String>,
         status: OutboxStatus,
+        leaseUntil: Long,
     )
+
+    @Query(
+        "UPDATE outbox SET status = :pending, next_attempt_at = 0 WHERE status = :inFlight AND next_attempt_at <= :now",
+    )
+    suspend fun reclaimInFlight(
+        pending: OutboxStatus,
+        inFlight: OutboxStatus,
+        now: Long,
+    ): Int
 
     @Query("UPDATE outbox SET status = :status, next_attempt_at = :nextAttemptAt WHERE id IN (:ids)")
     suspend fun release(

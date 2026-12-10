@@ -10,6 +10,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import io.healthassistant.android.alerts.AlertEngineHost
 import io.healthassistant.android.data.CredentialStore
+import io.healthassistant.android.data.DoseActionService
 import io.healthassistant.android.data.EncryptedStagedFileStore
 import io.healthassistant.android.data.LargeDocumentFiles
 import io.healthassistant.android.monitoring.SyncMonitorRepository
@@ -242,6 +243,10 @@ class SyncWorker(
         } finally {
             Log.i(TAG, "drain pass: synced=$synced dead=$deadLettered remaining=${outbox.pendingCount()}")
         }
+
+        // W2.2.3 — settle the local dose ledger from the outbox: a duplicate 200
+        // clears the pending row (both are gone / dead-lettered here).
+        runCatching { DoseActionService.fromContext(applicationContext)?.reconcile() }
 
         // 3. Report outcome. A skipped Health Connect read is not a success:
         //    the sync screen must tell the user why nothing new arrived.

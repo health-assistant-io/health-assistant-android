@@ -18,6 +18,14 @@ interface OutboxStore {
     /** Claim up to [limit] PENDING items in [lane] whose backoff has elapsed, marking them IN_FLIGHT. */
     suspend fun claim(lane: OutboxLane, limit: Int, now: Long): List<OutboxItem>
 
+    /**
+     * Return IN_FLIGHT items whose claim lease expired at/before [now] back to
+     * PENDING. A process killed mid-send leaves its claimed items IN_FLIGHT; the
+     * next drain reclaims them instead of stranding them forever. The lease is
+     * written by [claim] as `now + [IN_FLIGHT_LEASE_MS]`.
+     */
+    suspend fun reclaimInFlight(now: Long): Int
+
     /** Return claimed-but-unattempted IN_FLIGHT items to PENDING (attempts
      *  unchanged) with the given backoff — e.g. when a drain pass stops early
      *  on a 429 rate limit. */
@@ -57,6 +65,12 @@ interface OutboxStore {
 
     /** Revive every DEAD_LETTER item back to PENDING (attempts reset); returns how many. */
     suspend fun reviveAll(): Int
+
+    companion object {
+        /** How long a claimed (IN_FLIGHT) item stays leased before a later drain
+         *  may reclaim it. A process that dies mid-send releases it after this. */
+        const val IN_FLIGHT_LEASE_MS = 5 * 60_000L
+    }
 }
 
 /** Payload-free projection of a dead-letter item for bounded UI lists. */
@@ -87,12 +101,30 @@ class InMemoryOutboxStore : OutboxStore {
     override suspend fun get(id: String): OutboxItem? = mutex.withLock { items[id] }
 
     override suspend fun claim(lane: OutboxLane, limit: Int, now: Long): List<OutboxItem> = mutex.withLock {
-        val claimed = items.values
-            .filter { it.lane == lane && it.status == OutboxStatus.PENDING && it.nextAttemptAt <= now }
-            .sortedBy { it.createdAt }
-            .take(limit)
-            .onEach { items[it.id] = it.copy(status = OutboxStatus.IN_FLIGHT) }
-        claimed
+        val ids =
+            items.values
+                .filter { it.lane == lane && it.status == OutboxStatus.PENDING && it.nextAttemptAt <= now }
+                .sortedBy { it.createdAt }
+                .take(limit)
+                .map { it.id }
+        ids.mapNotNull { id ->
+            items[id]?.let {
+                val claimed = it.copy(status = OutboxStatus.IN_FLIGHT, nextAttemptAt = now + OutboxStore.IN_FLIGHT_LEASE_MS)
+                items[id] = claimed
+                claimed
+            }
+        }
+    }
+
+    override suspend fun reclaimInFlight(now: Long): Int = mutex.withLock {
+        var reclaimed = 0
+        items.values
+            .filter { it.status == OutboxStatus.IN_FLIGHT && it.nextAttemptAt <= now }
+            .forEach {
+                items[it.id] = it.copy(status = OutboxStatus.PENDING, nextAttemptAt = 0L)
+                reclaimed++
+            }
+        reclaimed
     }
 
     override suspend fun release(

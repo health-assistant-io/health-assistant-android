@@ -87,7 +87,8 @@ object MedicationReminderResync {
         }
     }
 
-    private fun reminderZone(): TimeZone =
+    /** The one resolved IANA zone the schedule is derived in (device today). */
+    fun reminderZone(): TimeZone =
         resolveReminderZone(
             userZoneId = null,
             tenantZoneId = null,

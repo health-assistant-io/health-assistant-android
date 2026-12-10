@@ -485,6 +485,11 @@
     <string name="medications_day_sun">Sun</string>
     <string name="medication_reminder_title">Time to take %1$s</string>
     <string name="medication_reminder_body">Remember to take %1$s</string>
+    <string name="dose_action_taken">Taken</string>
+    <string name="dose_action_skipped">Skipped</string>
+    <string name="dose_action_snooze">Snooze</string>
+    <string name="dose_action_failed_title">Dose not saved</string>
+    <string name="dose_action_failed_body">Your dose action could not be saved. Open the app to retry.</string>
     <string name="allergies_title">Allergies</string>
     <string name="allergies_empty">No allergies recorded.</string>
     <string name="allergies_load_failed">Couldn\'t load allergies.</string>

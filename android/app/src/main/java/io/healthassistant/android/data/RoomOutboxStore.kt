@@ -40,11 +40,17 @@ class RoomOutboxStore(
         val candidates =
             dao.claimCandidates(lane, OutboxStatus.PENDING, now, limit)
         if (candidates.isEmpty()) return emptyList()
-        // Flip PENDING → IN_FLIGHT; return the items as IN_FLIGHT (matches the
-        // old store, which returned the in-flight copy).
-        candidates.forEach { dao.setStatus(it.id, OutboxStatus.IN_FLIGHT) }
+        // Flip PENDING → IN_FLIGHT and write a claim lease so a later drain can
+        // reclaim an item stranded by a process death mid-send.
+        dao.markInFlight(
+            candidates.map { it.id },
+            OutboxStatus.IN_FLIGHT,
+            now + OutboxStore.IN_FLIGHT_LEASE_MS,
+        )
         return candidates.map { it.copy(status = OutboxStatus.IN_FLIGHT).toItem() }
     }
+
+    override suspend fun reclaimInFlight(now: Long): Int = dao.reclaimInFlight(OutboxStatus.PENDING, OutboxStatus.IN_FLIGHT, now)
 
     override suspend fun release(
         ids: List<String>,

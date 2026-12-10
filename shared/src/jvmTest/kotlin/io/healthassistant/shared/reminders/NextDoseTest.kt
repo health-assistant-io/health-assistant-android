@@ -193,6 +193,37 @@ class NextDoseTest {
         )
     }
 
+    @Test
+    fun `the due occurrence is the most recent at or before now, not the next`() {
+        val schedule = daily(DoseTime(9, 0))
+        // 10:30 Athens on 2026-06-01 (UTC+3) — the 09:00 dose has passed.
+        val now = instant("2026-06-01T07:30:00Z")
+
+        val due = MedicationSchedules.mostRecentDose(now, athens, schedule)!!
+        val next = MedicationSchedules.nextDose(now, athens, schedule)!!
+
+        assertEquals("the action targets today's 09:00, not tomorrow", LocalDate(2026, 6, 1), due.date)
+        assertEquals(9, due.time.toLocalDateTime(athens).hour)
+        assertEquals("the next dose really is tomorrow", LocalDate(2026, 6, 2), next.date)
+    }
+
+    @Test
+    fun `twice daily picks the latest past dose and refuses a previous cycle`() {
+        val schedule = daily(DoseTime(9, 0), DoseTime(21, 0))
+
+        // 22:00 Athens → the 21:00 dose is the one that was due.
+        val late = MedicationSchedules.mostRecentDose(instant("2026-06-01T19:00:00Z"), athens, schedule)!!
+        assertEquals(21, late.time.toLocalDateTime(athens).hour)
+        assertEquals(LocalDate(2026, 6, 1), late.date)
+
+        // 10:30 Athens → the 09:00 dose.
+        val morning = MedicationSchedules.mostRecentDose(instant("2026-06-01T07:30:00Z"), athens, schedule)!!
+        assertEquals(9, morning.time.toLocalDateTime(athens).hour)
+
+        // 08:00 Athens → yesterday's 21:00 is outside the 6 h window; no action.
+        assertNull(MedicationSchedules.mostRecentDose(instant("2026-06-01T05:00:00Z"), athens, schedule))
+    }
+
     private fun remindersAcross(
         start: Instant,
         zone: TimeZone,

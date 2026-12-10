@@ -92,6 +92,7 @@ class CacheMigrationTest {
                 Room
                     .databaseBuilder(context, ObservationDatabase::class.java, DB_NAME)
                     .allowMainThreadQueries()
+                    .addMigrations(CacheMigrations.MIGRATION_9_10)
                     .build()
             try {
                 assertEquals(1, room.cacheDao().rowCount(ACTIVE))
@@ -121,8 +122,50 @@ class CacheMigrationTest {
             }
         }
 
+    @Test
+    fun migrate_9_to_10_adds_the_dose_event_table() =
+        runTest {
+            val db = helper.createDatabase(DB_NAME_10, 9)
+            db.close()
+
+            helper.runMigrationsAndValidate(DB_NAME_10, 10, true, CacheMigrations.MIGRATION_9_10)
+
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val room =
+                Room
+                    .databaseBuilder(context, ObservationDatabase::class.java, DB_NAME_10)
+                    .allowMainThreadQueries()
+                    .build()
+            try {
+                room.doseEventDao().upsert(
+                    DoseEventEntity(
+                        connectionId = ACTIVE,
+                        clientUuid = "client-1",
+                        medicationId = "med-1",
+                        scheduledAtMs = 1_000L,
+                        status = "taken",
+                        takenAtMs = 1_000L,
+                        skippedAtMs = null,
+                        snoozedUntilMs = null,
+                        actor = null,
+                        source = "app",
+                        note = null,
+                        syncState = "PENDING",
+                        deadReason = null,
+                        createdAtMs = 1_000L,
+                        updatedAtMs = 1_000L,
+                    ),
+                )
+                assertEquals(1, room.doseEventDao().count(ACTIVE))
+                assertEquals("client-1", room.doseEventDao().get(ACTIVE, "client-1")?.clientUuid)
+            } finally {
+                room.close()
+            }
+        }
+
     private companion object {
         const val DB_NAME = "migration-test.db"
+        const val DB_NAME_10 = "migration-dose-test.db"
         const val ACTIVE = "active-integration"
     }
 }
