@@ -8,11 +8,12 @@ import org.junit.Test
 import java.lang.reflect.Modifier
 
 /**
- * BUG-017 / H9: `SyncSettings` must contain only settings that a real consumer
- * reads. The dead `backgroundReadsEnabled` toggle is removed until the Android
- * 14 background-read permission ships (W1), and `batteryOptimizationWhitelisted`
- * is live `PowerManager` state, not a stored setting. Reflect over the data
- * class so a new stored-but-ignored field fails here instead of shipping.
+ * BUG-017 / H9 / W1.3: `SyncSettings` must contain only settings that a real
+ * consumer reads. `backgroundReadsEnabled` returned with the real Android 15
+ * background-read permission and is read by `SyncWorker` through
+ * `BackgroundReadPolicy`; `batteryOptimizationWhitelisted` is live `PowerManager`
+ * state, not a stored setting. Reflect over the data class so a new
+ * stored-but-ignored field fails here instead of shipping.
  */
 class SyncSettingsInventoryTest {
     /** Every remaining field and the production consumer that reads it. */
@@ -21,6 +22,7 @@ class SyncSettingsInventoryTest {
             "sourceEnabled" to "SourceRegistry.isEnabled",
             "enabledTypes" to "SyncWorker",
             "syncIntervalMinutes" to "SyncScheduler / periodicSyncAction",
+            "backgroundReadsEnabled" to "SyncWorker / BackgroundReadPolicy",
             "historyWindow" to "SyncWorker / SyncSettingsController",
             "historyImportFromMs" to "SyncWorker",
             "historyCoverageFromMs" to "SyncRoute",
@@ -37,8 +39,8 @@ class SyncSettingsInventoryTest {
         )
         assertEquals(fields.size, consumers.size)
         assertTrue(consumers.values.all { it.isNotBlank() })
-        assertFalse(
-            "backgroundReadsEnabled has no consumer until the W1 background-read permission",
+        assertTrue(
+            "W1.3 reintroduces backgroundReadsEnabled with a real consumer",
             "backgroundReadsEnabled" in fields,
         )
     }

@@ -27,6 +27,15 @@ sealed class SyncStatus {
     data class Error(
         val message: String,
     ) : SyncStatus()
+
+    /**
+     * The drain ran but Health Connect was not read because the user disabled
+     * background reads or the Android 15 grant is missing. Not a success: the
+     * source card must say why nothing new arrived.
+     */
+    data class BackgroundReadsSkipped(
+        val permissionMissing: Boolean,
+    ) : SyncStatus()
 }
 
 /**
@@ -41,6 +50,10 @@ data class SourceState(
     val displayName: String,
     val available: Boolean,
     val permissionsGranted: Boolean,
+    /** Android 15+ needs the background-read grant (always false below API 35). */
+    val backgroundReadsRequired: Boolean = false,
+    /** The system's background-read grant; true when not required. */
+    val backgroundReadsGranted: Boolean = true,
     val lastReadAt: Map<HcType, Long> = emptyMap(),
     val totalSyncedPerType: Map<HcType, Int> = emptyMap(),
     val lastSyncAt: Long? = null,

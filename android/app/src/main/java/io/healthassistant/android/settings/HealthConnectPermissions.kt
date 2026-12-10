@@ -12,10 +12,16 @@ object HealthConnectPermissions {
     /**
      * Unlocks readings older than Health Connect's default 30-day window. It is
      * requested as its own explained step ("import your history"), not as part
-     * of a per-type toggle. The background-read permission is deliberately not
-     * declared (deferred to W1.3).
+     * of a per-type toggle.
      */
     const val HISTORY: String = "android.permission.health.READ_HEALTH_DATA_HISTORY"
+
+    /**
+     * Lets the periodic worker read Health Connect while the app is in the
+     * background (Android 15+). It is requested on its own, never bundled with a
+     * per-type toggle.
+     */
+    const val BACKGROUND_READ: String = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
 
     fun forType(type: HcType): String =
         when (type) {
@@ -57,7 +63,26 @@ object HealthConnectPermissions {
     /** All permission tokens for the given types (used to batch-request). */
     fun forTypes(types: Set<HcType>): Set<String> = types.map(::forType).toSet()
 
-    /** Every read permission the app declares: the per-type table plus [HISTORY]. */
+    /** The per-type read permissions only (no history / background grants). */
+    val typeReadPermissions: Set<String>
+        get() = forTypes(HcType.entries.toSet())
+
+    /** Every runtime read permission the app requests and the manifest declares. */
     val allReadPermissions: Set<String>
-        get() = forTypes(HcType.entries.toSet()) + HISTORY
+        get() = typeReadPermissions + HISTORY + BACKGROUND_READ
+
+    /**
+     * Enabled types whose runtime permission is not in [granted]. Duplicate
+     * permissions (blood pressure, sleep, nutrition) collapse to one type each.
+     */
+    fun deniedTypes(
+        types: Set<HcType>,
+        granted: Set<String>,
+    ): Set<HcType> = types.filterTo(mutableSetOf()) { forType(it) !in granted }
+
+    /** The distinct permissions to re-request for the denied [types]. */
+    fun missingPermissions(
+        types: Set<HcType>,
+        granted: Set<String>,
+    ): Set<String> = deniedTypes(types, granted).map(::forType).toSet()
 }

@@ -238,16 +238,25 @@ class SyncMonitorRepository(
         sourceId: String,
         available: Boolean,
         permissionsGranted: Boolean,
+        backgroundReadsRequired: Boolean = false,
+        backgroundReadsGranted: Boolean = true,
     ) {
         store.edit { prefs ->
             prefs[availabilityKey(sourceId)] = available
             prefs[permissionsKey(sourceId)] = permissionsGranted
+            prefs[backgroundRequiredKey(sourceId)] = backgroundReadsRequired
+            prefs[backgroundGrantedKey(sourceId)] = backgroundReadsGranted
         }
         update { monitor ->
             val sources =
                 monitor.sources.map {
                     if (it.sourceId == sourceId) {
-                        it.copy(available = available, permissionsGranted = permissionsGranted)
+                        it.copy(
+                            available = available,
+                            permissionsGranted = permissionsGranted,
+                            backgroundReadsRequired = backgroundReadsRequired,
+                            backgroundReadsGranted = backgroundReadsGranted,
+                        )
                     } else {
                         it
                     }
@@ -266,8 +275,11 @@ class SyncMonitorRepository(
                     prefs.remove(errorAtKey(desc.id, type))
                     prefs.remove(successAtKey(desc.id, type))
                     prefs.remove(successCursorKey(desc.id, type))
+                    prefs.remove(permissionKey(desc.id, type))
                 }
                 prefs.remove(lastSyncKey(desc.id))
+                prefs.remove(backgroundRequiredKey(desc.id))
+                prefs.remove(backgroundGrantedKey(desc.id))
             }
         }
         val sources =
@@ -291,6 +303,8 @@ class SyncMonitorRepository(
             displayName = desc.displayName,
             available = prefs[availabilityKey(desc.id)] ?: false,
             permissionsGranted = prefs[permissionsKey(desc.id)] ?: false,
+            backgroundReadsRequired = prefs[backgroundRequiredKey(desc.id)] ?: false,
+            backgroundReadsGranted = prefs[backgroundGrantedKey(desc.id)] ?: true,
             totalSyncedPerType =
                 HcType.entries.associateWith { type -> prefs[countKey(desc.id, type)] ?: 0 },
             lastSyncAt = prefs[lastSyncKey(desc.id)],
@@ -305,10 +319,18 @@ class SyncMonitorRepository(
                         val errorAt = prefs[errorAtKey(desc.id, type)]
                         val successAt = prefs[successAtKey(desc.id, type)]
                         val successCursor = prefs[successCursorKey(desc.id, type)]
-                        if (errorClass == null && errorAt == null && successAt == null && successCursor == null) {
+                        val permission = prefs[permissionKey(desc.id, type)]
+                        if (errorClass == null && errorAt == null && successAt == null && successCursor == null && permission == null) {
                             null
                         } else {
-                            type to HcTypeHealth(errorClass, errorAt, successAt, successCursor)
+                            type to
+                                HcTypeHealth(
+                                    lastErrorClass = errorClass,
+                                    lastErrorAtMs = errorAt,
+                                    lastSuccessAtMs = successAt,
+                                    lastSuccessCursorMs = successCursor,
+                                    permissionGranted = permission,
+                                )
                         }
                     }.toMap(),
         )
@@ -343,6 +365,12 @@ class SyncMonitorRepository(
                     }
                     health.lastSuccessAtMs?.let { ed[successAtKey(source.sourceId, type)] = it }
                     health.lastSuccessCursorMs?.let { ed[successCursorKey(source.sourceId, type)] = it }
+                    val permission = health.permissionGranted
+                    if (permission == null) {
+                        ed.remove(permissionKey(source.sourceId, type))
+                    } else {
+                        ed[permissionKey(source.sourceId, type)] = permission
+                    }
                 }
             }
         }
@@ -363,6 +391,10 @@ class SyncMonitorRepository(
 
     private fun permissionsKey(sourceId: String) = booleanPreferencesKey("perms_$sourceId")
 
+    private fun backgroundRequiredKey(sourceId: String) = booleanPreferencesKey("bg_required_$sourceId")
+
+    private fun backgroundGrantedKey(sourceId: String) = booleanPreferencesKey("bg_granted_$sourceId")
+
     private fun errorClassKey(
         sourceId: String,
         type: HcType,
@@ -382,6 +414,11 @@ class SyncMonitorRepository(
         sourceId: String,
         type: HcType,
     ) = longPreferencesKey("hc_success_cursor_${sourceId}_${type.name}")
+
+    private fun permissionKey(
+        sourceId: String,
+        type: HcType,
+    ) = booleanPreferencesKey("hc_permission_${sourceId}_${type.name}")
 
     private companion object {
         const val DEAD_PREVIEW_LIMIT = 100

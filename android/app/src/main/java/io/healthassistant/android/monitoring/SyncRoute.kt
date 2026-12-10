@@ -12,6 +12,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.healthassistant.android.BuildConfig
 import io.healthassistant.android.R
 import io.healthassistant.android.settings.BackfillProgress
+import io.healthassistant.android.settings.BackgroundReadPermission
+import io.healthassistant.android.settings.BackgroundReadStatus
 import io.healthassistant.android.settings.SyncSettings
 import io.healthassistant.android.settings.SyncSettingsRepository
 import io.healthassistant.android.source.HealthConnectSource
@@ -37,6 +39,12 @@ fun SyncRoute(
                 SyncViewModel.factory(
                     repository = repository,
                     probeAvailability = { HealthConnectSource(context).isAvailable() },
+                    probeBackgroundReads = {
+                        BackgroundReadStatus(
+                            required = BackgroundReadPermission.isSupported(Build.VERSION.SDK_INT),
+                            granted = HealthConnectSource(context).backgroundReadsPermissionGranted(),
+                        )
+                    },
                     syncNowTrigger = { SyncScheduler.syncNow(context) },
                 ),
         )

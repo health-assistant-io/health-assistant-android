@@ -125,21 +125,28 @@ enum class HcErrorClass {
  *
  * @param lastErrorClass the most recent failure class, or null if none seen.
  * @param lastSuccessCursorMs the watermark written on the last clean read.
+ * @param permissionGranted per-type read-permission state: true after a clean
+ *   read, false after a permission failure, null when no read has established it.
  */
 data class HcTypeHealth(
     val lastErrorClass: HcErrorClass? = null,
     val lastErrorAtMs: Long? = null,
     val lastSuccessAtMs: Long? = null,
     val lastSuccessCursorMs: Long? = null,
+    val permissionGranted: Boolean? = null,
 ) {
     /** Merge this pass's [observed] state; a success clears the stored error. */
-    fun afterRead(observed: HcTypeHealth): HcTypeHealth =
-        if (observed.lastErrorClass != null) {
+    fun afterRead(observed: HcTypeHealth): HcTypeHealth {
+        val permission =
+            observed.permissionGranted
+                ?: if (observed.lastErrorClass == null) true else permissionGranted
+        return if (observed.lastErrorClass != null) {
             HcTypeHealth(
                 lastErrorClass = observed.lastErrorClass,
                 lastErrorAtMs = observed.lastErrorAtMs ?: lastErrorAtMs,
                 lastSuccessAtMs = lastSuccessAtMs,
                 lastSuccessCursorMs = lastSuccessCursorMs,
+                permissionGranted = permission,
             )
         } else {
             HcTypeHealth(
@@ -147,8 +154,10 @@ data class HcTypeHealth(
                 lastErrorAtMs = null,
                 lastSuccessAtMs = observed.lastSuccessAtMs ?: lastSuccessAtMs,
                 lastSuccessCursorMs = observed.lastSuccessCursorMs ?: lastSuccessCursorMs,
+                permissionGranted = permission,
             )
         }
+    }
 }
 
 /** Bounds for one read pass: how many windows/pages and how long it may run. */
@@ -209,12 +218,23 @@ class HcReadLoop(
                 newCursors[type] = outcome.state
                 caughtUp[type] = outcome.caughtUp
                 val watermark = outcome.state.windowMs ?: startedAtMs
-                health[type] = HcTypeHealth(lastSuccessAtMs = startedAtMs, lastSuccessCursorMs = watermark)
+                health[type] =
+                    HcTypeHealth(
+                        lastSuccessAtMs = startedAtMs,
+                        lastSuccessCursorMs = watermark,
+                        permissionGranted = true,
+                    )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                val errorClass = classify(e)
                 caughtUp[type] = false
-                health[type] = HcTypeHealth(lastErrorClass = classify(e), lastErrorAtMs = startedAtMs)
+                health[type] =
+                    HcTypeHealth(
+                        lastErrorClass = errorClass,
+                        lastErrorAtMs = startedAtMs,
+                        permissionGranted = if (errorClass == HcErrorClass.PERMISSION) false else null,
+                    )
             }
         }
         return ReadResult(allSamples, newCursors, health, caughtUp)

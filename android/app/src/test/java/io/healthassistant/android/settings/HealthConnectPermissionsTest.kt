@@ -8,10 +8,11 @@ import org.junit.Test
 import java.io.File
 
 /**
- * BUG-031 guard: every Health Connect type the app reads must have a declared
- * runtime permission AND a Settings row, and the history permission must be
- * declared on its own. The background-read permission is deliberately absent
- * (deferred to W1) — declaring it silently would widen the app's reach.
+ * BUG-031 / W1.3 guard: every Health Connect type the app reads must have a
+ * declared runtime permission AND a Settings row. The history and Android 15
+ * background-read grants are declared and requested on their own. W1.3 also
+ * maps a partial grant to the denied types so the repair action can re-request
+ * only those permissions.
  */
 class HealthConnectPermissionsTest {
     private val manifest: String by lazy { sourceFile("src/main/AndroidManifest.xml").readText() }
@@ -40,10 +41,58 @@ class HealthConnectPermissionsTest {
     }
 
     @Test
-    fun background_read_permission_is_not_declared() {
-        assertFalse(
-            "background reads are deferred to W1 and must not be requested here",
-            declaredHealthPermissions().any { it.contains("IN_BACKGROUND") },
+    fun background_read_permission_is_declared_and_requested() {
+        val declared = declaredHealthPermissions()
+
+        assertTrue(
+            "W1.3 must declare READ_HEALTH_DATA_IN_BACKGROUND",
+            HealthConnectPermissions.BACKGROUND_READ in declared,
+        )
+        assertTrue(
+            "the background grant must be part of the app's read-permission table",
+            HealthConnectPermissions.BACKGROUND_READ in HealthConnectPermissions.allReadPermissions,
+        )
+    }
+
+    @Test
+    fun declared_permissions_equal_the_requested_inventory() {
+        val raw =
+            Regex("""android:name="(android\.permission\.health\.[A-Z0-9_]+)""")
+                .findAll(manifest)
+                .map { it.groupValues[1] }
+                .toList()
+        assertEquals("a duplicate manifest declaration must fail", raw.size, raw.toSet().size)
+        assertEquals(
+            "every declared health permission must be requested (and vice versa)",
+            HealthConnectPermissions.allReadPermissions,
+            raw.toSet(),
+        )
+    }
+
+    @Test
+    fun partial_grant_maps_to_denied_types_and_only_missing_permissions() {
+        val granted = setOf(HealthConnectPermissions.forType(HcType.STEPS))
+        val enabled = setOf(HcType.STEPS, HcType.SLEEP_DURATION)
+
+        val denied = HealthConnectPermissions.deniedTypes(enabled, granted)
+
+        assertEquals("only the denied type is surfaced", setOf(HcType.SLEEP_DURATION), denied)
+        assertFalse("a granted type must not be reported as denied", HcType.STEPS in denied)
+        assertEquals(
+            "repair requests only the missing permission",
+            setOf(HealthConnectPermissions.forType(HcType.SLEEP_DURATION)),
+            HealthConnectPermissions.missingPermissions(enabled, granted),
+        )
+    }
+
+    @Test
+    fun types_sharing_a_permission_produce_one_repair_request() {
+        val enabled = setOf(HcType.BLOOD_PRESSURE_SYS, HcType.BLOOD_PRESSURE_DIA)
+
+        assertEquals(
+            "the two BP halves share READ_BLOOD_PRESSURE",
+            setOf(HealthConnectPermissions.forType(HcType.BLOOD_PRESSURE_SYS)),
+            HealthConnectPermissions.missingPermissions(enabled, emptySet()),
         )
     }
 
@@ -52,8 +101,8 @@ class HealthConnectPermissionsTest {
         val mappedByType = HcType.entries.map(HealthConnectPermissions::forType).toSet()
 
         assertEquals(
-            "the manifest must declare exactly the per-type permissions plus history",
-            mappedByType + HealthConnectPermissions.HISTORY,
+            "the manifest must declare exactly the per-type permissions plus history and background",
+            mappedByType + HealthConnectPermissions.HISTORY + HealthConnectPermissions.BACKGROUND_READ,
             declaredHealthPermissions(),
         )
         assertEquals(

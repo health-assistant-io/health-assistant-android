@@ -19,7 +19,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -82,6 +84,16 @@ class SyncSettingsRepositoryMigrationTest {
             }
 
             assertEquals(current, repo.cursorStates.first()[HcType.HEART_RATE])
+        }
+
+    @Test
+    fun `background reads setting round-trips`() =
+        runBlocking {
+            assertTrue("defaults on (subject to the system grant)", repo.current().backgroundReadsEnabled)
+
+            repo.setBackgroundReadsEnabled(false)
+
+            assertFalse(repo.current().backgroundReadsEnabled)
         }
 
     @Test

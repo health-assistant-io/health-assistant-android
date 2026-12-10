@@ -103,6 +103,8 @@ object DiagnosticsBundleBuilder {
             SyncStatus.Syncing -> "syncing"
             is SyncStatus.Success -> "success"
             is SyncStatus.Error -> "error"
+            is SyncStatus.BackgroundReadsSkipped ->
+                if (status.permissionMissing) "background_permission_missing" else "background_disabled"
         }
 
     private fun ageMs(

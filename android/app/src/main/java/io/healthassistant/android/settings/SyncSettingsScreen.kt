@@ -124,7 +124,7 @@ fun SyncSettingsContent(
     syncedCounts: Map<HcType, Int>,
     onToggleSource: (Boolean) -> Unit,
     onToggleType: (HcType, Boolean) -> Unit,
-    onRequestTypePermission: (Set<String>) -> Unit,
+    onRequestTypePermission: (HcType, Set<String>) -> Unit,
     onSetInterval: (Int) -> Unit,
     onRequestBatteryWhitelist: () -> Unit,
     onSetHistoryWindow: (SyncHistoryWindow) -> Unit,
@@ -133,6 +133,11 @@ fun SyncSettingsContent(
     onImportHistory: () -> Unit = {},
     historyImportProgress: Float? = null,
     batteryWhitelisted: Boolean = false,
+    backgroundReadsSupported: Boolean = false,
+    backgroundReadsGranted: Boolean = false,
+    deniedTypes: Set<HcType> = emptySet(),
+    onToggleBackgroundReads: (Boolean) -> Unit = {},
+    onRepairPermissions: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var advancedOpen by remember { mutableStateOf(false) }
@@ -165,6 +170,7 @@ fun SyncSettingsContent(
             enabled = settings.healthConnectEnabled,
             availability = sourceAvailability,
             enabledCount = settings.enabledTypes.size,
+            deniedCount = deniedTypes.size,
             onToggle = onToggleSource,
         )
 
@@ -216,9 +222,10 @@ fun SyncSettingsContent(
                         type = type,
                         enabled = type in settings.enabledTypes,
                         synced = syncedCounts[type] ?: 0,
+                        denied = type in deniedTypes,
                         onToggle = { want ->
                             if (want) {
-                                onRequestTypePermission(setOf(HealthConnectPermissions.forType(type)))
+                                onRequestTypePermission(type, setOf(HealthConnectPermissions.forType(type)))
                             } else {
                                 onToggleType(type, false)
                             }
@@ -228,6 +235,13 @@ fun SyncSettingsContent(
                 }
             }
         }
+        if (deniedTypes.isNotEmpty()) {
+            PermissionRepairCard(
+                enabledTypes = settings.enabledTypes,
+                deniedTypes = deniedTypes,
+                onRepair = onRepairPermissions,
+            )
+        }
 
         AdvancedCard(
             expanded = advancedOpen,
@@ -235,6 +249,10 @@ fun SyncSettingsContent(
             onRequestBatteryWhitelist = onRequestBatteryWhitelist,
             onRereadHistory = { showResetConfirm = true },
             batteryWhitelisted = batteryWhitelisted,
+            backgroundReadsEnabled = settings.backgroundReadsEnabled,
+            backgroundReadsSupported = backgroundReadsSupported,
+            backgroundReadsGranted = backgroundReadsGranted,
+            onToggleBackgroundReads = onToggleBackgroundReads,
         )
     }
 }
@@ -296,6 +314,45 @@ private fun HistoryCoverageCard(
 
 private fun formatDate(epochMs: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(epochMs))
 
+/**
+ * W1.3 partial grants: "Steps ok · Sleep denied" with a repair that re-requests
+ * only the missing permissions. The granted types keep syncing meanwhile.
+ */
+@Composable
+private fun PermissionRepairCard(
+    enabledTypes: Set<HcType>,
+    deniedTypes: Set<HcType>,
+    onRepair: () -> Unit,
+) {
+    val ok = (enabledTypes - deniedTypes).sortedBy { it.display }
+    val denied = deniedTypes.sortedBy { it.display }
+    val okNames = ok.joinToString(" · ") { it.display }
+    val deniedNames = denied.joinToString(" · ") { it.display }
+    val summary =
+        if (ok.isEmpty()) {
+            stringResource(R.string.settings_permissions_denied_only, deniedNames)
+        } else {
+            stringResource(R.string.settings_permissions_summary, okNames, deniedNames)
+        }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(stringResource(R.string.settings_permissions_title), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.size(4.dp))
+            Text(summary, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.size(4.dp))
+            Text(
+                stringResource(R.string.settings_permissions_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
+            Spacer(Modifier.size(8.dp))
+            OutlinedButton(onClick = onRepair) {
+                Text(stringResource(R.string.settings_permissions_repair))
+            }
+        }
+    }
+}
+
 /** R6: "Advanced" as a real expandable card (not a clickable `Text`). */
 @Composable
 private fun AdvancedCard(
@@ -304,6 +361,10 @@ private fun AdvancedCard(
     onRequestBatteryWhitelist: () -> Unit,
     onRereadHistory: () -> Unit,
     batteryWhitelisted: Boolean,
+    backgroundReadsEnabled: Boolean,
+    backgroundReadsSupported: Boolean,
+    backgroundReadsGranted: Boolean,
+    onToggleBackgroundReads: (Boolean) -> Unit,
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column {
@@ -330,6 +391,36 @@ private fun AdvancedCard(
             }
             AnimatedVisibility(visible = expanded) {
                 Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                    if (backgroundReadsSupported) {
+                        ToggleRow(
+                            label = stringResource(R.string.settings_background_reads),
+                            checked = backgroundReadsEnabled,
+                            onCheckedChange = onToggleBackgroundReads,
+                        )
+                        Text(
+                            stringResource(
+                                when {
+                                    !backgroundReadsEnabled -> R.string.settings_background_reads_off
+                                    backgroundReadsGranted -> R.string.settings_background_reads_on
+                                    else -> R.string.settings_background_reads_missing
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                        if (backgroundReadsEnabled && !backgroundReadsGranted) {
+                            Spacer(Modifier.size(8.dp))
+                            OutlinedButton(onClick = { onToggleBackgroundReads(true) }) {
+                                Text(stringResource(R.string.settings_background_reads_grant))
+                            }
+                        }
+                        Text(
+                            stringResource(R.string.settings_background_reads_help),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                        Spacer(Modifier.size(8.dp))
+                    }
                     ToggleRow(
                         label = stringResource(R.string.settings_battery_whitelist),
                         checked = batteryWhitelisted,
@@ -367,7 +458,7 @@ fun SyncSettingsScreen(
     syncedCounts: Map<HcType, Int>,
     onToggleSource: (Boolean) -> Unit,
     onToggleType: (HcType, Boolean) -> Unit,
-    onRequestTypePermission: (Set<String>) -> Unit,
+    onRequestTypePermission: (HcType, Set<String>) -> Unit,
     onSetInterval: (Int) -> Unit,
     onRequestBatteryWhitelist: () -> Unit,
     onSetHistoryWindow: (SyncHistoryWindow) -> Unit,
@@ -377,6 +468,11 @@ fun SyncSettingsScreen(
     onImportHistory: () -> Unit = {},
     historyImportProgress: Float? = null,
     batteryWhitelisted: Boolean = false,
+    backgroundReadsSupported: Boolean = false,
+    backgroundReadsGranted: Boolean = false,
+    deniedTypes: Set<HcType> = emptySet(),
+    onToggleBackgroundReads: (Boolean) -> Unit = {},
+    onRepairPermissions: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -401,6 +497,11 @@ fun SyncSettingsScreen(
             onImportHistory = onImportHistory,
             historyImportProgress = historyImportProgress,
             batteryWhitelisted = batteryWhitelisted,
+            backgroundReadsSupported = backgroundReadsSupported,
+            backgroundReadsGranted = backgroundReadsGranted,
+            deniedTypes = deniedTypes,
+            onToggleBackgroundReads = onToggleBackgroundReads,
+            onRepairPermissions = onRepairPermissions,
             modifier =
                 Modifier
                     .fillMaxSize()
@@ -416,6 +517,7 @@ private fun SourceCard(
     enabled: Boolean,
     availability: HcAvailability,
     enabledCount: Int,
+    deniedCount: Int,
     onToggle: (Boolean) -> Unit,
 ) {
     Card(Modifier.fillMaxWidth()) {
@@ -432,10 +534,15 @@ private fun SourceCard(
                         HcAvailability.UPDATE_REQUIRED -> stringResource(R.string.settings_source_update_required)
                         HcAvailability.PERMISSION_DENIED -> stringResource(R.string.settings_source_permission_denied)
                         HcAvailability.AVAILABLE ->
-                            if (enabled) {
-                                stringResource(R.string.settings_source_connected, enabledCount)
-                            } else {
-                                stringResource(R.string.settings_source_off)
+                            when {
+                                !enabled -> stringResource(R.string.settings_source_off)
+                                deniedCount > 0 ->
+                                    stringResource(
+                                        R.string.settings_source_partial,
+                                        enabledCount,
+                                        deniedCount,
+                                    )
+                                else -> stringResource(R.string.settings_source_connected, enabledCount)
                             }
                     }
                 Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
@@ -469,6 +576,7 @@ private fun TypeRow(
     type: HcType,
     enabled: Boolean,
     synced: Int,
+    denied: Boolean,
     onToggle: (Boolean) -> Unit,
 ) {
     Row(
@@ -488,9 +596,13 @@ private fun TypeRow(
             }
         }
         Text(
-            if (synced > 0) stringResource(R.string.settings_synced_count, synced) else stringResource(R.string.settings_none_dash),
+            when {
+                enabled && denied -> stringResource(R.string.settings_type_permission_denied)
+                synced > 0 -> stringResource(R.string.settings_synced_count, synced)
+                else -> stringResource(R.string.settings_none_dash)
+            },
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.outline,
+            color = if (enabled && denied) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
         )
     }
 }

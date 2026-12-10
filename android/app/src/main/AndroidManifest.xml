@@ -39,9 +39,13 @@
     <uses-permission android:name="android.permission.health.READ_MENSTRUATION" />
     <!-- BUG-031: without this Health Connect silently caps reads at the last
          30 days. Declared here and requested as an explicit, explained step in
-         Sync settings — never bundled into the per-type toggles. This is NOT
-         the background-read permission (that is deferred to W1). -->
+         Sync settings — never bundled into the per-type toggles. -->
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
+    <!-- W1.3: Android 15+ requires this to read Health Connect while the app is
+         in the background. Requested on its own from Sync settings (not bundled
+         with a per-type toggle); the worker gates background reads on the
+         setting + this grant. -->
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

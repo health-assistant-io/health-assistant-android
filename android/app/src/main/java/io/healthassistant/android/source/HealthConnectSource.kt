@@ -94,12 +94,24 @@ class HealthConnectSource(
                         .getOrCreate(context)
                         .permissionController
                         .getGrantedPermissions()
-                val readPermissions = HealthConnectPermissions.allReadPermissions - HealthConnectPermissions.HISTORY
-                HcAvailabilityProbe.resolve(status, granted.any { it in readPermissions })
+                HcAvailabilityProbe.resolve(
+                    status,
+                    granted.any { it in HealthConnectPermissions.typeReadPermissions },
+                )
             }
         } catch (e: Exception) {
             HcAvailability.NO_PROVIDER
         }
+
+    /** The Android 15 background-read grant, for the sync screen's status card. */
+    suspend fun backgroundReadsPermissionGranted(): Boolean =
+        runCatching {
+            HealthConnectClient
+                .getOrCreate(context)
+                .permissionController
+                .getGrantedPermissions()
+                .contains(HealthConnectPermissions.BACKGROUND_READ)
+        }.getOrDefault(false)
 
     override suspend fun read(
         types: Set<HcType>,
