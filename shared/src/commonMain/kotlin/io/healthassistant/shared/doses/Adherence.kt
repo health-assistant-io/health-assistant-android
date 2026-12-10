@@ -20,6 +20,9 @@ import kotlin.time.Instant
  * ledger cannot be tied to (a legacy row with no stored identity after a zone
  * change, or a schedule edit): they are shown, never guessed as missed.
  *
+ * Invariant: `taken + skipped + missed + pending + unmatched` equals the number
+ * of occurrences derived for the window.
+ *
  * [percentage] is `taken / scheduled`, rounded half-up; `null` for PRN and when
  * nothing is judgeable.
  */
@@ -123,14 +126,23 @@ object DoseAdherence {
                 }
             }
         }
-        val unmatchedGroups = byOccurrence.keys.count { it !in usedGroups }
+        // Only a stray row that is itself inside the window may explain a miss.
+        // A row in the matching margin but outside the window must never absorb
+        // a real miss (that would shrink the denominator and inflate the %).
+        val unmatchedGroups =
+            byOccurrence.keys.count { groupMs -> groupMs in fromMs..nowMs && groupMs !in usedGroups }
         val unmatched = minOf(unmatchedGroups, missedWithoutRow)
+        val missed = missedWithoutRow - unmatched
+        // Invariant: every derived occurrence is in exactly one bucket.
+        require(taken + skipped + missed + pending + unmatched == occurrences.size) {
+            "adherence buckets must account for every occurrence"
+        }
         return AdherenceSummary(
             windowDays = windowDays,
-            scheduled = taken + skipped + (missedWithoutRow - unmatched),
+            scheduled = taken + skipped + missed,
             taken = taken,
             skipped = skipped,
-            missed = missedWithoutRow - unmatched,
+            missed = missed,
             pending = pending,
             unmatched = unmatched,
         )

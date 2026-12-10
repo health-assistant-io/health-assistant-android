@@ -2,6 +2,7 @@ package io.healthassistant.shared.doses
 
 import io.healthassistant.shared.reminders.DoseTime
 import io.healthassistant.shared.reminders.MedicationSchedule
+import io.healthassistant.shared.reminders.MedicationSchedules
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atTime
@@ -9,6 +10,7 @@ import kotlinx.datetime.toInstant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
@@ -276,6 +278,47 @@ class AdherenceTest {
         assertEquals("the dose exactly at the window start is excluded", 0, summary.scheduled)
         assertEquals("only the dose at now remains (inside grace)", 1, summary.pending)
         assertEquals(0, summary.missed)
+    }
+
+    @Test
+    fun `a stray row before the window cannot hide a real miss`() {
+        val rows =
+            listOf(
+                taken(7),
+                taken(8),
+                taken(9),
+                taken(10),
+                row(at(2), DoseAction.TAKEN),
+            )
+
+        val summary = DoseAdherence.evaluate(rows, schedule, now, utc, 7)
+
+        assertEquals("4 taken of 7 scheduled", 4, summary.taken)
+        assertEquals("the three silent days stay missed", 3, summary.missed)
+        assertEquals(0, summary.unmatched)
+        assertEquals(57, summary.percentage)
+    }
+
+    @Test
+    fun `every derived occurrence lands in exactly one bucket`() {
+        val fixtures =
+            listOf(
+                emptyList(),
+                (4..10).map(::taken),
+                listOf(taken(10), row(at(9), DoseAction.SKIPPED), row(at(2), DoseAction.TAKEN)),
+                listOf(row(at(10), DoseAction.SNOOZED, snoozedUntil = Instant.parse("2026-12-10T11:00:00Z"))),
+                (4..10).map { day -> row(at(day, zone = TimeZone.of("Europe/Athens")), localKey = null, zoneId = null) },
+            )
+        val occurrences = MedicationSchedules.occurrencesBetween(utc, schedule, now - 7.days, now).size
+
+        fixtures.forEachIndexed { index, rows ->
+            val summary = DoseAdherence.evaluate(rows, schedule, now, utc, 7)
+            assertEquals(
+                "fixture $index must account for every occurrence",
+                occurrences,
+                summary.taken + summary.skipped + summary.missed + summary.pending + summary.unmatched,
+            )
+        }
     }
 
     @Test
