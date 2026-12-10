@@ -161,12 +161,14 @@ class MedicationScheduleTest {
     }
 
     @Test
-    fun `the stored repeat asNeeded flag means PRN, with no times`() {
-        // The shape `medication_service.update_patient_medication` persists and
-        // `provider.py::_medication_to_dict` serves back (post core #300).
+    fun `the stored as_needed beside repeat means PRN, with no times`() {
+        // Mirrors what core persists on create/update — `as_needed` sits BESIDE
+        // `repeat` inside `frequency`
+        // (medication_service.py: `{"repeat": {...}, "as_needed": <bool>}`), and
+        // `provider.py::_medication_to_dict` serves that same stored dict back.
         val schedule =
             MedicationSchedules.fromRecordJson(
-                record("""{"repeat":{"frequency":1,"period":1,"periodUnit":"d","timeOfDay":["08:00","20:00"],"asNeeded":true}}"""),
+                record("""{"repeat":{"frequency":1,"period":1,"periodUnit":"d","timeOfDay":["08:00","20:00"]},"as_needed":true}"""),
             )
 
         assertTrue(schedule.asNeeded)
@@ -176,7 +178,8 @@ class MedicationScheduleTest {
 
     @Test
     fun `the FHIR dosage asNeededBoolean also marks PRN`() {
-        // `models/fhir/medication.py::_to_medication_statement` projection.
+        // `models/fhir/medication.py::_to_medication_statement` projection:
+        // `dosage: [{"text": …, "asNeededBoolean": true}]`.
         val schedule =
             MedicationSchedules.fromRecordJson(
                 record(
@@ -194,7 +197,7 @@ class MedicationScheduleTest {
         val schedule =
             MedicationSchedules.fromRecordJson(
                 record(
-                    """{"repeat":{"frequency":1,"period":1,"periodUnit":"d","timeOfDay":["08:00"],"asNeeded":false}}""",
+                    """{"repeat":{"frequency":1,"period":1,"periodUnit":"d","timeOfDay":["08:00"]},"as_needed":false}""",
                     dosage = """[{"text":"400 mg","asNeededBoolean":false}]""",
                 ),
             )

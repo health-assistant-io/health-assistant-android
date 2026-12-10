@@ -342,7 +342,11 @@ synced dose event).
 **Channel coexistence.** Local reminders default **on** once the install has an
 active bridge binding (the server suppresses its own `MEDICATION_REMINDER` for an
 app-bound patient, so a default-off toggle would mean no reminder at all); the
-toggle stays user-editable and the user's explicit choice wins. The push
+toggle stays user-editable and the user's explicit choice wins. The toggle lives
+under a new DataStore key (`medication_reminders.enabled_v2`): the pre-W2.1
+Boolean key is honoured once when the new key is unset (so a user who had
+reminders off stays off) and is never read as a String, which would throw on an
+upgrading install. The push
 registration carries `reminders_enabled` (true only when the toggle is on, and
 refreshed on every toggle change) so the server can require the capability before
 suppressing. Known double-fire windows: (a) until the core side lands (#301), a

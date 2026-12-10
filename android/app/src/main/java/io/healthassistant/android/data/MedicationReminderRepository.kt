@@ -3,6 +3,7 @@ package io.healthassistant.android.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -27,22 +28,30 @@ private val Context.medReminderDataStore: DataStore<Preferences> by preferencesD
  *
  * **Default on when the patient is bound.** The server suppresses its own
  * medication reminders for an app-bound patient (W2.0.7), so a default-off local
- * toggle would mean *no* reminder at all. The stored value is tri-state
- * (`enabled`/`disabled`/unset): unset means "on iff this install has an active
- * bridge binding". The user's explicit choice always wins.
+ * toggle would mean *no* reminder at all. The stored value is tri-state: unset
+ * means "on iff this install has an active bridge binding", `"true"`/`"false"`
+ * is the user's explicit choice.
+ *
+ * **Key migration.** The pre-W2.1 key (`enabled`, a Boolean) is never read as a
+ * String — that would throw `ClassCastException` on an upgrading install. The
+ * current value lives under a new key name ([ENABLED_V2]); the legacy Boolean is
+ * still honoured **once** when the new key is unset, so a user who had reminders
+ * off stays off. A legacy value of an unexpected type is ignored (never thrown).
  */
 class MedicationReminderRepository(
     context: Context,
+    private val store: DataStore<Preferences> = context.applicationContext.medReminderDataStore,
 ) {
     private val appContext = context.applicationContext
-    private val store = appContext.medReminderDataStore
     private val bound: Boolean by lazy {
         runCatching { CredentialStore(appContext).load() != null }.getOrDefault(false)
     }
 
     val prefs: Flow<MedicationReminderPrefs> =
         store.data.map { p ->
-            MedicationReminderPrefs(enabled = p[ENABLED]?.toBooleanStrictOrNull() ?: bound)
+            val stored = p[ENABLED_V2]?.toBooleanStrictOrNull()
+            val legacy = runCatching { p[LEGACY_ENABLED] }.getOrNull()
+            MedicationReminderPrefs(enabled = stored ?: legacy ?: bound)
         }
 
     val cachedSchedules: Flow<List<ReminderDose>> =
@@ -53,7 +62,7 @@ class MedicationReminderRepository(
     suspend fun currentCachedSchedules(): List<ReminderDose> = cachedSchedules.first()
 
     suspend fun setEnabled(enabled: Boolean) {
-        store.edit { it[ENABLED] = enabled.toString() }
+        store.edit { it[ENABLED_V2] = enabled.toString() }
     }
 
     /** Cache the derived schedules for offline firing (never a second source of
@@ -63,7 +72,9 @@ class MedicationReminderRepository(
     }
 
     private companion object {
-        val ENABLED = stringPreferencesKey("enabled")
+        /** Current key — a distinct name so the legacy Boolean is never cast. */
+        val ENABLED_V2 = stringPreferencesKey("medication_reminders.enabled_v2")
+        val LEGACY_ENABLED = booleanPreferencesKey("enabled")
         val CACHED_SCHEDULES = stringPreferencesKey("cached_schedules")
     }
 }
