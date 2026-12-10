@@ -1,5 +1,6 @@
 package io.healthassistant.android.ui
 
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Medication
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,8 +55,11 @@ import io.healthassistant.android.R
 import io.healthassistant.android.data.DoseActionService
 import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.data.PullSyncRepository
+import io.healthassistant.android.data.RoomSupplyStore
+import io.healthassistant.android.data.cache.DoseEventEntity
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.data.cache.RoomCaches
+import io.healthassistant.android.data.cache.toLocalDoseRow
 import io.healthassistant.android.data.repository.BridgeClinicalRecordGateway
 import io.healthassistant.android.ui.components.DetailRow
 import io.healthassistant.android.ui.components.RecordDetailSheet
@@ -67,8 +72,14 @@ import io.healthassistant.shared.data.cache.CacheDomain
 import io.healthassistant.shared.data.displayName
 import io.healthassistant.shared.data.repository.ClinicalRecordRepository
 import io.healthassistant.shared.data.repository.ConnectivityProvider
+import io.healthassistant.shared.doses.AdherenceSummary
 import io.healthassistant.shared.doses.DoseAction
+import io.healthassistant.shared.doses.DoseAdherence
 import io.healthassistant.shared.doses.DoseSyncState
+import io.healthassistant.shared.doses.LocalDoseRow
+import io.healthassistant.shared.doses.MedicationSupply
+import io.healthassistant.shared.doses.PrintableDoseList
+import io.healthassistant.shared.doses.SupplyEstimator
 import io.healthassistant.shared.reminders.DoseTime
 import io.healthassistant.shared.reminders.MedicationSchedule
 import io.healthassistant.shared.reminders.MedicationSchedules
@@ -80,6 +91,7 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.koinInject
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 
 /**
  * Phase H + W2.1 — the Medications screen: a list of the patient's medications
@@ -101,8 +113,23 @@ fun MedicationsRoute(
     val caches = remember(client) { RoomCaches(db, client.integrationId) }
     val doseActions =
         remember(client) {
-            DoseActionService.forConnection(queue, db.doseEventDao(), client.integrationId, context)
+            DoseActionService.forConnection(
+                queue,
+                db.doseEventDao(),
+                client.integrationId,
+                context,
+                supplyDao = db.supplyDao(),
+            )
         }
+    val supplyStore = remember(db, client) { RoomSupplyStore(db.supplyDao(), client.integrationId) }
+    val doseRows by
+        db
+            .doseEventDao()
+            .observe(client.integrationId)
+            .collectAsStateWithLifecycle(initialValue = emptyList<DoseEventEntity>())
+    val supplyRows by supplyStore.observe().collectAsStateWithLifecycle(initialValue = emptyList())
+    val doseLedger = remember(doseRows) { doseRows.map { it.toLocalDoseRow() } }
+    val supplies = remember(supplyRows) { supplyRows.associateBy { it.medicationId } }
     val zone = MedicationReminderResync.reminderZone()
     val scope = rememberCoroutineScope()
     val repo =
@@ -145,10 +172,15 @@ fun MedicationsRoute(
             }
         },
         zone = zone,
+        doseRows = doseLedger,
+        supplies = supplies,
+        onSaveSupply = { id, count, threshold ->
+            scope.launch { supplyStore.save(id, count, threshold) }
+        },
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MedicationsScreen(
     state: MedicationsUiState,
@@ -162,11 +194,16 @@ fun MedicationsScreen(
         { _, _, _, _, _ -> },
     onDoseAction: (id: String, scheduledAtMs: Long, action: DoseAction) -> Unit = { _, _, _ -> },
     zone: TimeZone = TimeZone.currentSystemDefault(),
+    doseRows: List<LocalDoseRow> = emptyList(),
+    supplies: Map<String, MedicationSupply> = emptyMap(),
+    onSaveSupply: (id: String, count: Int?, lowThreshold: Int?) -> Unit = { _, _, _ -> },
 ) {
+    val context = LocalContext.current
     var showAdd by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Medication?>(null) }
     var selected by remember { mutableStateOf<Medication?>(null) }
     var editingSchedule by remember { mutableStateOf<Medication?>(null) }
+    var editingSupply by remember { mutableStateOf<Medication?>(null) }
     // W2.2 — the due occurrence moves out of the 6 h window while the sheet is
     // open; re-derive on a minute tick so the actions do not go stale.
     val now by produceState(initialValue = Clock.System.now()) {
@@ -176,6 +213,7 @@ fun MedicationsScreen(
         }
     }
     val mutationMessage = state.mutationIssue?.let { stringResource(it.messageRes()) }
+    val medicationNames = remember(state.medications) { state.medications.associate { it.id to (it.displayName ?: it.id) } }
 
     Scaffold(
         topBar = {
@@ -351,12 +389,29 @@ fun MedicationsScreen(
                     )
                 else -> schedule.times.joinToString(", ") { it.wire }
             }
+        val adherence7 = schedule?.let { DoseAdherence.evaluate(doseRows, it, now, zone, 7) }
+        val adherence30 = schedule?.let { DoseAdherence.evaluate(doseRows, it, now, zone, 30) }
+        val supply = supplies[med.id]
+        val takenSince = supply?.let { SupplyEstimator.takenSince(doseRows, med.id, it.countedAtMs) } ?: 0
+        val shareSubject = stringResource(R.string.medications_share_subject, med.displayName ?: med.id)
+        val shareTitle = stringResource(R.string.medications_share_title, med.displayName ?: med.id)
+        val shareChooserLabel = stringResource(R.string.medications_share_chooser)
+        val takenLabel = stringResource(R.string.dose_action_taken)
+        val skippedLabel = stringResource(R.string.dose_action_skipped)
+        val emptyDoseLabel = stringResource(R.string.medications_share_empty)
         RecordDetailSheet(
             title = med.displayName ?: med.id,
             rows =
                 listOf(
                     DetailRow(stringResource(R.string.medications_next_dose), nextDoseLabel),
                     DetailRow(stringResource(R.string.medications_schedule), scheduleLabel),
+                    DetailRow(stringResource(R.string.medications_adherence_7), adherenceValue(adherence7)),
+                    DetailRow(stringResource(R.string.medications_adherence_30), adherenceValue(adherence30)),
+                    DetailRow(
+                        stringResource(R.string.medications_adherence_missed_label),
+                        stringResource(R.string.medications_adherence_grace),
+                    ),
+                    DetailRow(stringResource(R.string.medications_supply), supplyValue(supply, takenSince)),
                     DetailRow(stringResource(R.string.detail_dosage), med.dosage),
                     DetailRow(stringResource(R.string.detail_reason), med.reason),
                     DetailRow(stringResource(R.string.detail_note), med.note),
@@ -368,9 +423,43 @@ fun MedicationsScreen(
             extraContent = {
                 if (!saving) {
                     Column {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             TextButton(onClick = { editingSchedule = med }) {
                                 Text(stringResource(R.string.medications_schedule_edit))
+                            }
+                            TextButton(onClick = { editingSupply = med }) {
+                                Text(stringResource(R.string.medications_supply_edit))
+                            }
+                            TextButton(
+                                onClick = {
+                                    val toMs = now.toEpochMilliseconds()
+                                    val text =
+                                        PrintableDoseList.render(
+                                            rows = doseRows,
+                                            names = medicationNames,
+                                            fromMs = toMs - 30.days.inWholeMilliseconds,
+                                            toMs = toMs,
+                                            zone = zone,
+                                            title = shareTitle,
+                                            takenLabel = takenLabel,
+                                            skippedLabel = skippedLabel,
+                                            emptyLabel = emptyDoseLabel,
+                                        )
+                                    val send =
+                                        Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, shareSubject)
+                                            putExtra(Intent.EXTRA_TEXT, text)
+                                        }
+                                    context.startActivity(Intent.createChooser(send, shareChooserLabel))
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Share,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(stringResource(R.string.medications_share))
                             }
                         }
                         dueDose?.let { due ->
@@ -415,6 +504,128 @@ fun MedicationsScreen(
             },
         )
     }
+
+    editingSupply?.let { med ->
+        MedicationSupplyDialog(
+            title = stringResource(R.string.medications_supply_dialog_title, med.displayName ?: med.id),
+            countLabel = stringResource(R.string.medications_supply_count_label),
+            thresholdLabel = stringResource(R.string.medications_supply_threshold_label),
+            invalidLabel = stringResource(R.string.medications_supply_invalid),
+            note = stringResource(R.string.medications_supply_estimate_note),
+            cancelLabel = stringResource(R.string.action_cancel),
+            saveLabel = stringResource(R.string.medications_supply_save),
+            initial = supplies[med.id],
+            onDismiss = { editingSupply = null },
+            onSave = { count, threshold ->
+                editingSupply = null
+                onSaveSupply(med.id, count, threshold)
+            },
+        )
+    }
+}
+
+@Composable
+private fun adherenceValue(summary: AdherenceSummary?): String =
+    when {
+        summary == null -> stringResource(R.string.medications_adherence_none)
+        summary.asNeeded -> stringResource(R.string.medications_adherence_as_needed, summary.prnTaken)
+        summary.scheduled == 0 -> stringResource(R.string.medications_adherence_no_scheduled)
+        else ->
+            stringResource(
+                R.string.medications_adherence_value,
+                summary.percentage ?: 0,
+                summary.taken,
+                summary.skipped,
+                summary.missed,
+            )
+    }
+
+@Composable
+private fun supplyValue(
+    supply: MedicationSupply?,
+    takenSince: Int,
+): String {
+    val estimate = SupplyEstimator.estimate(supply?.count, takenSince)
+    val threshold = supply?.lowThreshold
+    return when {
+        supply?.count == null -> stringResource(R.string.medications_supply_none)
+        threshold != null -> stringResource(R.string.medications_supply_value, estimate ?: 0, threshold)
+        else -> stringResource(R.string.medications_supply_count_only, estimate ?: 0)
+    }
+}
+
+/**
+ * W2.2.4 — optional supply count + low-supply threshold, stored only on the
+ * device. Blank count/threshold clears the tracking; a new count re-anchors the
+ * estimate (one taken dose = one unit since the count was set).
+ */
+@Composable
+fun MedicationSupplyDialog(
+    title: String,
+    countLabel: String,
+    thresholdLabel: String,
+    invalidLabel: String,
+    note: String,
+    cancelLabel: String,
+    saveLabel: String,
+    initial: MedicationSupply?,
+    onDismiss: () -> Unit,
+    onSave: (count: Int?, lowThreshold: Int?) -> Unit,
+) {
+    var countText by remember { mutableStateOf(initial?.count?.toString() ?: "") }
+    var thresholdText by remember { mutableStateOf(initial?.lowThreshold?.toString() ?: "") }
+    val count = countText.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
+    val threshold = thresholdText.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
+    val countInvalid = countText.isNotBlank() && count == null
+    val thresholdInvalid = thresholdText.isNotBlank() && threshold == null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                Text(note, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.size(8.dp))
+                OutlinedTextField(
+                    value = countText,
+                    onValueChange = { countText = it },
+                    label = { Text(countLabel) },
+                    isError = countInvalid,
+                    supportingText =
+                        if (countInvalid) {
+                            { Text(invalidLabel, color = MaterialTheme.colorScheme.error) }
+                        } else {
+                            null
+                        },
+                    singleLine = true,
+                )
+                Spacer(Modifier.size(8.dp))
+                OutlinedTextField(
+                    value = thresholdText,
+                    onValueChange = { thresholdText = it },
+                    label = { Text(thresholdLabel) },
+                    isError = thresholdInvalid,
+                    supportingText =
+                        if (thresholdInvalid) {
+                            { Text(invalidLabel, color = MaterialTheme.colorScheme.error) }
+                        } else {
+                            null
+                        },
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !countInvalid && !thresholdInvalid,
+                onClick = { onSave(count, threshold) },
+            ) {
+                Text(saveLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(cancelLabel) }
+        },
+    )
 }
 
 /** Weekday labels Mon…Sun in ISO order, for the schedule-day chips. */

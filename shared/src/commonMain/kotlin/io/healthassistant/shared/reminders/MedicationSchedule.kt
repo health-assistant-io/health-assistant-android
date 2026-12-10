@@ -276,6 +276,41 @@ object MedicationSchedules {
         return null
     }
 
+    /**
+     * W2.2.3 — every scheduled dose in the inclusive window `[from, to]` in
+     * [zone], applying the same prescription window and cadence as [nextDose].
+     * Used by the adherence view, so "scheduled" comes from the record even when
+     * the patient never tapped. A PRN/unsupported/inactive schedule yields none.
+     */
+    fun occurrencesBetween(
+        zone: TimeZone,
+        schedule: MedicationSchedule,
+        from: Instant,
+        to: Instant,
+    ): List<NextDose> {
+        if (!schedule.hasSchedule || to < from) return emptyList()
+        val anchor = schedule.anchor
+        val start = schedule.start
+        val end = schedule.end
+        val firstDate = from.toLocalDateTime(zone).date
+        val lastDate = to.toLocalDateTime(zone).date
+        val occurrences = mutableListOf<NextDose>()
+        var date = firstDate
+        while (date <= lastDate) {
+            if ((start == null || date >= start) &&
+                (end == null || date <= end) &&
+                matches(schedule, date, anchor)
+            ) {
+                for (dose in schedule.times) {
+                    val instant = date.atTime(dose.hour, dose.minute).toInstant(zone)
+                    if (instant >= from && instant <= to) occurrences += NextDose(instant, date, dose)
+                }
+            }
+            date = date.plus(1, DateTimeUnit.DAY)
+        }
+        return occurrences
+    }
+
     private fun matches(
         schedule: MedicationSchedule,
         date: LocalDate,

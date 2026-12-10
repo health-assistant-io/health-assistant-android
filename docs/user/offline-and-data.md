@@ -21,7 +21,9 @@ phone restarts before it syncs.
 ## Where it lives
 
 - All saved clinical data sits in one **SQLCipher-encrypted** database on
-  the phone; its key is held in the Android Keystore.
+  the phone; its key is held in the Android Keystore. That includes your dose
+  log and the optional supply count/low-supply threshold (the supply data has
+  no server field yet, so it stays only on this device).
 - Your connection credential is stored in
   Keystore-backed encrypted preferences.
 - Downloaded document files live in the app's private storage, capped at
