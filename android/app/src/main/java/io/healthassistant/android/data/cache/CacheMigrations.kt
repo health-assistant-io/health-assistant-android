@@ -305,6 +305,44 @@ object CacheMigrations {
             }
         }
 
+    /**
+     * W2.2.4 — v10 → v11 adds `medication_supply` (an optional count + a
+     * user-set low-supply threshold). It is device-local because the bridge has
+     * no supply field yet; the follow-up is a server-side field. Additive only.
+     */
+    val MIGRATION_10_11: Migration =
+        object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `medication_supply` (
+                        `connectionId` TEXT NOT NULL,
+                        `medicationId` TEXT NOT NULL,
+                        `supplyCount` INTEGER,
+                        `lowThreshold` INTEGER,
+                        `countedAtMs` INTEGER NOT NULL,
+                        `notifiedAtMs` INTEGER,
+                        PRIMARY KEY(`connectionId`, `medicationId`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+    /**
+     * W2.2.3 fix — v11 → v12 persists the zone-independent occurrence identity
+     * (local scheduled date-time + zone id) on each local dose row, so adherence
+     * survives a device-zone change. Additive only; legacy rows keep NULL and
+     * fall back to the stored instant.
+     */
+    val MIGRATION_11_12: Migration =
+        object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `dose_event` ADD COLUMN `scheduledLocalKey` TEXT")
+                db.execSQL("ALTER TABLE `dose_event` ADD COLUMN `scheduledZoneId` TEXT")
+            }
+        }
+
     private fun rebuild(
         db: SupportSQLiteDatabase,
         conn: String,
@@ -781,5 +819,7 @@ object CacheMigrations {
             MIGRATION_6_7,
             MIGRATION_7_8,
             MIGRATION_9_10,
+            MIGRATION_10_11,
+            MIGRATION_11_12,
         )
 }

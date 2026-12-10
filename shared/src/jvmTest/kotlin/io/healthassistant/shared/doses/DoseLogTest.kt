@@ -8,6 +8,7 @@ import io.healthassistant.shared.sync.SendResult
 import io.healthassistant.shared.sync.SyncCoordinator
 import io.healthassistant.shared.sync.SyncSender
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -159,6 +160,22 @@ class DoseLogTest {
 
             assertEquals(DoseSyncState.SYNCED, store.get(conn, "client-retry")!!.syncState)
             assertNull(outbox.get("client-retry"))
+        }
+
+    @Test
+    fun `the local row persists the occurrence identity with the zone it was derived in`() =
+        runBlocking {
+            val athens = TimeZone.of("Europe/Athens")
+            val outbox = InMemoryOutboxStore()
+            val queue = MutationQueue(outbox, RecordingSender(SendResult.Success()), idGenerator = { "generated" }, clock = { 1L })
+            val store = InMemoryDoseRowStore()
+            val log = DoseLog(queue, store, idGenerator = { "generated" }, clock = { 1_500L })
+
+            log.record(conn, request(DoseAction.TAKEN).copy(zone = athens), clientUuid = "client-identity")
+
+            val row = store.get(conn, "client-identity")!!
+            assertEquals("2026-12-10 11:00", row.scheduledLocalKey)
+            assertEquals("Europe/Athens", row.scheduledZoneId)
         }
 
     @Test

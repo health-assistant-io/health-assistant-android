@@ -2,8 +2,10 @@ package io.healthassistant.android.data
 
 import android.content.Context
 import io.healthassistant.android.data.cache.DoseEventDao
+import io.healthassistant.android.data.cache.MedicationSupplyDao
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.work.DoseReminderPolicy
+import io.healthassistant.android.work.MedicationReminderResync
 import io.healthassistant.android.work.MedicationReminderScheduler
 import io.healthassistant.android.work.SyncNotifications
 import io.healthassistant.bridge.BridgeClient
@@ -16,6 +18,7 @@ import io.healthassistant.shared.doses.LocalDoseRow
 import io.healthassistant.shared.doses.SnoozeWindow
 import io.healthassistant.shared.doses.doseClientUuid
 import io.healthassistant.shared.sync.MutationQueue
+import kotlinx.datetime.TimeZone
 import org.koin.core.context.GlobalContext
 import java.util.UUID
 import kotlin.time.Instant
@@ -41,9 +44,11 @@ class DoseActionService(
     queue: MutationQueue,
     store: DoseRowStore,
     private val connectionId: String,
+    private val zone: TimeZone = TimeZone.currentSystemDefault(),
     private val clock: () -> Long = { System.currentTimeMillis() },
     idGenerator: () -> String = { UUID.randomUUID().toString() },
     private val reminderPolicy: suspend (DoseReminderRequest) -> Unit = {},
+    private val supplyCheck: suspend (String) -> Unit = {},
 ) {
     private val log = DoseLog(queue, store, idGenerator, clock)
 
@@ -68,6 +73,7 @@ class DoseActionService(
                 action = action,
                 at = at,
                 note = note,
+                zone = zone,
             )
         val snoozedUntilMs =
             SnoozeWindow
@@ -78,6 +84,7 @@ class DoseActionService(
         val row = log.record(connectionId, request, clientUuid)
         if (row.syncState != DoseSyncState.DEAD_LETTER) {
             reminderPolicy(DoseReminderRequest(medicationId, scheduledAtMs, action, row.snoozedUntilMs))
+            if (action == DoseAction.TAKEN) runCatching { supplyCheck(medicationId) }
         }
         return row
     }
@@ -102,12 +109,23 @@ class DoseActionService(
                             apiSecret = credential.apiSecret,
                         ),
                     )
-            val store = RoomDoseRowStore(koin.get<ObservationDatabase>().doseEventDao())
+            val observationDb = koin.get<ObservationDatabase>()
+            val store = RoomDoseRowStore(observationDb.doseEventDao())
             return DoseActionService(
                 queue = queue,
                 store = store,
                 connectionId = credential.integrationId,
+                zone = MedicationReminderResync.reminderZone(),
                 reminderPolicy = { request -> applyReminderPolicy(appContext, request) },
+                supplyCheck = { medicationId ->
+                    SupplyAlerts.maybeNotify(
+                        appContext,
+                        observationDb.supplyDao(),
+                        observationDb.doseEventDao(),
+                        credential.integrationId,
+                        medicationId,
+                    )
+                },
             )
         }
 
@@ -117,13 +135,20 @@ class DoseActionService(
             dao: DoseEventDao,
             connectionId: String,
             context: Context,
+            supplyDao: MedicationSupplyDao? = null,
         ): DoseActionService {
             val appContext = context.applicationContext
             return DoseActionService(
                 queue = queue,
                 store = RoomDoseRowStore(dao),
                 connectionId = connectionId,
+                zone = MedicationReminderResync.reminderZone(),
                 reminderPolicy = { request -> applyReminderPolicy(appContext, request) },
+                supplyCheck = { medicationId ->
+                    if (supplyDao != null) {
+                        SupplyAlerts.maybeNotify(appContext, supplyDao, dao, connectionId, medicationId)
+                    }
+                },
             )
         }
 
