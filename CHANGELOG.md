@@ -6,6 +6,12 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.3.0-rc.2] - 2026-12-10
+
+### Fixed
+
+- **The QR scanner follows the phone's orientation.** The ZXing capture activity inherited the library's forced `sensorLandscape`; the app manifest now overrides it to `unspecified`, so the scanner opens and rotates with the device.
+
 ## [v1.3.0-rc.1] - 2026-12-10
 
 ### Added
