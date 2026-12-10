@@ -53,7 +53,7 @@ app/android/app/  (Jetpack Compose, io.healthassistant.android)
 │                         PullSyncRepository (Phase G — /changes cursor + lastPullEpochMs signal),
 │                         MedicationReminderRepository (Phase I.6 — prefs + day-guard + med cache)
 ├── source/               HealthConnectSource (36 HC types) + SourceRegistry├── settings/             SyncSettings + DataStore + SyncSettingsScreen + HealthConnectPermissions
-├── monitoring/           SyncMonitorRepository + SyncScreen
+├── monitoring/           SyncMonitorRepository + SyncScreen + DataQualityScreen (W1.5)
 ├── work/                 SyncWorker (push: HC → bridge) + PullSyncWorker (Phase G pull: /changes)
 │                         + MedicationReminderWorker (Phase I.6 — daily med reminder, time-bound,
 │                           snooze + mark-as-taken via MedicationReminderReceiver)
@@ -63,7 +63,9 @@ app/android/app/  (Jetpack Compose, io.healthassistant.android)
 │   ├── HomeRoute/Screen + HomeViewModel          Dashboard cards (StateFlow<HomeUiState>)
 │   ├── TodayRoute/Screen + TodayViewModel         Daily summary (vitals + meds + exams + inbox)
 │   ├── BiomarkersRoute/Screen + BiomarkerDetailRoute  Biomarkers card list (Records) + the graph
-│   │                                              drill-down (Vico chart, range chips)
+│   │                                              drill-down (Vico chart, range chips) + the
+│   │                                              read-only glucose daily curve (W1.5)
+│   ├── GlucoseRoute/Screen/ViewModel               CGM curve: stored readings only, no TIR/GMI
 │   ├── RecordsRoute/Screen                        Records hub — five uniform rows (Examinations /
 │   │                                              Medications / Allergies / Vaccines / Clinical events)
 │   ├── ExaminationsRoute/Screen + RecordsViewModel  Exam list (clickable cards) + FAB (new exam + add reading)
@@ -258,6 +260,40 @@ import is 90 days when `READ_HEALTH_DATA_HISTORY` is granted (Android 14+) and
 windows, 30-day record-backfill windows, up to 96 windows per pass, a 2-minute
 budget). The `HealthDataSource` contract is documented in
 `../docs/MOBILE_PLATFORM_CONTRACT.md`.
+
+## Data quality and CGM (W1.5)
+
+`SyncMonitorRepository` persists the newest sample instant per type, the source's
+named `HcAvailability`, and the last non-zero `/sync` ingest counters (with a
+timestamp). The `/sync` outcome is decoded in `BridgeSyncSender` (via
+`BridgeClient.requestText`) into `SyncOutcome`; the coordinator hands each batch
+to `onSyncOutcome`, and the repository merges the batches of one pass while a
+newer non-zero pass replaces the previous warning. An old core without the
+fields decodes to an empty outcome.
+
+Sync › **Data quality** renders per-source coverage, last sample, gaps, and the
+empty reason for each enabled metric. `emptyReasonFor` is the single reason
+selector, in priority order: `HcAvailability` (no provider / update required) →
+source/type off → per-type permission (W1.3) → `mapping_gaps` (not recognised by
+the server) → `rejected` (failed validation) → history backfill pending → no
+readings. Manual Entry is a separate `SourceKind`: it never inherits Health
+Connect availability, permission or backfill state and is simply "no readings"
+until data arrives; the import window applies only to Health Connect. It never
+invents a fifth availability state, it treats an unknown total like zero (never
+like data), and a null last-sample stamp means "unknown", not a gap. The screen
+is counters only: no values and no server-supplied names.
+
+`possible_duplicates` is a persisted warning on the Sync result ("this may
+duplicate an existing result") with a Dismiss action and a count on Data quality;
+it is never a silent drop. `rejected` and `mapping_gaps` are shown separately —
+a rejection is a validation failure, not a catalog gap.
+
+**CGM stays read-only (H5/H12).** The glucose biomarker detail links to
+`GlucoseScreen`, which plots one day of stored readings through the existing
+Vico `InsightsChart` (anchored to the latest reading's day). `glucoseCurve` is
+the only transformation: one input point → one plotted point. TIR, GMI and
+hypo-burden are not computed client-side; the screen says they need server
+analytics. An emulator CGM fixture is the device-only acceptance.
 
 ## Build & test (opencode shell — CRITICAL)
 

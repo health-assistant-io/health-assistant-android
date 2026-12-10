@@ -13,7 +13,7 @@ import org.junit.Test
  */
 class MutationQueueReplayTest {
     private class RecordingSender(
-        var result: SendResult = SendResult.Success,
+        var result: SendResult = SendResult.Success(),
     ) : SyncSender {
         val calls = mutableListOf<Triple<String, String, ByteArray>>()
 
@@ -65,7 +65,7 @@ class MutationQueueReplayTest {
             queue.create("/allergies") { id -> """{"id":"$id","code":{"text":"Peanuts"}}""".encodeToByteArray() }
 
             SyncCoordinator(store, sender).drain(now = 0L)
-            sender.result = SendResult.Success
+            sender.result = SendResult.Success()
             SyncCoordinator(store, sender).drain(now = 10_000L)
 
             assertEquals(2, sender.calls.size)

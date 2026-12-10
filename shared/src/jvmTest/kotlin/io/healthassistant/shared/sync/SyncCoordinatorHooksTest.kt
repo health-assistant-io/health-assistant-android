@@ -101,7 +101,7 @@ class SyncCoordinatorHooksTest {
     }
 
     private fun succeedingSender(): SyncSender =
-        SyncSender { _, _, _ -> SendResult.Success }
+        SyncSender { _, _, _ -> SendResult.Success() }
 
     private fun permanentFailSender(): SyncSender =
         SyncSender { _, _, _ -> SendResult.Permanent(statusCode = 422, message = "validation") }

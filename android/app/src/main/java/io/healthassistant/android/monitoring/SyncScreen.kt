@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.healthassistant.android.R
@@ -53,6 +54,8 @@ fun SyncScreen(
     onClearPending: (() -> Unit)? = null,
     onBuildDiagnostics: (() -> String)? = null,
     onShareDiagnostics: (String) -> Unit = {},
+    onOpenDataQuality: (() -> Unit)? = null,
+    onDismissOutcome: (() -> Unit)? = null,
     onBack: () -> Unit,
     historyCoverageFromMs: Long? = null,
     historyImportPending: Boolean = false,
@@ -138,6 +141,11 @@ fun SyncScreen(
             Spacer(Modifier.height(16.dp))
             ProgressCard(monitor)
 
+            syncWarning(monitor.lastOutcome)?.let { warning ->
+                Spacer(Modifier.height(12.dp))
+                SyncOutcomeWarning(warning, onDismissOutcome)
+            }
+
             Spacer(Modifier.height(8.dp))
             Text(
                 when {
@@ -187,6 +195,11 @@ fun SyncScreen(
                         Text(stringResource(R.string.sync_diagnostics))
                     }
                 }
+                onOpenDataQuality?.let { open ->
+                    OutlinedButton(onClick = open) {
+                        Text(stringResource(R.string.data_quality_title))
+                    }
+                }
                 if (monitor.outboxDeadLettered > 0) {
                     OutlinedButton(onClick = onViewFailed) {
                         Text(stringResource(R.string.sync_view_failed, monitor.outboxDeadLettered))
@@ -205,6 +218,47 @@ fun SyncScreen(
                     onRetry = onRetryFailed,
                     onRetryAll = onRetryAllFailed,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyncOutcomeWarning(
+    warning: SyncWarning,
+    onDismiss: (() -> Unit)?,
+) {
+    Card(Modifier.fillMaxWidth().testTag("sync_outcome_warning")) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(
+                stringResource(R.string.sync_outcome_heading),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(6.dp))
+            if (warning.duplicates > 0) {
+                Text(
+                    stringResource(R.string.sync_outcome_duplicates, warning.duplicates),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (warning.mappingGaps > 0) {
+                Text(
+                    stringResource(R.string.sync_outcome_mapping_gaps, warning.mappingGaps),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (warning.rejected > 0) {
+                Text(
+                    stringResource(R.string.sync_outcome_rejected, warning.rejected),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            onDismiss?.let { dismiss ->
+                TextButton(onClick = dismiss) { Text(stringResource(R.string.sync_outcome_dismiss)) }
             }
         }
     }

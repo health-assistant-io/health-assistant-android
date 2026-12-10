@@ -100,7 +100,7 @@ class AllergiesViewModelTest {
             val cache = FakeClinicalRecordCache()
             cache.storeAllergies(listOf(allergyRow("a1", "Peanuts")))
             val gateway = FakeClinicalRecordGateway(allergies = listOf(allergyModel("a1", "Peanuts")))
-            val sender = RecordingSender(SendResult.Success, onSend = { gateway.allergies = emptyList() })
+            val sender = RecordingSender(SendResult.Success(), onSend = { gateway.allergies = emptyList() })
             val queue = MutationQueue(store, sender, idGenerator = { "del-1" }, clock = { 7L })
             val repo = testClinicalRecordRepository(cache, gateway, online = true)
             val vm = AllergiesViewModel(queue, repo)

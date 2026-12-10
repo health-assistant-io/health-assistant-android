@@ -106,7 +106,7 @@ class MedicationsViewModelTest {
     fun `a drained create replaces the pending row with the server row`() =
         runTest(dispatcher) {
             val store = InMemoryOutboxStore()
-            val sender = RecordingSender(SendResult.Success)
+            val sender = RecordingSender(SendResult.Success())
             val queue = MutationQueue(store, sender, idGenerator = { "client-1" }, clock = { 7L })
             val cache = FakeClinicalRecordCache()
             val gateway = FakeClinicalRecordGateway()
@@ -143,7 +143,7 @@ class MedicationsViewModelTest {
             val cache = FakeClinicalRecordCache()
             cache.storeMedications(listOf(medicationRow("m1", "Vitamin D")))
             val gateway = FakeClinicalRecordGateway(medications = listOf(medicationModel("m1", "Vitamin D")))
-            val sender = RecordingSender(SendResult.Success, onSend = { gateway.medications = emptyList() })
+            val sender = RecordingSender(SendResult.Success(), onSend = { gateway.medications = emptyList() })
             val queue = MutationQueue(store, sender, idGenerator = { "del-1" }, clock = { 7L })
             val repo = testClinicalRecordRepository(cache, gateway, online = true)
             val vm = MedicationsViewModel(queue, repo)

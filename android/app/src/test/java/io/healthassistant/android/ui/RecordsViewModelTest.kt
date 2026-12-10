@@ -121,7 +121,7 @@ class RecordsViewModelTest {
     fun `draining the queued create removes the pending row`() =
         runTest(dispatcher) {
             val store = InMemoryOutboxStore()
-            val sender = RecordingSender(SendResult.Success)
+            val sender = RecordingSender(SendResult.Success())
             val queue = MutationQueue(store, sender, idGenerator = { "unused" }, clock = { 7L })
             store.enqueue(OutboxItem(id = "exam-client-1", method = "POST", path = "/examinations", createdAt = 7L))
             val repo = testExaminationRepository(FakeExaminationCache(), FakeExaminationGateway(), online = true)
@@ -170,7 +170,7 @@ class RecordsViewModelTest {
             assertEquals("/sync", item.path)
 
             // Process restart: a fresh queue + ViewModel over the same store.
-            val sender = RecordingSender(SendResult.Success)
+            val sender = RecordingSender(SendResult.Success())
             val restartedQueue = MutationQueue(store, sender, idGenerator = { "unused" }, clock = { 7L })
             vm(restartedQueue, repo)
             advanceUntilIdle()

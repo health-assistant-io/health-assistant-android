@@ -29,6 +29,8 @@ enum class HATab(
 object HARoutes {
     const val SYNC = "sync"
     const val INBOX = "inbox"
+    const val DATA_QUALITY = "data_quality"
+    const val GLUCOSE = "glucose"
 
     // Phase H — the native clinical-record list screens (reached from Records).
     const val EXAMINATIONS = "examinations"

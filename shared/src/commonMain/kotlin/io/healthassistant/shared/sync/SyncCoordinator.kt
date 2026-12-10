@@ -45,6 +45,8 @@ class SyncCoordinator(
         val onSyncedItems: (suspend (List<OutboxItem>) -> Unit)? = null,
         /** Invoked with each newly dead-lettered item (for per-type failure tally). */
         val onDeadItems: (suspend (List<OutboxItem>) -> Unit)? = null,
+        /** Invoked with the server's ingest counters for each successful `/sync` batch. */
+        val onSyncOutcome: (suspend (SyncOutcome) -> Unit)? = null,
         /**
          * Resolves the bytes to send for a LARGE-lane item: the Android adapter
          * reads [OutboxItem.contentRef] and merges the item's small metadata
@@ -102,6 +104,7 @@ class SyncCoordinator(
                 when (val outcome = sendGrouped(syncs, now)) {
                     is Outcome.Synced -> {
                         store.markSynced(syncs.map { it.id }); synced += syncs.size; config.onSyncedItems?.invoke(syncs)
+                        outcome.value?.takeIf { !it.isEmpty }?.let { config.onSyncOutcome?.invoke(it) }
                     }
                     is Outcome.Retry -> { syncs.forEach { store.markRetry(it.id, outcome.until) }; retried += syncs.size }
                     is Outcome.RateLimited -> {
@@ -138,15 +141,18 @@ class SyncCoordinator(
     }
 
     private sealed class Outcome {
-        data object Synced : Outcome()
+        data class Synced(val value: SyncOutcome?) : Outcome()
+
         data class Retry(val until: Long) : Outcome()
+
         data class RateLimited(val until: Long) : Outcome()
+
         data class Dead(val reason: String) : Outcome()
     }
 
     private suspend fun sendGrouped(items: List<OutboxItem>, now: Long): Outcome =
         when (val r = sender.send("POST", "/sync", mergeSync(items))) {
-            is SendResult.Success -> Outcome.Synced
+            is SendResult.Success -> Outcome.Synced(r.outcome)
             is SendResult.Transient -> classifyTransient(r, items.maxOf { it.attempts } + 1, now)
             is SendResult.Permanent -> Outcome.Dead("permanent (${r.statusCode}): ${r.message}")
         }
@@ -174,6 +180,9 @@ class SyncCoordinator(
             is SendResult.Success -> {
                 store.markSynced(listOf(item.id))
                 config.onSyncedItems?.invoke(listOf(item))
+                if (item.path == "/sync") {
+                    r.outcome?.takeIf { !it.isEmpty }?.let { config.onSyncOutcome?.invoke(it) }
+                }
                 if (item.lane == OutboxLane.LARGE) config.onLargeItemSettled?.invoke(item, true)
                 synced = 1; retried = 0; dead = 0
             }

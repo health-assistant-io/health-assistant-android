@@ -13,7 +13,7 @@ import org.junit.Test
  */
 class MutationQueueTest {
     private class FakeSender(
-        var result: SendResult = SendResult.Success,
+        var result: SendResult = SendResult.Success(),
     ) : SyncSender {
         val calls = mutableListOf<Triple<String, String, ByteArray>>()
 
@@ -93,7 +93,7 @@ class MutationQueueTest {
     fun `update succeeds without leaving a queued row`() =
         runBlocking {
             val store = InMemoryOutboxStore()
-            val sender = FakeSender(SendResult.Success)
+            val sender = FakeSender(SendResult.Success())
 
             val outcome = queue(store, sender).update("/medications/1", ByteArray(0))
 

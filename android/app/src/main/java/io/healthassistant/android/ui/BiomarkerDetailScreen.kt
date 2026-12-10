@@ -89,6 +89,7 @@ fun BiomarkerDetailScreen(
     onRetry: () -> Unit,
     onZoomSpanChanged: ((Long) -> Unit)? = null,
     onSetAlert: (() -> Unit)? = null,
+    onOpenGlucose: (() -> Unit)? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -115,6 +116,12 @@ fun BiomarkerDetailScreen(
                 .padding(16.dp),
         ) {
             StaleChipSlot(meta = staleMeta, online = online, onRetry = onStaleRetry)
+            onOpenGlucose?.let { open ->
+                OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.cgm_open))
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

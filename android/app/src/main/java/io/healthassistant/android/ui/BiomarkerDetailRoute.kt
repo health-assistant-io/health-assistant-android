@@ -32,6 +32,7 @@ fun BiomarkerDetailRoute(
     client: BridgeClient,
     biomarkerCode: String,
     onSetAlert: (() -> Unit)? = null,
+    onOpenGlucose: (() -> Unit)? = null,
     onBack: () -> Unit,
 ) {
     val loadFailedMsg = stringResource(R.string.insights_load_failed)
@@ -87,6 +88,7 @@ fun BiomarkerDetailRoute(
         onRetry = vm::retry,
         onZoomSpanChanged = vm::inspectSpan,
         onSetAlert = onSetAlert,
+        onOpenGlucose = onOpenGlucose,
         onBack = onBack,
     )
 }

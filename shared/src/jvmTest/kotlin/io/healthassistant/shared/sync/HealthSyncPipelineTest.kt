@@ -116,7 +116,7 @@ class HealthSyncPipelineTest {
                 body: ByteArray,
             ): SendResult {
                 captured += body
-                return SendResult.Success
+                return SendResult.Success()
             }
         }
 
