@@ -4,7 +4,9 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.healthassistant.android.ui.navigation.HARoutes
+import io.healthassistant.android.widget.WidgetDeepLinks
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,11 +15,54 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /** W2.4 — one channel per kind, with its importance and deep link, and the
- *  kind/type → channel mapping used when a notification is posted. */
+ *  server-enum → channel mapping used when a notification is posted. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class NotificationChannelsTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    /** Copied from core `NotificationType` (backend/app/models/enums.py). */
+    private val serverTypes =
+        listOf(
+            "MEDICATION_REMINDER",
+            "EXAMINATION_REMINDER",
+            "BIOMARKER_ALERT",
+            "BIOMARKER_THRESHOLD",
+            "OUT_OF_RANGE",
+            "CALENDAR_EVENT",
+            "AI_SUGGESTION",
+            "HITL_TASK",
+            "AGENT_RESULT",
+            "INTEGRATION_EVENT",
+            "SYNC_FAILURE",
+            "SYSTEM_UPDATE",
+            "SYSTEM_BROADCAST",
+            "SYSTEM_ERROR",
+            "CLINICAL_EVENT",
+            "SECURITY_EVENT",
+            "CUSTOM",
+        )
+
+    private val expectedChannels =
+        mapOf(
+            "MEDICATION_REMINDER" to NotificationChannels.MEDICATION,
+            "EXAMINATION_REMINDER" to NotificationChannels.RESULTS,
+            "BIOMARKER_ALERT" to NotificationChannels.ANOMALY,
+            "BIOMARKER_THRESHOLD" to NotificationChannels.ANOMALY,
+            "OUT_OF_RANGE" to NotificationChannels.ANOMALY,
+            "CALENDAR_EVENT" to NotificationChannels.GENERAL,
+            "AI_SUGGESTION" to NotificationChannels.GENERAL,
+            "HITL_TASK" to NotificationChannels.GENERAL,
+            "AGENT_RESULT" to NotificationChannels.GENERAL,
+            "INTEGRATION_EVENT" to NotificationChannels.SYNC,
+            "SYNC_FAILURE" to NotificationChannels.SYNC,
+            "SYSTEM_UPDATE" to NotificationChannels.GENERAL,
+            "SYSTEM_BROADCAST" to NotificationChannels.GENERAL,
+            "SYSTEM_ERROR" to NotificationChannels.SECURITY,
+            "CLINICAL_EVENT" to NotificationChannels.SECURITY,
+            "SECURITY_EVENT" to NotificationChannels.SECURITY,
+            "CUSTOM" to NotificationChannels.SECURITY,
+        )
 
     @Test
     fun `every kind has one channel with its chosen importance`() {
@@ -49,16 +94,31 @@ class NotificationChannelsTest {
     fun `each kind deep links into its own screen`() {
         assertEquals(HARoutes.MEDICATIONS, NotificationChannels.MEDICATION.route)
         assertEquals(HARoutes.EXAMINATIONS, NotificationChannels.RESULTS.route)
-        assertEquals(HARoutes.NOTIFICATIONS_SETTINGS, NotificationChannels.SECURITY.route)
+        assertEquals("security opens the alert that needs attention", HARoutes.INBOX, NotificationChannels.SECURITY.route)
         assertEquals(HARoutes.SYNC, NotificationChannels.SYNC.route)
         assertEquals(HARoutes.BIOMARKERS, NotificationChannels.ANOMALY.route)
         assertEquals(HARoutes.INBOX, NotificationChannels.GENERAL.route)
+        assertEquals(NotificationChannels.ANOMALY, NotificationChannels.forLocalAlert())
+    }
 
-        val intent = NotificationChannels.openRouteIntent(context, NotificationChannels.MEDICATION.route)
-        assertEquals(
-            HARoutes.MEDICATIONS,
-            intent.getStringExtra(io.healthassistant.android.widget.WidgetDeepLinks.EXTRA_OPEN_ROUTE),
-        )
+    @Test
+    fun `every server notification type maps explicitly`() {
+        assertEquals("the test must cover the whole server enum", serverTypes.toSet(), expectedChannels.keys)
+    }
+
+    @Test
+    fun `server type mapping uses the real enum values`() {
+        serverTypes.forEach { type ->
+            assertEquals(type, expectedChannels.getValue(type), NotificationChannels.forServerType(type))
+        }
+    }
+
+    @Test
+    fun `an unknown type cannot land on the general noise channel`() {
+        val unknown = NotificationChannels.forServerType("SOME_FUTURE_TYPE")
+        assertEquals(NotificationChannels.SECURITY, unknown)
+        assertNotEquals(NotificationChannels.GENERAL, unknown)
+        assertEquals(NotificationCategory.SECURITY, unknown.category)
     }
 
     @Test
@@ -73,15 +133,12 @@ class NotificationChannelsTest {
     }
 
     @Test
-    fun `a push type maps to the channel that delivers its notification`() {
-        assertEquals(NotificationChannels.MEDICATION, NotificationChannels.forType("medication"))
-        assertEquals(NotificationChannels.MEDICATION, NotificationChannels.forType("medication_reminder"))
-        assertEquals(NotificationChannels.RESULTS, NotificationChannels.forType("examination"))
-        assertEquals(NotificationChannels.RESULTS, NotificationChannels.forType("clinical_alert"))
-        assertEquals(NotificationChannels.SECURITY, NotificationChannels.forType("security_event"))
-        assertEquals(NotificationChannels.SECURITY, NotificationChannels.forType("system_error"))
-        assertEquals(NotificationChannels.SYNC, NotificationChannels.forType("sync"))
-        assertEquals(NotificationChannels.ANOMALY, NotificationChannels.forType("biomarker_anomaly"))
-        assertEquals(NotificationChannels.GENERAL, NotificationChannels.forType("something_else"))
+    fun `a notification intent cold-starts with its route and a repeat tap retargets`() {
+        val first = NotificationChannels.openRouteIntent(context, NotificationChannels.MEDICATION.route)
+        val second = NotificationChannels.openRouteIntent(context, NotificationChannels.SECURITY.route)
+
+        assertEquals(HARoutes.MEDICATIONS, WidgetDeepLinks.openRoute(first))
+        assertEquals(HARoutes.INBOX, WidgetDeepLinks.openRoute(second))
+        assertNotEquals(WidgetDeepLinks.openRoute(first), WidgetDeepLinks.openRoute(second))
     }
 }

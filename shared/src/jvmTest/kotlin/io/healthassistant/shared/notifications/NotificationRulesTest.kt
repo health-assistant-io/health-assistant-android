@@ -90,14 +90,6 @@ class NotificationRulesTest {
         assertTrue(row(attempted, "source:CLINICAL").enabled)
     }
 
-    @Test
-    fun `device and server rules covering one topic require both to deliver`() {
-        assertTrue(NotificationRuleMerge.effectiveDeviceDelivery(serverEnabled = true, deviceEnabled = true))
-        assertFalse(NotificationRuleMerge.effectiveDeviceDelivery(serverEnabled = false, deviceEnabled = true))
-        assertFalse(NotificationRuleMerge.effectiveDeviceDelivery(serverEnabled = true, deviceEnabled = false))
-        assertFalse(NotificationRuleMerge.effectiveDeviceDelivery(serverEnabled = false, deviceEnabled = false))
-    }
-
     private fun safetyRows(): List<UnifiedNotificationRule> =
         NotificationRuleMerge.merge(
             server =

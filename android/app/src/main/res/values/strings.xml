@@ -203,7 +203,7 @@
     <string name="profile_settings_subtitle">Health Connect types, frequency, history window</string>
     <string name="profile_open_web">Open web dashboard</string>
     <string name="profile_open_web_subtitle">Full dashboard, AI assistant, and advanced tools</string>
-    <string name="profile_server_notifications_subtitle">Server-side preferences and biomarker alerts</string>
+    <string name="profile_server_notifications_subtitle">Server and device notification rules</string>
     <string name="profile_about_section">About</string>
     <string name="profile_about_version">Version %1$s</string>
     <string name="profile_about_licenses">Open-source licenses</string>
@@ -553,7 +553,7 @@
     <string name="detail_lot">Lot number</string>
     <string name="detail_manufacturer">Manufacturer</string>
     <string name="detail_location">Location</string>
-    <string name="notifications_settings_title">Server notifications</string>
+    <string name="notifications_settings_title">Notifications</string>
     <string name="notifications_settings_failed">Couldn\'t load notification settings.</string>
     <string name="notifications_preferences_section">Preferences</string>
     <string name="notifications_preferences_empty">No configurable notification kinds.</string>

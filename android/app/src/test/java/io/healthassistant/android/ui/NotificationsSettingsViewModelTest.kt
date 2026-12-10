@@ -88,6 +88,39 @@ class NotificationsSettingsViewModelTest {
         }
 
     @Test
+    fun `a queued edit that later dead-letters reverts the optimistic value`() =
+        runTest(dispatcher) {
+            val gateway = FakeGateway(listOf(kind("source:SCHEDULED", enabled = true)))
+            val store = InMemoryOutboxStore()
+            val sender = NotificationRecordingSender(SendResult.Transient(503))
+            val vm =
+                NotificationsSettingsViewModel(
+                    gateway = gateway,
+                    queue = MutationQueue(store, sender, idGenerator = { "outbox-1" }, clock = { 1L }),
+                    drainAfterQueue = {
+                        kotlinx.coroutines.runBlocking { store.markDead("outbox-1", "permanent (400)") }
+                    },
+                )
+            advanceUntilIdle()
+
+            vm.toggleRule("source:SCHEDULED")
+            advanceUntilIdle()
+
+            assertEquals(MutationIssue.REJECTED, vm.state.value.mutationIssue)
+            assertTrue(
+                "the optimistic false must be reverted",
+                vm.state.value.rows
+                    .single { it.id == "source:SCHEDULED" }
+                    .enabled,
+            )
+            assertFalse(
+                vm.state.value.rows
+                    .single { it.id == "source:SCHEDULED" }
+                    .pending,
+            )
+        }
+
+    @Test
     fun `a conflict surfaces as a conflict`() =
         runTest(dispatcher) {
             val gateway = FakeGateway(listOf(kind("source:SCHEDULED", enabled = true)))

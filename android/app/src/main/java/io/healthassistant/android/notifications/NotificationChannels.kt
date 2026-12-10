@@ -36,8 +36,9 @@ data class NotificationChannelSpec(
  * - general — DEFAULT: announcements.
  *
  * Every notification posted by the app selects its channel through
- * [forCategory], [forServerKind] or [forType] so a kind's channel always matches
- * its notification, and a kind's notification always opens its own screen.
+ * [forCategory], [forServerKind] or [forServerType] so a kind's channel always
+ * matches its notification, and a kind's notification always opens its own
+ * screen. Local device-only alerts use [forLocalAlert].
  */
 object NotificationChannels {
     val MEDICATION =
@@ -67,7 +68,7 @@ object NotificationChannels {
             nameRes = R.string.notif_channel_security,
             descriptionRes = R.string.notif_channel_security_desc,
             importance = NotificationManager.IMPORTANCE_HIGH,
-            route = HARoutes.NOTIFICATIONS_SETTINGS,
+            route = HARoutes.INBOX,
         )
 
     val SYNC =
@@ -124,16 +125,41 @@ object NotificationChannels {
             else -> GENERAL
         }
 
-    /** Map a push `type` to the channel that delivers its notification. */
-    fun forType(type: String): NotificationChannelSpec =
-        when (type.lowercase()) {
-            "medication", "medication_reminder", "scheduled" -> MEDICATION
-            "examination", "exam", "result", "results", "clinical", "clinical_alert", "biomarker_rule" -> RESULTS
-            "security", "security_event", "system", "system_error" -> SECURITY
-            "sync", "integration", "integration_sync" -> SYNC
-            "anomaly", "biomarker_anomaly" -> ANOMALY
-            else -> GENERAL
-        }
+    /**
+     * Every value of the server `NotificationType` enum, each mapped explicitly.
+     * The push envelope sends `notification.type.value` (uppercase), so a
+     * lowercase/invented name must never be treated as a server type.
+     *
+     * Unknown/new enum values land on [SECURITY], never on [GENERAL]: a future
+     * server type is safety-relevant until proven otherwise, and the noise
+     * channel may already be muted by the user.
+     */
+    private val SERVER_TYPE_CHANNELS: Map<String, NotificationChannelSpec> =
+        mapOf(
+            "MEDICATION_REMINDER" to MEDICATION,
+            "EXAMINATION_REMINDER" to RESULTS,
+            "BIOMARKER_ALERT" to ANOMALY,
+            "BIOMARKER_THRESHOLD" to ANOMALY,
+            "OUT_OF_RANGE" to ANOMALY,
+            "CALENDAR_EVENT" to GENERAL,
+            "AI_SUGGESTION" to GENERAL,
+            "HITL_TASK" to GENERAL,
+            "AGENT_RESULT" to GENERAL,
+            "INTEGRATION_EVENT" to SYNC,
+            "SYNC_FAILURE" to SYNC,
+            "SYSTEM_UPDATE" to GENERAL,
+            "SYSTEM_BROADCAST" to GENERAL,
+            "SYSTEM_ERROR" to SECURITY,
+            "CLINICAL_EVENT" to SECURITY,
+            "SECURITY_EVENT" to SECURITY,
+            "CUSTOM" to SECURITY,
+        )
+
+    /** Map a server push `type` (the enum value) to its delivery channel. */
+    fun forServerType(type: String): NotificationChannelSpec = SERVER_TYPE_CHANNELS[type.uppercase()] ?: SECURITY
+
+    /** A local device-only alert (M5 threshold rule) posts on the anomaly topic. */
+    fun forLocalAlert(): NotificationChannelSpec = ANOMALY
 
     fun createAll(context: Context) {
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

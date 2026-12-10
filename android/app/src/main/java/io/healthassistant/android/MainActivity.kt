@@ -100,6 +100,5 @@ class MainActivity : AppCompatActivity() {
         routeFromWidgetIntent(intent)?.let { widgetOpenRoute.value = it }
     }
 
-    private fun routeFromWidgetIntent(intent: Intent?): String? =
-        intent?.getStringExtra(WidgetDeepLinks.EXTRA_OPEN_ROUTE)?.takeIf { it.isNotBlank() }
+    private fun routeFromWidgetIntent(intent: Intent?): String? = WidgetDeepLinks.openRoute(intent)
 }

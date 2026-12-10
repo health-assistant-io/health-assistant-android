@@ -14,6 +14,9 @@ import io.healthassistant.android.ui.navigation.HARoutes
 object WidgetDeepLinks {
     const val EXTRA_OPEN_ROUTE: String = "io.healthassistant.android.extra.OPEN_ROUTE"
 
+    /** The route carried by a launch intent, for both cold start and a repeat tap. */
+    fun openRoute(intent: Intent?): String? = intent?.getStringExtra(EXTRA_OPEN_ROUTE)?.takeIf { it.isNotBlank() }
+
     /** Launch intent into the biomarker detail screen for [code]. */
     fun biomarkerDetailIntent(
         context: Context,

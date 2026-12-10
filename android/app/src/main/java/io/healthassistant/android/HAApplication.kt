@@ -3,7 +3,6 @@ package io.healthassistant.android
 import android.app.Application
 import android.os.StrictMode
 import io.healthassistant.android.BuildConfig
-import io.healthassistant.android.alerts.AlertNotifications
 import io.healthassistant.android.data.AppLockManager
 import io.healthassistant.android.data.DatabaseMigrator
 import io.healthassistant.android.data.cache.ObservationDatabase
@@ -75,7 +74,6 @@ class HAApplication : Application() {
         // W2.1 — re-derive the medication reminder schedule from the records
         // (cached when offline) so a dose tick survives a reboot/reschedule.
         MedicationReminderResync.request(this)
-        AlertNotifications.createChannel(this)
         NotificationChannels.createAll(this)
     }
 }

@@ -1,7 +1,9 @@
 package io.healthassistant.android.notifications
 
+import android.content.Context
 import io.healthassistant.android.alerts.AlertRulesRepository
 import io.healthassistant.android.data.MedicationReminderRepository
+import io.healthassistant.android.work.MedicationReminderToggle
 import io.healthassistant.shared.notifications.DeviceNotificationRule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -21,6 +23,7 @@ interface DeviceNotificationRules {
  * their existing device stores. An edit here never touches the bridge.
  */
 class StoreDeviceNotificationRules(
+    private val context: Context,
     private val alerts: AlertRulesRepository,
     private val reminders: MedicationReminderRepository,
     private val medicationLabel: String,
@@ -54,7 +57,7 @@ class StoreDeviceNotificationRules(
         enabled: Boolean,
     ) {
         when {
-            id == MEDICATION_RULE_ID -> reminders.setEnabled(enabled)
+            id == MEDICATION_RULE_ID -> MedicationReminderToggle.setEnabled(context, reminders, enabled)
             id.startsWith(ALERT_PREFIX) -> alerts.setEnabled(id.removePrefix(ALERT_PREFIX), enabled)
         }
     }

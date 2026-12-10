@@ -1,5 +1,7 @@
 package io.healthassistant.android.ui
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +28,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -39,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -124,6 +128,7 @@ class NotificationsSettingsViewModel(
 
     private var deviceList: List<io.healthassistant.shared.notifications.DeviceNotificationRule> = emptyList()
     private val pendingMutations = mutableMapOf<String, String>()
+    private val pendingPrevious = mutableMapOf<String, Boolean>()
 
     init {
         viewModelScope.launch {
@@ -190,6 +195,7 @@ class NotificationsSettingsViewModel(
             when (outcome) {
                 is MutationOutcome.Sent -> applyServerEnabled(id, enabled)
                 is MutationOutcome.Queued -> {
+                    pendingPrevious[id] = row.enabled
                     applyServerEnabled(id, enabled)
                     pendingMutations[id] = outcome.mutation.id
                     publishRows()
@@ -307,12 +313,14 @@ class NotificationsSettingsViewModel(
             when {
                 status == null -> {
                     pendingMutations.remove(kindId)
+                    pendingPrevious.remove(kindId)
                     publishRows()
                     reload()
                     return
                 }
                 status.status == OutboxStatus.DEAD_LETTER -> {
                     pendingMutations.remove(kindId)
+                    pendingPrevious.remove(kindId)?.let { previous -> applyServerEnabled(kindId, previous) }
                     _state.value =
                         _state.value.copy(
                             mutationIssue =
@@ -350,11 +358,11 @@ fun NotificationsSettingsRoute(
 ) {
     val alertRules: AlertRulesRepository = koinInject()
     val reminders: MedicationReminderRepository = koinInject()
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val medicationLabel = stringResource(R.string.profile_med_reminders)
     val deviceRules =
-        remember(alertRules, reminders, medicationLabel) {
-            StoreDeviceNotificationRules(alertRules, reminders, medicationLabel)
+        remember(context, alertRules, reminders, medicationLabel) {
+            StoreDeviceNotificationRules(context, alertRules, reminders, medicationLabel)
         }
     val vm: NotificationsSettingsViewModel =
         viewModel(
@@ -382,6 +390,14 @@ fun NotificationsSettingsRoute(
         onToggleRule = vm::toggleRule,
         onDeleteTrigger = vm::deleteTrigger,
         onCreateTrigger = vm::createTrigger,
+        onOpenSystemSettings = {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                )
+            }
+        },
     )
 }
 
@@ -395,6 +411,7 @@ fun NotificationsSettingsScreen(
     onToggleRule: (String) -> Unit,
     onDeleteTrigger: (String) -> Unit,
     onCreateTrigger: (ruleType: String, biomarkerId: String, operator: String, value: Double, severity: String?) -> Unit,
+    onOpenSystemSettings: () -> Unit,
 ) {
     var showCreateTrigger by remember { mutableStateOf(false) }
 
@@ -439,6 +456,13 @@ fun NotificationsSettingsScreen(
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Spacer(Modifier.height(4.dp))
+                            OutlinedButton(
+                                onClick = onOpenSystemSettings,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.profile_notifications_open_settings))
+                            }
+                            Spacer(Modifier.height(8.dp))
                         }
                         state.mutationIssue?.let { issue ->
                             item {

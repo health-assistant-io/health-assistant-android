@@ -154,7 +154,7 @@
     <string name="profile_settings_subtitle">Τύποι Health Connect, συχνότητα, παράθυρο ιστορικού</string>
     <string name="profile_open_web">Άνοιγμα web πίνακα ελέγχου</string>
     <string name="profile_open_web_subtitle">Πλήρης πίνακας ελέγχου, AI βοηθός και προχωρημένα εργαλεία</string>
-    <string name="profile_server_notifications_subtitle">Προτιμήσεις διακομιστή και ειδοποιήσεις βιοδεικτών</string>
+    <string name="profile_server_notifications_subtitle">Κανόνες ειδοποιήσεων διακομιστή και συσκευής</string>
     <string name="profile_about_section">Σχετικά</string>
     <string name="profile_about_version">Έκδοση %1$s</string>
     <string name="profile_about_licenses">Άδειες λογισμικού ανοιχτού κώδικα</string>
@@ -520,7 +520,7 @@
     <string name="detail_lot">Αριθμός παρτίδας</string>
     <string name="detail_manufacturer">Παραγωγός</string>
     <string name="detail_location">Τοποθεσία</string>
-    <string name="notifications_settings_title">Ειδοποιήσεις διακομιστή</string>
+    <string name="notifications_settings_title">Ειδοποιήσεις</string>
     <string name="notifications_settings_failed">Δεν φορτώθηκαν οι ρυθμίσεις ειδοποιήσεων.</string>
     <string name="notifications_preferences_section">Προτιμήσεις</string>
     <string name="notifications_preferences_empty">Κανένας ρυθμιζόμενος τύπος ειδοποίησης.</string>

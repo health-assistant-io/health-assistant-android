@@ -432,7 +432,6 @@ fun AppRoot(
                         } else {
                             null
                         },
-                    onOpenDeviceNotifications = if (!simpleMode) ({ navController.navigate(HARoutes.DEVICE_NOTIFICATIONS) }) else null,
                     onOpenAccessibility = if (!simpleMode) ({ navController.navigate(HARoutes.ACCESSIBILITY) }) else null,
                     onOpenPrivacy = { navController.navigate(HARoutes.PRIVACY) },
                     onOpenAbout = { navController.navigate(HARoutes.ABOUT) },
@@ -680,9 +679,6 @@ fun AppRoot(
                     client = client ?: return@composable,
                     onBack = { navController.popBackStack() },
                 )
-            }
-            composable(HARoutes.DEVICE_NOTIFICATIONS) {
-                DeviceNotificationsRoute(onBack = { navController.popBackStack() })
             }
             composable(HARoutes.ACCESSIBILITY) {
                 AccessibilityRoute(onBack = { navController.popBackStack() })

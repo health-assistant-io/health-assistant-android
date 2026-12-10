@@ -30,13 +30,11 @@ data class DeviceNotificationRule(
  * reminder master). Keeping this in the shared core makes the source labels and
  * the mute isolation JVM-testable without Android.
  *
- * **Conflict rule.** A server rule and a device rule can cover the same topic
- * (e.g. a server `source:SCHEDULED` kind and the local medication reminder).
- * They are never collapsed or silently overridden: both rows stay visible,
- * labelled by source. Device delivery of that topic requires **both** to be
- * enabled ([effectiveDeviceDelivery]), so a server mute silences its own sends
- * and a device mute silences the local notification; neither disables the other
- * row. Re-enabling the other source can never bypass the muted one.
+ * **Independence rule.** A server rule and a device rule can cover the same
+ * topic (e.g. a server `source:SCHEDULED` kind and the local medication
+ * reminder). They are never collapsed or silently overridden: both rows stay
+ * visible, labelled by source. The server mute governs server sends and the
+ * device mute governs the local notification; neither disables the other row.
  *
  * **Immutable rules.** Safety-critical kinds (`source:SYSTEM`, any security
  * kind) are never mutable on the client even if the server advertises them as
@@ -90,10 +88,4 @@ object NotificationRuleMerge {
                 else -> row.copy(enabled = enabled)
             }
         }
-
-    /** Both sources must allow the topic before this device posts it. */
-    fun effectiveDeviceDelivery(
-        serverEnabled: Boolean,
-        deviceEnabled: Boolean,
-    ): Boolean = serverEnabled && deviceEnabled
 }

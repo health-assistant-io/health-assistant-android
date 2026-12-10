@@ -174,7 +174,7 @@ object PushNotifications {
             }
         val title = envelope.optString("title").ifBlank { "Health Assistant" }
         val body = envelope.optString("body")
-        val spec = NotificationChannels.forType(envelope.optString("type"))
+        val spec = NotificationChannels.forServerType(envelope.optString("type"))
         val id = NOTIF_ID + (title.hashCode() and 0x3ff)
         val notif =
             NotificationCompat

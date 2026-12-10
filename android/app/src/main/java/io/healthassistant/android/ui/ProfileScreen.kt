@@ -24,7 +24,6 @@ import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
@@ -84,7 +83,6 @@ fun ProfileScreen(
     onOpenDataStorage: (() -> Unit)?,
     onOpenAlerts: (() -> Unit)? = null,
     onOpenServerNotifications: (() -> Unit)?,
-    onOpenDeviceNotifications: (() -> Unit)?,
     onOpenAccessibility: (() -> Unit)?,
     onOpenPrivacy: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -172,13 +170,6 @@ fun ProfileScreen(
                     icon = Icons.Outlined.CloudSync,
                     title = stringResource(R.string.notifications_settings_title),
                     subtitle = stringResource(R.string.profile_server_notifications_subtitle),
-                    onClick = it,
-                )
-            }
-            onOpenDeviceNotifications?.let {
-                SettingsRow(
-                    icon = Icons.Outlined.Notifications,
-                    title = stringResource(R.string.profile_notifications_section),
                     onClick = it,
                 )
             }

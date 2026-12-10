@@ -3,7 +3,6 @@ package io.healthassistant.android.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +33,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Switch
@@ -57,15 +55,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.healthassistant.android.R
-import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.settings.DashboardPrefsRepository
 import io.healthassistant.android.settings.SyncSettingsRepository
 import io.healthassistant.android.settings.UiPreferences
 import io.healthassistant.android.settings.UiPreferencesRepository
 import io.healthassistant.android.settings.rememberSyncSettingsController
 import io.healthassistant.android.ui.components.rememberActionHaptic
-import io.healthassistant.android.work.MedicationReminderResync
-import io.healthassistant.android.work.PushRegistration
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -182,56 +177,6 @@ fun AccessibilityRoute(onBack: () -> Unit) {
                     }
                 scope.launch { dashboardPrefs.setViewStyle(style) }
             },
-        )
-    }
-}
-
-// --- Device notifications --------------------------------------------------
-
-/** Profile › Notifications — on-device notification prefs: the system channel
- *  settings + the daily medication reminder. */
-@Composable
-fun DeviceNotificationsRoute(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val repo: MedicationReminderRepository = koinInject()
-    val prefs by repo.prefs.collectAsStateWithLifecycle(
-        initialValue =
-            io.healthassistant.shared.reminders
-                .MedicationReminderPrefs(),
-    )
-    val scope = rememberCoroutineScope()
-
-    fun update(mutate: suspend () -> Unit) {
-        scope.launch {
-            mutate()
-            MedicationReminderResync.request(context)
-            PushRegistration.refreshCapabilities(context)
-        }
-    }
-
-    ProfileDetailScaffold(title = stringResource(R.string.profile_notifications_section), onBack = onBack) {
-        Text(
-            stringResource(R.string.profile_notifications_body),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(Modifier.size(8.dp))
-        OutlinedButton(
-            onClick = {
-                runCatching {
-                    context.startActivity(
-                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-                    )
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(R.string.profile_notifications_open_settings))
-        }
-        Spacer(Modifier.size(12.dp))
-        MedicationReminderSection(
-            enabled = prefs.enabled,
-            onSetEnabled = { enabled -> update { repo.setEnabled(enabled) } },
         )
     }
 }
@@ -529,34 +474,5 @@ private fun ToggleRow(
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-/** W2.1 (medication reminders) — the master toggle. The reminder times are the
- *  medication record's schedule, edited in Medications › detail, so there is no
- *  separate "reminder time" here. Pure state + lambdas. */
-@Composable
-private fun MedicationReminderSection(
-    enabled: Boolean,
-    onSetEnabled: (Boolean) -> Unit,
-) {
-    Column {
-        Text(
-            stringResource(R.string.profile_med_reminders_body),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        ToggleRow(
-            label = stringResource(R.string.profile_med_reminders),
-            checked = enabled,
-            onCheckedChange = onSetEnabled,
-        )
-        if (enabled) {
-            Text(
-                stringResource(R.string.profile_med_reminders_schedule_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
