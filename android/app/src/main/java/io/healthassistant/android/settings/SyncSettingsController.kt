@@ -23,6 +23,7 @@ import androidx.health.connect.client.PermissionController
 import io.healthassistant.android.source.HealthConnectSource
 import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.shared.healthconnect.HcType
+import io.healthassistant.shared.source.HcAvailability
 import kotlinx.coroutines.launch
 
 /** The settings state + user-intent callbacks shared by the standalone Sync
@@ -30,7 +31,7 @@ import kotlinx.coroutines.launch
  *  Collected from [SyncSettingsRepository] once, permission launcher included. */
 class SyncSettingsController(
     val settings: SyncSettings,
-    val sourceAvailable: Boolean,
+    val sourceAvailability: HcAvailability,
     val historyPermissionGranted: Boolean,
     /** Live `PowerManager` state — never persisted; the system owns it. */
     val batteryOptimizationWhitelisted: Boolean,
@@ -66,7 +67,7 @@ fun rememberSyncSettingsController(
     val scope = rememberCoroutineScope()
 
     val settings by repository.settings.collectAsState(initial = SyncSettings())
-    var sourceAvailable by remember { mutableStateOf(false) }
+    var sourceAvailability by remember { mutableStateOf(HcAvailability.NO_PROVIDER) }
     var historyPermissionGranted by remember { mutableStateOf(false) }
     var importAfterGrant by remember { mutableStateOf(false) }
     var pendingType by remember { mutableStateOf<HcType?>(null) }
@@ -78,7 +79,7 @@ fun rememberSyncSettingsController(
         }
 
     LaunchedEffect(Unit) {
-        sourceAvailable = HealthConnectSource(context).isAvailable()
+        sourceAvailability = HealthConnectSource(context).availability()
         historyPermissionGranted =
             runCatching {
                 HealthConnectClient
@@ -131,7 +132,7 @@ fun rememberSyncSettingsController(
 
     return SyncSettingsController(
         settings = settings,
-        sourceAvailable = sourceAvailable,
+        sourceAvailability = sourceAvailability,
         historyPermissionGranted = historyPermissionGranted,
         batteryOptimizationWhitelisted = batteryWhitelisted,
         onToggleSource = { enabled ->

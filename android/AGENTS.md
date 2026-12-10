@@ -7,7 +7,7 @@
 ## What this is
 
 An offline-first Android companion app for a self-hosted Health Assistant
-instance. It reads on-device health data (Android **Health Connect**, 13
+instance. It reads on-device health data (Android **Health Connect**, 36
 types), pushes it through the **Health Assistant Bridge** integration,
 and lets the user view biomarkers, examinations, documents, medications,
 and notifications — all through a single, patient-scoped connection
@@ -23,7 +23,7 @@ repos. App code commits here; the Kotlin SDK + bridge backend commit in
 app/shared/  (Kotlin Multiplatform: jvm() + linuxX64(); group io.healthassistant)
 ├── commonMain/    platform-neutral domain + pure wire models
 │   ├── sync/          Outbox, SyncCoordinator, HealthSyncPipeline, MutationQueue, SyncItems
-│   ├── healthconnect/ HcType (13 types) + RawSample + HealthConnectMapper
+│   ├── healthconnect/ HcType (36 types) + RawSample + HealthConnectMapper
 │   ├── source/        HealthDataSource/Clock + cursor read loop + ManualEntrySource
 │   ├── onboarding/    ConnectionCredential + QR/deep-link/manual parsers
 │   ├── reminders/     MedicationReminderPlanner
@@ -52,7 +52,7 @@ app/android/app/  (Jetpack Compose, io.healthassistant.android)
 │                         AppLockManager (biometric + PIN + 60s grace),
 │                         PullSyncRepository (Phase G — /changes cursor + lastPullEpochMs signal),
 │                         MedicationReminderRepository (Phase I.6 — prefs + day-guard + med cache)
-├── source/               HealthConnectSource (13 HC types) + SourceRegistry├── settings/             SyncSettings + DataStore + SyncSettingsScreen + HealthConnectPermissions
+├── source/               HealthConnectSource (36 HC types) + SourceRegistry├── settings/             SyncSettings + DataStore + SyncSettingsScreen + HealthConnectPermissions
 ├── monitoring/           SyncMonitorRepository + SyncScreen
 ├── work/                 SyncWorker (push: HC → bridge) + PullSyncWorker (Phase G pull: /changes)
 │                         + MedicationReminderWorker (Phase I.6 — daily med reminder, time-bound,
@@ -180,7 +180,7 @@ binary download (`requestBytes`, `getDocumentContent`) + mutation wrappers
 (`createMedication`, `deleteExam` via `requestText("DELETE", ...)`) + the generic
 `request(method, path, body)` for anything not yet wrapped. HMAC parity-tested.
 
-## Health Connect: 13 types (Phase J)
+## Health Connect: 36 types (Phase J + W1.1)
 
 ```
 HcType.HEART_RATE          8867-4  loinc    bpm       HeartRateRecord
@@ -197,6 +197,14 @@ HcType.HEIGHT              8302-2  loinc    m         HeightRecord
 HcType.DISTANCE            custom  custom   m         DistanceRecord
 HcType.CALORIES            custom  custom   kcal      TotalCaloriesBurnedRecord
 ```
+
+The remaining 23 emitted fields (resting heart rate, HRV, VO₂max, sleep
+stages, exercise type/duration/energy, speed, power, floors, wheelchair
+pushes, body fat/lean/bone mass, basal metabolic rate, nutrition energy and
+macros, hydration, mindfulness, menstrual flow/period) follow the canonical
+type map in core `docs/HEALTH_CONNECT_TYPE_MAP.md`. Sleep stages, exercise
+type and menstrual flow are categorical (`recordType = "categorical"` +
+`value_codeable_concept`); everything else is quantitative.
 
 Adding a new HC type: add the enum entry + manifest permission + HealthConnectSource
 read branch + HealthConnectPermissions mapping + HcIcon icon. The Settings toggle +

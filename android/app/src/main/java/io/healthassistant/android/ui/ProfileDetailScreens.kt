@@ -114,7 +114,7 @@ fun SyncSettingsDetailRoute(onBack: () -> Unit) {
         )
     io.healthassistant.android.settings.SyncSettingsScreen(
         settings = controller.settings,
-        sourceAvailable = controller.sourceAvailable,
+        sourceAvailability = controller.sourceAvailability,
         syncedCounts = emptyMap(),
         onToggleSource = controller.onToggleSource,
         onToggleType = controller.onToggleType,

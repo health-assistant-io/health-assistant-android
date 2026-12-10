@@ -173,9 +173,11 @@
     <string name="settings_title">Ρυθμίσεις συγχρονισμού</string>
     <string name="settings_data_source">Πηγή δεδομένων</string>
     <string name="settings_health_connect">Health Connect</string>
-    <string name="settings_source_unavailable">Μη διαθέσιμο</string>
     <string name="settings_source_connected">Συνδεδεμένο · %1$d τύποι ενεργοί</string>
     <string name="settings_source_off">Ανενεργό</string>
+    <string name="settings_source_no_provider">Το Health Connect δεν είναι εγκατεστημένο ή διαθέσιμο σε αυτή τη συσκευή</string>
+    <string name="settings_source_update_required">Ενημερώστε το Health Connect από το κατάστημα εφαρμογών της συσκευής ή τις ρυθμίσεις συστήματος</string>
+    <string name="settings_source_permission_denied">Η άδεια απορρίφθηκε — επιτρέψτε την πρόσβαση στο Health Connect για συγχρονισμό</string>
     <string name="settings_sync_frequency">Συχνότητα συγχρονισμού</string>
     <string name="settings_interval_manual_only">Μόνο χειροκίνητα</string>
     <string name="settings_interval_15">Κάθε 15 λεπτά</string>
@@ -190,6 +192,12 @@
     <string name="settings_window_year">Τελευταίος χρόνος</string>
     <string name="settings_window_all">Όλο το ιστορικό</string>
     <string name="settings_types_heading">Τύποι δεδομένων (Health Connect)</string>
+    <string name="settings_group_cardiac">Καρδιά</string>
+    <string name="settings_group_vitals">Ζωτικά σημεία &amp; σώμα</string>
+    <string name="settings_group_activity">Δραστηριότητα</string>
+    <string name="settings_group_sleep">Ύπνος</string>
+    <string name="settings_group_lifestyle">Τρόπος ζωής</string>
+    <string name="settings_group_cycle">Κύκλος</string>
     <string name="settings_synced_count">%1$d συγχρονισμένα</string>
     <string name="settings_none_dash">—</string>
     <string name="settings_battery_whitelist">Εξαίρεση από βελτιστοποίηση μπαταρίας</string>

@@ -9,7 +9,7 @@ import io.healthassistant.android.HAApplication
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.PushDeviceStore
 import io.healthassistant.bridge.BridgeClient
-import io.healthassistant.bridge.DeviceRegistration
+import io.healthassistant.shared.push.PushHandshake
 import org.unifiedpush.android.connector.MessagingReceiver
 import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
@@ -57,6 +57,11 @@ class MobilePushReceiver : MessagingReceiver() {
     ) {
         val text = String(message.content, Charsets.UTF_8)
         Log.i(TAG, "push message (${message.content.size} bytes)")
+        val challenge = PushHandshake.challengeOf(text)
+        if (challenge != null) {
+            kotlinx.coroutines.runBlocking { confirmWithBridge(context, challenge) }
+            return
+        }
         PushNotifications.postFromEnvelope(context, text)
     }
 
@@ -102,16 +107,38 @@ class MobilePushReceiver : MessagingReceiver() {
                 integrationId = credential.integrationId,
                 apiSecret = credential.apiSecret,
             )
-        val registration =
-            DeviceRegistration(
+        val body =
+            PushHandshake.registrationBody(
                 deviceId = store.deviceId(),
                 platform = PLATFORM,
                 endpointUrl = endpoint,
                 appVersion = appVersion(context),
             )
-        runCatching { client.registerDevice(registration) }
+        runCatching { client.requestText("POST", "/notifications/register-device", body) }
             .onFailure { Log.w(TAG, "register-device failed: ${it.message}") }
-            .onSuccess { Log.i(TAG, "device registered with bridge") }
+            .onSuccess { response ->
+                if (PushHandshake.pendingChallengeId(response) != null) {
+                    Log.i(TAG, "device registration pending endpoint challenge")
+                } else {
+                    Log.i(TAG, "device registered with bridge")
+                }
+            }
+    }
+
+    private suspend fun confirmWithBridge(
+        context: Context,
+        challenge: String,
+    ) {
+        val credential = CredentialStore(context).load() ?: return
+        val client =
+            BridgeClient(
+                baseUrl = credential.baseUrl,
+                integrationId = credential.integrationId,
+                apiSecret = credential.apiSecret,
+            )
+        runCatching { client.requestText("POST", "/notifications/confirm-device", PushHandshake.confirmBody(challenge)) }
+            .onFailure { Log.w(TAG, "confirm-device failed: ${it.message}") }
+            .onSuccess { Log.i(TAG, "device endpoint confirmed") }
     }
 
     private fun appVersion(context: Context): String =

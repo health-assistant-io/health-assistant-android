@@ -14,7 +14,7 @@ Advanced modes, and full offline operation. Next candidates live in the
 | Onboarding + connection (QR/paste/manual, multi-connection) | ✅ stable | TOFU for self-signed certs |
 | Sync engine (outbox → bridge `/sync`, `/changes` pull, dead-letter mgmt) | ✅ stable | SQLCipher-encrypted at rest |
 | Offline cache (all domains, connection-scoped, `cache_meta` staleness) | ✅ stable | Room v9; atomic staleness writes |
-| Health Connect source (13 types) | ✅ stable | Per-type permissions + toggles |
+| Health Connect source (36 types) | ✅ stable | Per-type permissions + toggles |
 | Home / Records / Profile shell (3 tabs, ViewModels) | ✅ stable | All destinations migrated |
 | Biomarker charts + stats + trend + state timelines | ✅ stable | Vico; pinch-zoom raw windows |
 | Examinations + documents (native detail, upload, re-extract) | ✅ stable | Remembered viewer per MIME |

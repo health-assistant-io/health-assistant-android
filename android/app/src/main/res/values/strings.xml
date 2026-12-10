@@ -229,9 +229,11 @@
     <string name="settings_title">Sync settings</string>
     <string name="settings_data_source">Data source</string>
     <string name="settings_health_connect">Health Connect</string>
-    <string name="settings_source_unavailable">Not available</string>
     <string name="settings_source_connected">Connected · %1$d types enabled</string>
     <string name="settings_source_off">Off</string>
+    <string name="settings_source_no_provider">Health Connect isn\'t installed or available on this device</string>
+    <string name="settings_source_update_required">Update Health Connect from your device\'s app store or system settings</string>
+    <string name="settings_source_permission_denied">Permission denied — allow Health Connect access to sync</string>
     <string name="settings_sync_frequency">Sync frequency</string>
     <string name="settings_interval_manual_only">Manual only</string>
     <string name="settings_interval_15">Every 15 minutes</string>
@@ -246,6 +248,12 @@
     <string name="settings_window_year">Last year</string>
     <string name="settings_window_all">All history</string>
     <string name="settings_types_heading">Data types (Health Connect)</string>
+    <string name="settings_group_cardiac">Cardiac</string>
+    <string name="settings_group_vitals">Vitals &amp; body</string>
+    <string name="settings_group_activity">Activity</string>
+    <string name="settings_group_sleep">Sleep</string>
+    <string name="settings_group_lifestyle">Lifestyle</string>
+    <string name="settings_group_cycle">Cycle</string>
     <string name="settings_synced_count">%1$d synced</string>
     <string name="settings_none_dash">—</string>
     <string name="settings_battery_whitelist">Battery optimization whitelist</string>

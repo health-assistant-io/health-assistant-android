@@ -62,8 +62,8 @@ class HealthConnectPermissionsTest {
             HcType.entries.count { HealthConnectPermissions.forType(it).isNotBlank() },
         )
         assertTrue(
-            "the settings screen must render one row per declared type",
-            settingsScreen.contains("HcType.entries.forEach"),
+            "the settings screen must render every type in its named group",
+            settingsScreen.contains("HcType.entries.groupBy"),
         )
         assertTrue(
             "each settings row must resolve its own permission",

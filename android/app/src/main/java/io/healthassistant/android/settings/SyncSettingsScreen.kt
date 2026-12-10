@@ -47,7 +47,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.healthassistant.android.R
+import io.healthassistant.shared.healthconnect.HcGroup
 import io.healthassistant.shared.healthconnect.HcType
+import io.healthassistant.shared.source.HcAvailability
 import java.text.DateFormat
 import java.util.Date
 
@@ -69,6 +71,17 @@ private fun windowLabel(window: SyncHistoryWindow): String =
         SyncHistoryWindow.LAST_90_DAYS -> stringResource(R.string.settings_window_90d)
         SyncHistoryWindow.LAST_YEAR -> stringResource(R.string.settings_window_year)
         SyncHistoryWindow.ALL -> stringResource(R.string.settings_window_all)
+    }
+
+@Composable
+private fun groupLabel(group: HcGroup): String =
+    when (group) {
+        HcGroup.CARDIAC -> stringResource(R.string.settings_group_cardiac)
+        HcGroup.VITALS -> stringResource(R.string.settings_group_vitals)
+        HcGroup.ACTIVITY -> stringResource(R.string.settings_group_activity)
+        HcGroup.SLEEP -> stringResource(R.string.settings_group_sleep)
+        HcGroup.LIFESTYLE -> stringResource(R.string.settings_group_lifestyle)
+        HcGroup.CYCLE -> stringResource(R.string.settings_group_cycle)
     }
 
 /** Section header with a leading icon (R6 restyle — group + icon). */
@@ -107,7 +120,7 @@ private fun SectionHeader(
 @Composable
 fun SyncSettingsContent(
     settings: SyncSettings,
-    sourceAvailable: Boolean,
+    sourceAvailability: HcAvailability,
     syncedCounts: Map<HcType, Int>,
     onToggleSource: (Boolean) -> Unit,
     onToggleType: (HcType, Boolean) -> Unit,
@@ -149,7 +162,7 @@ fun SyncSettingsContent(
         SectionHeader(Icons.Outlined.Dns, stringResource(R.string.settings_data_source))
         SourceCard(
             enabled = settings.healthConnectEnabled,
-            available = sourceAvailable,
+            availability = sourceAvailability,
             enabledCount = settings.enabledTypes.size,
             onToggle = onToggleSource,
         )
@@ -189,20 +202,28 @@ fun SyncSettingsContent(
 
         SectionHeader(Icons.Outlined.Favorite, stringResource(R.string.settings_types_heading))
         Column(Modifier.fillMaxWidth()) {
-            HcType.entries.forEach { type ->
-                TypeRow(
-                    type = type,
-                    enabled = type in settings.enabledTypes,
-                    synced = syncedCounts[type] ?: 0,
-                    onToggle = { want ->
-                        if (want) {
-                            onRequestTypePermission(setOf(HealthConnectPermissions.forType(type)))
-                        } else {
-                            onToggleType(type, false)
-                        }
-                    },
+            HcType.entries.groupBy { it.group }.forEach { (group, types) ->
+                Text(
+                    groupLabel(group),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 )
-                HorizontalDivider()
+                types.forEach { type ->
+                    TypeRow(
+                        type = type,
+                        enabled = type in settings.enabledTypes,
+                        synced = syncedCounts[type] ?: 0,
+                        onToggle = { want ->
+                            if (want) {
+                                onRequestTypePermission(setOf(HealthConnectPermissions.forType(type)))
+                            } else {
+                                onToggleType(type, false)
+                            }
+                        },
+                    )
+                    HorizontalDivider()
+                }
             }
         }
 
@@ -329,7 +350,7 @@ private fun AdvancedCard(
 @Composable
 fun SyncSettingsScreen(
     settings: SyncSettings,
-    sourceAvailable: Boolean,
+    sourceAvailability: HcAvailability,
     syncedCounts: Map<HcType, Int>,
     onToggleSource: (Boolean) -> Unit,
     onToggleType: (HcType, Boolean) -> Unit,
@@ -353,7 +374,7 @@ fun SyncSettingsScreen(
     ) { padding ->
         SyncSettingsContent(
             settings = settings,
-            sourceAvailable = sourceAvailable,
+            sourceAvailability = sourceAvailability,
             syncedCounts = syncedCounts,
             onToggleSource = onToggleSource,
             onToggleType = onToggleType,
@@ -378,7 +399,7 @@ fun SyncSettingsScreen(
 @Composable
 private fun SourceCard(
     enabled: Boolean,
-    available: Boolean,
+    availability: HcAvailability,
     enabledCount: Int,
     onToggle: (Boolean) -> Unit,
 ) {
@@ -391,16 +412,24 @@ private fun SourceCard(
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.settings_health_connect), style = MaterialTheme.typography.bodyLarge)
                 val status =
-                    if (!available) {
-                        stringResource(R.string.settings_source_unavailable)
-                    } else if (enabled) {
-                        stringResource(R.string.settings_source_connected, enabledCount)
-                    } else {
-                        stringResource(R.string.settings_source_off)
+                    when (availability) {
+                        HcAvailability.NO_PROVIDER -> stringResource(R.string.settings_source_no_provider)
+                        HcAvailability.UPDATE_REQUIRED -> stringResource(R.string.settings_source_update_required)
+                        HcAvailability.PERMISSION_DENIED -> stringResource(R.string.settings_source_permission_denied)
+                        HcAvailability.AVAILABLE ->
+                            if (enabled) {
+                                stringResource(R.string.settings_source_connected, enabledCount)
+                            } else {
+                                stringResource(R.string.settings_source_off)
+                            }
                     }
                 Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             }
-            Switch(checked = enabled && available, onCheckedChange = onToggle, enabled = available)
+            Switch(
+                checked = enabled && availability == HcAvailability.AVAILABLE,
+                onCheckedChange = onToggle,
+                enabled = availability == HcAvailability.AVAILABLE,
+            )
         }
     }
 }

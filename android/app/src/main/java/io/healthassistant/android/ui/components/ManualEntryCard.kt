@@ -52,7 +52,7 @@ fun ManualEntryCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                HcType.entries.forEach { type ->
+                HcType.entries.filterNot { it.isCategorical }.forEach { type ->
                     FilterChip(
                         selected = type == selectedType,
                         onClick = { selectedType = type },

@@ -169,14 +169,26 @@ class AlertRulesViewModel(
             ).takeIf { it.isValid() }
         }
 
-        /** Catalog rows win by code; the 13 HcType fallbacks guarantee picker
-         *  options even with an empty offline catalog. Name-ascending. */
+        /** Catalog rows win by code; quantitative HcType fallbacks guarantee
+         *  picker options even with an empty offline catalog. State types are
+         *  excluded — they have no numeric threshold. Name-ascending. */
         internal fun pickerOptions(catalog: List<BiomarkerSummary>): List<AlertBiomarkerOption> {
+            val categoricalCodes =
+                HcType.entries
+                    .filter { it.isCategorical }
+                    .map { it.code }
+                    .toSet()
             val byCode =
                 buildMap {
-                    HcType.entries.forEach { type -> put(type.code, AlertBiomarkerOption(type.code, type.display, type.defaultUnit)) }
+                    HcType.entries.filterNot { it.isCategorical }.forEach { type ->
+                        put(type.code, AlertBiomarkerOption(type.code, type.display, type.defaultUnit))
+                    }
                     catalog.forEach { summary ->
-                        summary.code?.let { code -> put(code, AlertBiomarkerOption(code, summary.name, summary.unit)) }
+                        summary.code?.let { code ->
+                            if (code !in categoricalCodes) {
+                                put(code, AlertBiomarkerOption(code, summary.name, summary.unit))
+                            }
+                        }
                     }
                 }
             return byCode.values.sortedBy { it.name.lowercase() }
