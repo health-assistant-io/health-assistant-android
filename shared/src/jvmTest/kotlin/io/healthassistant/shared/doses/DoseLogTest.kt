@@ -1,7 +1,5 @@
 package io.healthassistant.shared.doses
 
-import io.healthassistant.bridge.models.DoseEventCreateRequest
-import io.healthassistant.bridge.models.DoseEventStatus
 import io.healthassistant.shared.doses.doseClientUuid
 import io.healthassistant.shared.sync.InMemoryOutboxStore
 import io.healthassistant.shared.sync.MutationQueue
@@ -22,7 +20,7 @@ import kotlin.time.Instant
 
 /**
  * W2.2 — the dose-action wire shape + outbox semantics:
- * - the three bodies decode back as the generated [DoseEventCreateRequest] and
+ * - the three bodies decode back as the local [DoseEventCreateRequest] and
  *   carry the right timestamps (taken / skipped / snoozed, snooze synced);
  * - the outbox id is the `client_uuid`;
  * - a duplicate (HTTP 200 on replay) clears the local pending state without a

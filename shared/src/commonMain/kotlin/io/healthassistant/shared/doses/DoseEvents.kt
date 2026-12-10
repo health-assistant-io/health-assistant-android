@@ -1,13 +1,41 @@
 package io.healthassistant.shared.doses
 
-import io.healthassistant.bridge.models.DoseEventCreateRequest
-import io.healthassistant.bridge.models.DoseEventStatus
 import io.healthassistant.shared.sync.MutationQueue
 import io.healthassistant.shared.sync.OutboxStatus
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+
+/**
+ * Local copy of the `POST /dose-events` wire types. The published
+ * `io.healthassistant:bridge-models` artifact does not carry the dose models
+ * yet, so the app owns them here. This mirrors the server contract exactly
+ * (`core/backend/app/schemas/dose_event.py` +
+ * `health_assistant_bridge/provider.py::_create_dose_event`), which forbids
+ * extra keys; `patient_id` is pinned by the bridge and is deliberately absent.
+ */
+@Serializable
+enum class DoseEventStatus {
+    @SerialName("taken") TAKEN,
+    @SerialName("skipped") SKIPPED,
+    @SerialName("snoozed") SNOOZED,
+}
+
+/** The exact `POST /dose-events` request body (snake_case, server-checked). */
+@Serializable
+data class DoseEventCreateRequest(
+    @SerialName("medication_id") val medicationId: String,
+    @SerialName("scheduled_at") val scheduledAt: String,
+    val status: DoseEventStatus? = null,
+    @SerialName("taken_at") val takenAt: String? = null,
+    @SerialName("skipped_at") val skippedAt: String? = null,
+    @SerialName("snoozed_until") val snoozedUntil: String? = null,
+    val note: String? = null,
+    @SerialName("client_uuid") val clientUuid: String,
+)
 
 /*
  * The dose ledger is append-only and truthful, one synced row per
