@@ -157,8 +157,8 @@ fun ChatScreen(
             if (state.offline) {
                 OfflineBanner()
             }
-            state.error?.let { message ->
-                ErrorBanner(ChatText.sanitize(message))
+            state.error?.let { error ->
+                ErrorBanner(errorLabel(error))
             }
             if (state.messages.isEmpty() && !state.loadingHistory) {
                 EmptyChat()
@@ -310,6 +310,13 @@ private fun MessageBubble(
                         },
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                if (message.truncated) {
+                    Text(
+                        text = stringResource(R.string.chat_truncated),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (message.citations.isNotEmpty()) {
                     CitationChips(message.citations, onOpenCitation)
                 }
@@ -529,6 +536,22 @@ private fun AskUserForm(
 }
 
 @Composable
+private fun errorLabel(error: ChatError): String =
+    stringResource(
+        when (error) {
+            ChatError.OFFLINE -> R.string.chat_offline
+            ChatError.GUARD -> R.string.chat_error_guard
+            ChatError.RATE_LIMIT -> R.string.chat_error_rate_limit
+            ChatError.AUTH -> R.string.chat_error_auth
+            ChatError.TIMEOUT -> R.string.chat_error_timeout
+            ChatError.CONNECTION -> R.string.chat_error_connection
+            ChatError.CONFLICT -> R.string.chat_error_conflict
+            ChatError.NOT_FOUND -> R.string.chat_error_not_found
+            ChatError.GENERIC -> R.string.chat_error_generic
+        },
+    )
+
+@Composable
 private fun statusLabel(status: String): String =
     when (status) {
         "confirmed" -> stringResource(R.string.chat_card_confirmed)
@@ -540,7 +563,7 @@ private fun statusLabel(status: String): String =
 @Composable
 private fun resolvedSummary(task: ChatTaskWire): String =
     when (task.status) {
-        "failed" -> ChatText.sanitize(task.resolved?.error ?: stringResource(R.string.chat_card_failed))
+        "failed" -> stringResource(R.string.chat_card_failed)
         "confirmed" -> stringResource(R.string.chat_card_confirmed)
         "dismissed" -> stringResource(R.string.chat_card_dismissed)
         else -> stringResource(R.string.chat_card_proposed)

@@ -3,6 +3,7 @@ package io.healthassistant.shared.chat
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -110,6 +111,42 @@ class ChatStreamTest {
     }
 
     @Test
+    fun `sanitizer neutralises bare unsafe schemes and drops non-https links`() {
+        val safe = ChatText.sanitize("javascript:alert(1) data:text/html [plain](http://example.org)")
+
+        assertFalse(safe.contains("javascript:", ignoreCase = true))
+        assertFalse(safe.contains("data:", ignoreCase = true))
+        assertTrue("only https destinations survive as text", !safe.contains("http://example.org"))
+        assertTrue(safe.contains("plain"))
+    }
+
+    @Test
+    fun `text is hard capped and the stream reports truncation`() {
+        val acc = ChatTurnAccumulator()
+        repeat(100_000) { acc.apply(ChatStreamEvent.Delta("x")) }
+
+        assertEquals(CHAT_TEXT_MAX_CHARS, acc.state.text.length)
+        assertTrue(acc.state.truncated)
+    }
+
+    @Test
+    fun `incremental sanitizer caps a hostile 100k stream per chunk`() {
+        val stream = ChatTextStream()
+        repeat(100_000) { stream.append("<a") }
+
+        assertTrue(stream.truncated)
+        assertEquals(CHAT_TEXT_MAX_CHARS, stream.snapshot().length)
+    }
+
+    @Test
+    fun `resolver is default deny`() {
+        assertEquals(false, task(resolver = "some_new_resolver", taskType = "ask_user").isReadOnly)
+        assertEquals(true, task(resolver = "record_only", taskType = "mystery_card").isReadOnly)
+        assertEquals(true, task(resolver = null, taskType = "ask_user").isReadOnly)
+        assertEquals(false, task(resolver = null, taskType = "create_medication").isReadOnly)
+    }
+
+    @Test
     fun `citation targets are an allowlist`() {
         assertEquals(ChatCitationTarget.MEDICATIONS, citationTarget("get_medications"))
         assertEquals(ChatCitationTarget.BIOMARKERS, citationTarget("search_biomarkers"))
@@ -124,5 +161,19 @@ class ChatStreamTest {
                 """{"proposal_id":"p-ask","task_type":"ask_user","title":"Which period?","status":"proposed","proposed_payload":{"questions":[{"id":"q1","prompt":"Which period?","kind":"single_choice","required":true,"options":[{"value":"7d","label":"Last 7 days"},{"value":"30d","label":"Last 30 days"}]}]}}""",
             )
         return json.decodeFromJsonElement(ChatTaskWire.serializer(), frame)
+    }
+
+    private fun task(
+        resolver: String?,
+        taskType: String,
+    ): ChatTaskWire {
+        val obj =
+            kotlinx.serialization.json.buildJsonObject {
+                put("proposal_id", "p")
+                put("task_type", taskType)
+                put("status", "proposed")
+                resolver?.let { put("resolver", it) }
+            }
+        return json.decodeFromJsonElement(ChatTaskWire.serializer(), obj)
     }
 }

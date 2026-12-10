@@ -86,6 +86,15 @@
     <string name="chat_card_dismiss">Dismiss</string>
     <string name="chat_card_answer_hint">Your answer</string>
     <string name="chat_card_no_questions">No questions were provided.</string>
+    <string name="chat_truncated">The answer was truncated.</string>
+    <string name="chat_error_generic">Something went wrong — try again.</string>
+    <string name="chat_error_guard">That request could not be answered.</string>
+    <string name="chat_error_rate_limit">Too many requests — try again shortly.</string>
+    <string name="chat_error_auth">You don\'t have access to that action.</string>
+    <string name="chat_error_timeout">The answer took too long — try again.</string>
+    <string name="chat_error_connection">Couldn\'t reach the server.</string>
+    <string name="chat_error_conflict">That changed in the meantime — refresh and try again.</string>
+    <string name="chat_error_not_found">That conversation wasn\'t found.</string>
 
     <string name="home_syncing">Syncing… %1$d%%</string>
     <string name="home_up_to_date">Up to date</string>

@@ -171,6 +171,32 @@ class ChatScreenTest {
         }
     }
 
+    @Test
+    fun `error state renders localized copy, never server prose`() {
+        render(ChatUiState(error = ChatError.GENERIC, messages = listOf(ChatMessageUi("m1", "user", "hi"))))
+
+        composeRule.onNodeWithText("Something went wrong — try again.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a truncated answer shows the local notice`() {
+        render(
+            ChatUiState(
+                messages =
+                    listOf(
+                        ChatMessageUi(
+                            id = "m1",
+                            role = "assistant",
+                            text = "cut",
+                            truncated = true,
+                        ),
+                    ),
+            ),
+        )
+
+        composeRule.onNodeWithText("The answer was truncated.").assertIsDisplayed()
+    }
+
     private fun assistantWith(task: ChatTaskWire) =
         ChatMessageUi(
             id = "m1",

@@ -29,7 +29,7 @@ class BridgeChatGateway(
         json
             .decodeFromString(
                 ChatMessageEnvelope.serializer(),
-                client.requestText("GET", "/ai/sessions/$sessionId/messages"),
+                client.requestText("GET", "/ai/sessions/${checkedId(sessionId)}/messages"),
             ).data
             .reversed()
 
@@ -38,7 +38,7 @@ class BridgeChatGateway(
         val text =
             client.requestText(
                 "PATCH",
-                "/ai/sessions/$sessionId",
+                "/ai/sessions/${checkedId(sessionId)}",
                 json.encodeToString(JsonObject.serializer(), body).encodeToByteArray(),
             )
         val result = json.decodeFromString(ChatRenameResult.serializer(), text)
@@ -51,6 +51,7 @@ class BridgeChatGateway(
         status: String,
         finalPayload: JsonObject?,
     ) {
+        require(status == "confirmed" || status == "dismissed") { "invalid resolution status" }
         val body =
             buildJsonObject {
                 put("status", status)
@@ -58,7 +59,7 @@ class BridgeChatGateway(
             }
         client.requestText(
             "POST",
-            "/ai/sessions/$sessionId/tasks/$proposalId/resolve",
+            "/ai/sessions/${checkedId(sessionId)}/tasks/${checkedId(proposalId)}/resolve",
             json.encodeToString(JsonObject.serializer(), body).encodeToByteArray(),
         )
     }
@@ -83,7 +84,7 @@ class BridgeChatGateway(
         val body =
             buildJsonObject {
                 put("message", message)
-                sessionId?.let { put("session_id", it) }
+                sessionId?.let { put("session_id", checkedId(it)) }
             }
         return client.requestLines(
             "POST",
@@ -93,12 +94,22 @@ class BridgeChatGateway(
     }
 
     override fun resume(sessionId: String, messageId: String?): Flow<String> {
-        val body = buildJsonObject { messageId?.let { put("message_id", it) } }
+        val body = buildJsonObject { messageId?.let { put("message_id", checkedId(it)) } }
         return client.requestLines(
             "POST",
-            "/ai/sessions/$sessionId/resume",
+            "/ai/sessions/${checkedId(sessionId)}/resume",
             json.encodeToString(JsonObject.serializer(), body).encodeToByteArray(),
         )
+    }
+
+    private fun checkedId(value: String): String {
+        require(CANONICAL_UUID.matches(value)) { "invalid chat id" }
+        return value
+    }
+
+    companion object {
+        private val CANONICAL_UUID =
+            Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
     }
 }
 

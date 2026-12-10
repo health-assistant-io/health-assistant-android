@@ -76,6 +76,15 @@
     <string name="chat_card_dismiss">Απόρριψη</string>
     <string name="chat_card_answer_hint">Η απάντησή σας</string>
     <string name="chat_card_no_questions">Δεν δόθηκαν ερωτήσεις.</string>
+    <string name="chat_truncated">Η απάντηση περικόπηκε.</string>
+    <string name="chat_error_generic">Κάτι πήγε στραβά — δοκιμάστε ξανά.</string>
+    <string name="chat_error_guard">Δεν ήταν δυνατή η απάντηση σε αυτό το αίτημα.</string>
+    <string name="chat_error_rate_limit">Πάρα πολλά αιτήματα — δοκιμάστε ξανά σε λίγο.</string>
+    <string name="chat_error_auth">Δεν έχετε πρόσβαση σε αυτή την ενέργεια.</string>
+    <string name="chat_error_timeout">Η απάντηση άργησε πολύ — δοκιμάστε ξανά.</string>
+    <string name="chat_error_connection">Δεν ήταν δυνατή η σύνδεση με τον διακομιστή.</string>
+    <string name="chat_error_conflict">Η ενέργεια άλλαξε στο μεταξύ — ανανεώστε και δοκιμάστε ξανά.</string>
+    <string name="chat_error_not_found">Δεν βρέθηκε η συνομιλία.</string>
     <string name="home_syncing">Συγχρονισμός… %1$d%%</string>
     <string name="home_up_to_date">Ενημερωμένο</string>
     <string name="home_couldnt_sync">Κάποιες μετρήσεις δεν συγχρονίστηκαν</string>

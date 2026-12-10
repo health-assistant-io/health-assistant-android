@@ -11,6 +11,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BridgeChatGatewayTest {
+    private val sessionId = "11111111-1111-4111-8111-111111111111"
+    private val proposalId = "22222222-2222-4222-8222-222222222222"
+
     @Test
     fun `transcribe posts audio to the bridge transcribe route`() =
         runBlocking {
@@ -54,7 +57,7 @@ class BridgeChatGatewayTest {
                         ),
                 )
 
-            val rows = BridgeChatGateway(client).listMessages("s-1")
+            val rows = BridgeChatGateway(client).listMessages(sessionId)
 
             assertEquals(listOf("m1", "m2"), rows.map { it.id })
             assertEquals("second", rows[1].text)
@@ -80,14 +83,46 @@ class BridgeChatGatewayTest {
                 )
 
             BridgeChatGateway(client).resolveTask(
-                sessionId = "s-1",
-                proposalId = "p-1",
+                sessionId = sessionId,
+                proposalId = proposalId,
                 status = "confirmed",
                 finalPayload = AskUserCard.answersPayload(mapOf("q1" to AskUserCard.choiceAnswer("7d"))),
             )
 
             val (method, path) = requests.single()
             assertEquals("POST", method)
-            assertTrue(path.endsWith("/ai/sessions/s-1/tasks/p-1/resolve"))
+            assertTrue(path.endsWith("/ai/sessions/$sessionId/tasks/$proposalId/resolve"))
+        }
+
+    @Test
+    fun `rejects a non-uuid id before any signed request`() =
+        runBlocking {
+            var calls = 0
+            val client =
+                BridgeClient(
+                    baseUrl = "https://example.test",
+                    integrationId = "00000000-0000-0000-0000-000000000000",
+                    apiSecret = "test-secret-16chars!",
+                    client =
+                        HttpClient(
+                            MockEngine {
+                                calls++
+                                respond("{}", HttpStatusCode.OK)
+                            },
+                        ),
+                )
+            val gateway = BridgeChatGateway(client)
+
+            val failures =
+                listOf(
+                    runCatching { gateway.listMessages("s-1") },
+                    runCatching { gateway.renameSession("../escape", "x") },
+                    runCatching { gateway.resolveTask("s-1", proposalId, "confirmed") },
+                    runCatching { gateway.resume("../escape") },
+                    runCatching { gateway.streamChat("hi", "s-1") },
+                )
+
+            assertTrue(failures.all { it.exceptionOrNull() is IllegalArgumentException })
+            assertEquals("no request may be signed for an invalid id", 0, calls)
         }
 }

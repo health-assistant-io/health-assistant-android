@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.healthassistant.bridge.BridgeException
 import io.healthassistant.shared.chat.AskUserCard
+import io.healthassistant.shared.chat.CHAT_TEXT_MAX_CHARS
 import io.healthassistant.shared.chat.ChatCitationWire
 import io.healthassistant.shared.chat.ChatGateway
 import io.healthassistant.shared.chat.ChatMessageWire
@@ -13,6 +15,7 @@ import io.healthassistant.shared.chat.ChatStream
 import io.healthassistant.shared.chat.ChatStreamEvent
 import io.healthassistant.shared.chat.ChatTaskWire
 import io.healthassistant.shared.chat.ChatText
+import io.healthassistant.shared.chat.ChatTextStream
 import io.healthassistant.shared.chat.ChatTurnAccumulator
 import io.healthassistant.shared.chat.ChatTurnState
 import io.healthassistant.shared.data.repository.ConnectivityProvider
@@ -34,8 +37,22 @@ data class ChatMessageUi(
     val citations: List<ChatCitationWire> = emptyList(),
     val tasks: List<ChatTaskWire> = emptyList(),
     val streaming: Boolean = false,
+    val truncated: Boolean = false,
 ) {
     val isUser: Boolean get() = role == "user"
+}
+
+/** Stable local error classes. Server prose is never carried into the UI. */
+enum class ChatError {
+    OFFLINE,
+    GUARD,
+    RATE_LIMIT,
+    AUTH,
+    TIMEOUT,
+    CONNECTION,
+    CONFLICT,
+    NOT_FOUND,
+    GENERIC,
 }
 
 data class ChatUiState(
@@ -46,7 +63,7 @@ data class ChatUiState(
     val draft: String = "",
     val streaming: Boolean = false,
     val offline: Boolean = false,
-    val error: String? = null,
+    val error: ChatError? = null,
     val loadingHistory: Boolean = false,
     val recording: Boolean = false,
     val transcribing: Boolean = false,
@@ -54,10 +71,10 @@ data class ChatUiState(
 )
 
 /**
- * Native AI chat (W2.5). It renders only read-only `ask_user` cards as
- * resolvable; every write card is a preview whose action is the web hand-off.
- * Model text is sanitized before it reaches the UI, and no user-supplied or
- * model-supplied URL is ever launched from this screen.
+ * Native AI chat. It renders only read-only `ask_user` cards as resolvable;
+ * every write card is a preview whose action is the web hand-off. Assistant
+ * text is sanitized chunk-by-chunk on the collecting coroutine, capped at
+ * [CHAT_TEXT_MAX_CHARS], and no model-supplied URL is ever launched.
  */
 class ChatViewModel(
     private val gateway: ChatGateway,
@@ -120,7 +137,7 @@ class ChatViewModel(
                         )
                     }
                 }.onFailure { error ->
-                    _state.update { it.copy(loadingHistory = false, error = error.messageOrDefault()) }
+                    _state.update { it.copy(loadingHistory = false, error = error.toChatError()) }
                 }
         }
     }
@@ -141,7 +158,7 @@ class ChatViewModel(
                                 },
                         )
                     }
-                }.onFailure { error -> _state.update { it.copy(error = error.messageOrDefault()) } }
+                }.onFailure { error -> _state.update { it.copy(error = error.toChatError()) } }
         }
     }
 
@@ -174,7 +191,8 @@ class ChatViewModel(
     /**
      * Record a read-only card's answer. This is the only HITL resolution path:
      * a write card returns immediately and is never sent over the bridge (the
-     * server refuses it with 403 `hitl_write_forbidden`).
+     * server refuses it with a typed authorization error). The read-only test
+     * is an explicit allowlist, so an unknown card is a preview by default.
      */
     fun resolveReadOnly(
         task: ChatTaskWire,
@@ -196,7 +214,7 @@ class ChatViewModel(
                 _state.update { it.copy(writingAnswer = false) }
                 resumeAfterHitl(sessionId)
             }.onFailure { error ->
-                _state.update { it.copy(writingAnswer = false, error = error.messageOrDefault()) }
+                _state.update { it.copy(writingAnswer = false, error = error.toChatError()) }
             }
         }
     }
@@ -209,7 +227,7 @@ class ChatViewModel(
                 .onSuccess {
                     markTask(task.proposalId, "dismissed")
                     resumeAfterHitl(sessionId)
-                }.onFailure { error -> _state.update { it.copy(error = error.messageOrDefault()) } }
+                }.onFailure { error -> _state.update { it.copy(error = error.toChatError()) } }
         }
     }
 
@@ -233,7 +251,7 @@ class ChatViewModel(
                         )
                     }
                 }.onFailure { error ->
-                    _state.update { it.copy(transcribing = false, error = error.messageOrDefault()) }
+                    _state.update { it.copy(transcribing = false, error = error.toChatError()) }
                 }
         }
     }
@@ -256,24 +274,37 @@ class ChatViewModel(
         val job =
             viewModelScope.launch(start = CoroutineStart.LAZY) {
                 val accumulator = ChatTurnAccumulator()
+                val textStream = ChatTextStream()
                 try {
                     lines.collect { line ->
                         val event = ChatStream.parseLine(line) ?: return@collect
-                        accumulator.apply(event)
+                        when (event) {
+                            is ChatStreamEvent.Delta -> {
+                                if (textStream.append(event.text)) {
+                                    renderTurn(accumulator.state, assistantId, textStream)
+                                }
+                            }
+                            else -> {
+                                accumulator.apply(event)
+                                renderTurn(accumulator.state, assistantId, textStream)
+                            }
+                        }
                         if (event is ChatStreamEvent.Session) {
                             _state.update { it.copy(activeSessionId = event.sessionId) }
                         }
-                        renderTurn(accumulator.state, assistantId)
+                        if (event is ChatStreamEvent.FlowFailed) {
+                            _state.update { it.copy(error = event.code.toChatError()) }
+                        }
                         if (event is ChatStreamEvent.FlowFinished) refreshSessions()
                     }
                 } catch (cancelled: CancellationException) {
-                    renderTurn(accumulator.state, assistantId)
+                    renderTurn(accumulator.state, assistantId, textStream)
                     throw cancelled
                 } catch (error: Exception) {
                     _state.update {
                         it.copy(
                             offline = !connectivity.isOnline(),
-                            error = error.messageOrDefault(),
+                            error = error.toChatError(),
                         )
                     }
                 } finally {
@@ -283,7 +314,15 @@ class ChatViewModel(
                             streaming = if (stillOurs) false else current.streaming,
                             messages =
                                 current.messages.map { message ->
-                                    if (message.id == assistantId) message.copy(streaming = false) else message
+                                    if (message.id == assistantId) {
+                                        message.copy(
+                                            text = textStream.snapshot(),
+                                            truncated = textStream.truncated,
+                                            streaming = false,
+                                        )
+                                    } else {
+                                        message
+                                    }
                                 },
                         )
                     }
@@ -296,7 +335,9 @@ class ChatViewModel(
     private fun renderTurn(
         turn: ChatTurnState,
         assistantId: String,
+        textStream: ChatTextStream,
     ) {
+        val text = textStream.snapshot()
         _state.update { current ->
             current.copy(
                 messages =
@@ -305,10 +346,11 @@ class ChatViewModel(
                             message
                         } else {
                             message.copy(
-                                text = ChatText.sanitize(turn.text),
+                                text = text,
                                 citations = turn.citations,
                                 tasks = turn.tasks,
                                 streaming = !turn.finished,
+                                truncated = textStream.truncated,
                             )
                         }
                     },
@@ -335,18 +377,39 @@ class ChatViewModel(
         }
     }
 
-    private fun ChatMessageWire.toUi(): ChatMessageUi =
-        ChatMessageUi(
+    private fun ChatMessageWire.toUi(): ChatMessageUi {
+        val raw = text
+        return ChatMessageUi(
             id = id.ifBlank { nextLocalId() },
             role = role,
-            text = ChatText.sanitize(text),
+            text = ChatText.sanitize(raw),
             citations = citations,
             tasks = tasks,
+            truncated = raw.length > CHAT_TEXT_MAX_CHARS,
         )
+    }
 
     private fun nextLocalId(): String = "local-${localId++}"
 
-    private fun Throwable.messageOrDefault(): String = message ?: "chat_failed"
+    private fun String?.toChatError(): ChatError =
+        when (this) {
+            "guard" -> ChatError.GUARD
+            "rate_limit" -> ChatError.RATE_LIMIT
+            "auth" -> ChatError.AUTH
+            "timeout" -> ChatError.TIMEOUT
+            "connection" -> ChatError.CONNECTION
+            else -> ChatError.GENERIC
+        }
+
+    private fun Throwable.toChatError(): ChatError =
+        when {
+            !connectivity.isOnline() -> ChatError.OFFLINE
+            this is BridgeException && code == "hitl_conflict" -> ChatError.CONFLICT
+            this is BridgeException && code == "turn_conflict" -> ChatError.CONFLICT
+            this is BridgeException && statusCode == 401 -> ChatError.AUTH
+            this is BridgeException && statusCode == 404 -> ChatError.NOT_FOUND
+            else -> ChatError.GENERIC
+        }
 
     companion object {
         fun factory(

@@ -12,6 +12,10 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+/** Upper bound for one assistant turn's rendered text. Keeps memory and
+ *  per-frame UI work bounded even if the model streams without end. */
+const val CHAT_TEXT_MAX_CHARS: Int = 64_000
+
 /**
  * Local wire DTOs for the bridge `/ai` chat contract. Deliberately local
  * (`@Serializable`, matched against the server response) rather than a
@@ -43,20 +47,32 @@ data class ChatTaskWire(
     val context: JsonObject? = null,
     @SerialName("created_at") val createdAt: String? = null,
     val resolved: ChatResolvedWire? = null,
+    val resolver: String? = null,
 ) {
     /**
-     * Only the `ask_user` card is read-only over the bridge. The server's
-     * the bridge guard allows just the `record_only` resolver
-     * (`HITL_BRIDGE_READ_ONLY_RESOLVERS`); every other card is a preview and
-     * must be approved in the web app.
+     * Default-deny: a card is resolvable from the app only when the server
+     * names an explicitly allowlisted read-only resolver, or (for servers that
+     * do not send a resolver) when its task type is the one read-only card
+     * kind. Anything else — including an unknown resolver value — is a
+     * preview that must be approved in the web app.
      */
-    val isReadOnly: Boolean get() = taskType == READ_ONLY_TASK_TYPE
+    val isReadOnly: Boolean
+        get() {
+            val declared = resolver
+            return if (declared != null) declared in READ_ONLY_RESOLVERS else taskType in READ_ONLY_TASK_TYPES
+        }
 
     val isProposed: Boolean get() = status == STATUS_PROPOSED
 
     companion object {
         const val READ_ONLY_TASK_TYPE = "ask_user"
         const val STATUS_PROPOSED = "proposed"
+
+        /** The only resolver the bridge credential may answer for. */
+        val READ_ONLY_RESOLVERS = setOf("record_only")
+
+        /** The only task type that is read-only on servers without a resolver. */
+        val READ_ONLY_TASK_TYPES = setOf(READ_ONLY_TASK_TYPE)
     }
 }
 
@@ -196,9 +212,12 @@ data class ChatTurnState(
     val interrupted: Boolean = false,
     val finished: Boolean = false,
     val failure: ChatStreamEvent.FlowFailed? = null,
+    val truncated: Boolean = false,
 )
 
-/** Ordered fold of one streamed turn. Tokens accumulate in arrival order. */
+/** Ordered fold of one streamed turn. Tokens accumulate in arrival order,
+ *  hard-capped at [CHAT_TEXT_MAX_CHARS] so an endless stream cannot grow
+ *  memory or per-frame work without bound. */
 class ChatTurnAccumulator {
     var state: ChatTurnState = ChatTurnState()
         private set
@@ -207,19 +226,23 @@ class ChatTurnAccumulator {
         state =
             when (event) {
                 is ChatStreamEvent.Session -> state.copy(sessionId = event.sessionId)
-                is ChatStreamEvent.Delta -> state.copy(text = state.text + event.text)
+                is ChatStreamEvent.Delta -> appendText(event.text)
                 is ChatStreamEvent.Citation ->
-                    if (state.citations.any { it.source == event.source }) {
+                    if (state.citations.any { it.source == event.source } || state.citations.size >= MAX_CITATIONS) {
                         state
                     } else {
                         state.copy(citations = state.citations + ChatCitationWire(source = event.source))
                     }
                 is ChatStreamEvent.Task ->
-                    state.copy(
-                        tasks =
-                            state.tasks.filterNot { it.proposalId == event.task.proposalId } +
-                                event.task,
-                    )
+                    if (state.tasks.none { it.proposalId == event.task.proposalId } && state.tasks.size >= MAX_TASKS) {
+                        state
+                    } else {
+                        state.copy(
+                            tasks =
+                                state.tasks.filterNot { it.proposalId == event.task.proposalId } +
+                                    event.task,
+                        )
+                    }
                 ChatStreamEvent.Interrupt -> state.copy(interrupted = true)
                 is ChatStreamEvent.FlowFinished -> state.copy(finished = true)
                 is ChatStreamEvent.FlowFailed -> state.copy(finished = true, failure = event)
@@ -232,36 +255,126 @@ class ChatTurnAccumulator {
         state = state.copy(tasks = state.tasks.map { if (it.proposalId == task.proposalId) task else it })
         return state
     }
+
+    private fun appendText(delta: String): ChatTurnState {
+        if (state.text.length >= CHAT_TEXT_MAX_CHARS) {
+            return state.copy(truncated = true)
+        }
+        val room = CHAT_TEXT_MAX_CHARS - state.text.length
+        val appended = if (delta.length <= room) delta else delta.take(room)
+        return state.copy(
+            text = state.text + appended,
+            truncated = state.truncated || appended.length < delta.length,
+        )
+    }
+
+    companion object {
+        private const val MAX_CITATIONS = 50
+        private const val MAX_TASKS = 20
+    }
 }
 
 /**
- * Model output is untrusted. Assistant text is never rendered as HTML and
- * never becomes a clickable span: `<script>`/`<style>` blocks and tags are
- * removed, and Markdown links are flattened to plain text. Only HTTP(S) URLs
- * survive, as inert text; `javascript:`, `intent:`, `file:` and every other
- * scheme are dropped.
+ * Assistant text is always rendered as plain text — never HTML and never a
+ * clickable span. Each transport chunk is sanitized independently: script and
+ * style blocks are removed, other tags are stripped, Markdown links are
+ * flattened to their label, only `https` destinations survive (as inert
+ * text), and bare unsafe URI schemes (`javascript:`, `data:`, …) are
+ * replaced. A markup construct split across two transport chunks can surface
+ * as literal text, which stays inert because rendering adds no markup or
+ * spans.
  */
 object ChatText {
-    private val scriptBlock = Regex("(?is)<(script|style)\\b[^>]*>.*?</\\1>")
-    private val htmlTag = Regex("(?is)</?[a-z][^>]*>")
+    private val htmlTag = Regex("(?is)</?[a-z][^<>]{0,200}>")
     private val markdownImage = Regex("!\\[([^\\]]*)]\\(((?:[^()\\s]|\\([^()]*\\)){0,500})\\)")
     private val markdownLink = Regex("\\[([^\\]]{0,300})]\\(((?:[^()\\s]|\\([^()]*\\)){0,500})\\)")
+    private val unsafeScheme = Regex("(?i)\\b(javascript|data|vbscript|file|intent|about|chrome|content):(\\S)")
+    private val runsOfSpaces = Regex("[ \\t]{2,}")
 
-    fun sanitize(raw: String): String {
-        var text = scriptBlock.replace(raw, " ")
+    fun sanitize(raw: String): String = sanitizeChunk(raw.take(CHAT_TEXT_MAX_CHARS)).trim()
+
+    fun sanitizeChunk(raw: String): String {
+        var text = stripScriptBlocks(raw)
         text = htmlTag.replace(text, " ")
         text = markdownImage.replace(text) { it.groupValues[1] }
         text = markdownLink.replace(text) { match ->
             val label = match.groupValues[1]
             val url = match.groupValues[2]
-            if (isSafeHttpUrl(url)) "$label ($url)" else label
+            if (isSafeLinkUrl(url)) "$label ($url)" else label
         }
-        return text.replace(Regex("[ \\t]{2,}"), " ").trim()
+        text = unsafeScheme.replace(text) { match -> "blocked:${match.groupValues[2]}" }
+        return runsOfSpaces.replace(text, " ")
     }
 
-    fun isSafeHttpUrl(url: String): Boolean {
-        val lower = url.trim().lowercase()
-        return lower.startsWith("https://") || lower.startsWith("http://")
+    fun isSafeLinkUrl(url: String): Boolean = url.trim().lowercase().startsWith("https://")
+
+    private fun stripScriptBlocks(input: String): String {
+        val lower = input.lowercase()
+        val output = StringBuilder(input.length)
+        var cursor = 0
+        while (cursor < input.length) {
+            val script = lower.indexOf("<script", cursor)
+            val style = lower.indexOf("<style", cursor)
+            val open =
+                when {
+                    script < 0 -> style
+                    style < 0 -> script
+                    else -> minOf(script, style)
+                }
+            if (open < 0) {
+                output.append(input, cursor, input.length)
+                break
+            }
+            output.append(input, cursor, open)
+            val closing = if (lower.startsWith("<script", open)) "</script" else "</style"
+            val close = lower.indexOf(closing, open)
+            if (close < 0) break
+            val end = input.indexOf('>', close)
+            cursor = if (end < 0) input.length else end + 1
+        }
+        return output.toString()
+    }
+}
+
+/**
+ * Append-only sanitized transcript for one streamed turn. Each transport
+ * chunk is cleaned once, so the per-delta cost depends on the chunk, not on
+ * the total answer. [snapshot] is O(n) and callers should publish it at a
+ * throttled cadence (first chunk, every [SNAPSHOT_EVERY_CHARS], and at the
+ * end), never on every token.
+ */
+class ChatTextStream {
+    private val output = StringBuilder()
+    private var charsSinceSnapshot = 0
+
+    var truncated: Boolean = false
+        private set
+
+    fun append(delta: String): Boolean {
+        if (truncated && output.length >= CHAT_TEXT_MAX_CHARS) return false
+        val chunk = if (delta.length > CHAT_TEXT_MAX_CHARS) delta.take(CHAT_TEXT_MAX_CHARS) else delta
+        val cleaned = ChatText.sanitizeChunk(chunk)
+        if (chunk.length < delta.length) truncated = true
+        val room = CHAT_TEXT_MAX_CHARS - output.length
+        if (cleaned.length > room) {
+            output.append(cleaned, 0, room.coerceAtLeast(0))
+            truncated = true
+        } else {
+            output.append(cleaned)
+        }
+        charsSinceSnapshot += cleaned.length
+        val firstChunk = output.length == cleaned.length
+        if (truncated || firstChunk || charsSinceSnapshot >= SNAPSHOT_EVERY_CHARS) {
+            charsSinceSnapshot = 0
+            return true
+        }
+        return false
+    }
+
+    fun snapshot(): String = output.toString()
+
+    companion object {
+        const val SNAPSHOT_EVERY_CHARS = 256
     }
 }
 

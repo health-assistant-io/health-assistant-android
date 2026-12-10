@@ -1,5 +1,6 @@
 package io.healthassistant.android.chat
 
+import io.healthassistant.shared.chat.CHAT_TEXT_MAX_CHARS
 import io.healthassistant.shared.chat.ChatGateway
 import io.healthassistant.shared.chat.ChatMessageWire
 import io.healthassistant.shared.chat.ChatSessionWire
@@ -210,6 +211,58 @@ class ChatViewModelTest {
             assertFalse(text.contains("script", ignoreCase = true))
             assertEquals("click Hello", text)
             assertNull(vm.state.value.error)
+        }
+
+    @Test
+    fun `server failure is mapped to a local error and never keeps prose`() =
+        runTest(dispatcher) {
+            val gateway =
+                FakeChatGateway(
+                    streamLines =
+                        listOf(
+                            """data: {"event":"session","session_id":"s-1"}""",
+                            """data: {"event":"delta","text":"partial"}""",
+                            """data: {"event":"flow_failed","retryable":true,"code":"rate_limit","message":"Click http://evil.example now"}""",
+                        ),
+                )
+            val vm = ChatViewModel(gateway, ConnectivityProvider { true })
+            advanceUntilIdle()
+            vm.updateDraft("hi")
+            vm.send()
+            advanceUntilIdle()
+
+            assertEquals(ChatError.RATE_LIMIT, vm.state.value.error)
+            assertEquals(
+                "partial",
+                vm.state.value.messages
+                    .last()
+                    .text,
+            )
+        }
+
+    @Test
+    fun `an oversized answer is hard capped and marked truncated`() =
+        runTest(dispatcher) {
+            val gateway =
+                FakeChatGateway(
+                    streamLines =
+                        listOf(
+                            """data: {"event":"session","session_id":"s-1"}""",
+                            """data: {"event":"delta","text":"${"x".repeat(100_000)}"}""",
+                            """data: {"event":"flow_finished"}""",
+                        ),
+                )
+            val vm = ChatViewModel(gateway, ConnectivityProvider { true })
+            advanceUntilIdle()
+            vm.updateDraft("hi")
+            vm.send()
+            advanceUntilIdle()
+
+            val assistant =
+                vm.state.value.messages
+                    .last()
+            assertEquals(CHAT_TEXT_MAX_CHARS, assistant.text.length)
+            assertTrue(assistant.truncated)
         }
 
     private class FakeChatGateway(

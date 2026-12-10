@@ -22,6 +22,7 @@ class VoiceRecorder(
 
     fun start(): Boolean {
         cancel()
+        sweepStaleRecordings()
         val file = File.createTempFile("ha-voice-", ".m4a", context.cacheDir)
         val created =
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
@@ -77,5 +78,13 @@ class VoiceRecorder(
         recorder = null
         output?.delete()
         output = null
+    }
+
+    private fun sweepStaleRecordings() {
+        runCatching {
+            context.cacheDir
+                .listFiles { file -> file.isFile && file.name.startsWith("ha-voice-") }
+                ?.forEach { stale -> stale.delete() }
+        }
     }
 }
