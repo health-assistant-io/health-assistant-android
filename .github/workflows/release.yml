@@ -20,7 +20,7 @@ jobs:
       # Pinned to the same core release as ci.yml so a release builds against
       # exactly the SDK the gate validated.
       - name: Clone the sibling core/ repo (bridge Kotlin SDK, pinned)
-        run: git clone --depth 1 --branch v0.14.0-rc.6 https://github.com/health-assistant-io/health-assistant.git "$GITHUB_WORKSPACE/../core"
+        run: git clone --depth 1 --branch v0.15.0-rc.1 https://github.com/health-assistant-io/health-assistant.git "$GITHUB_WORKSPACE/../core"
 
       - uses: actions/setup-java@v6
         with:
