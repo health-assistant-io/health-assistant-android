@@ -86,6 +86,15 @@ Three widgets, all reading your saved (offline) data:
   reminds at its own times (time of day, weekdays, or every N days) for as
   long as the prescription runs; "only when needed" medications never remind.
   The next dose and the schedule are shown and edited on the medication itself.
+- **Adherence and a printable dose list** — each medication shows taken,
+  skipped and missed doses for the last 7 and 30 days, with a percentage (a
+  scheduled dose with no entry is missed after 60 minutes; "only when needed"
+  medications show a taken count instead). "Share dose list" exports the actual
+  taken/skipped doses of the last 30 days as plain text through the Android
+  share sheet.
+- **Supply tracking** — optionally record how many doses you have and a
+  low-supply threshold; a local notification fires once when the estimate
+  reaches it. This is stored only on this device (no server field yet).
 - Push delivery via UnifiedPush when a distributor app is installed.
 
 ## Simple vs Advanced

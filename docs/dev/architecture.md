@@ -355,6 +355,32 @@ per (occurrence, action, snooze target) and the same rule. A drain reclaims
 `IN_FLIGHT` outbox items whose 5-minute claim lease expired, so a process death
 mid-send cannot strand any queued mutation.
 
+**Adherence (W2.2.3).** The medication detail shows 7- and 30-day adherence. The
+**scheduled** count comes from the record-derived schedule
+(`MedicationSchedules.occurrencesBetween`), never from the dose rows, so a day
+with no tap is still a missed dose. Taken/skipped come from the ledger with the
+same `DoseLedger.occurrenceState` rule as everywhere else. A scheduled
+occurrence is **missed** once 60 minutes (the W2.3 escalation grace) have passed
+with no taken/skipped row; a dose still inside that grace is "pending" and is
+not yet judged. The percentage is taken/scheduled, rounded half-up. A PRN
+(`asNeeded`) medication has no schedule, so it is excluded from the percentage
+and shown only as "as needed · N taken". A future prescription start or a course
+that ended before the window contributes no scheduled doses. "Share dose list"
+renders the actual taken/skipped occurrences of the last 30 days (action time,
+medication, status) as plain text through the Android share sheet — the same
+content the screen already shows, no network and no logging.
+
+**Supply (W2.2.4).** A medication can carry an optional supply count and a
+user-set low-supply threshold. There is **no server field for this yet**, so it
+is stored only on the device in the Room `medication_supply` table (v10 → v11
+migration) and is never sent to the bridge. The estimate is the user's count at
+the moment they saved it minus every *taken* occurrence since (one dose = one
+unit, floored at zero); skipped and snoozed doses do not consume a unit. After a
+Taken action the app checks the estimate and posts one local notification on the
+`ha_medication` channel when it reaches the threshold; a new count resets the
+"already reminded" marker. The follow-up is a server-side supply field (and
+caregiver visibility) once the bridge contract carries one.
+
 **Channel coexistence.** Local reminders default **on** once the install has an
 active bridge binding (the server suppresses its own `MEDICATION_REMINDER` for an
 app-bound patient, so a default-off toggle would mean no reminder at all); the

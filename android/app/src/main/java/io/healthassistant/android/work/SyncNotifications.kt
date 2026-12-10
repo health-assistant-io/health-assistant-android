@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import io.healthassistant.android.HAApplication
 import io.healthassistant.android.R
 
 /** Local sync notifications (R8: friendly copy). No FCM — posted from the
@@ -17,6 +18,7 @@ object SyncNotifications {
     private const val NOTIF_ID_DEAD = 1001
     private const val NOTIF_ID_SUCCESS = 1002
     private const val NOTIF_ID_DOSE_FAILED = 1003
+    private const val NOTIF_ID_LOW_SUPPLY = 1004
 
     fun createChannel(context: Context) {
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -58,6 +60,25 @@ object SyncNotifications {
                 .setAutoCancel(true)
                 .build()
         runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID_DOSE_FAILED, notif) }
+    }
+
+    /** W2.2.4 — a local low-supply reminder on the medication channel; one per crossing. */
+    @SuppressLint("MissingPermission")
+    fun postLowSupply(
+        context: Context,
+        remaining: Int,
+    ) {
+        val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (mgr.getNotificationChannel(HAApplication.CHANNEL_MEDICATION) == null) return
+        val notif =
+            NotificationCompat
+                .Builder(context, HAApplication.CHANNEL_MEDICATION)
+                .setSmallIcon(android.R.drawable.stat_notify_error)
+                .setContentTitle(context.getString(R.string.supply_low_title))
+                .setContentText(context.getString(R.string.supply_low_body, remaining))
+                .setAutoCancel(true)
+                .build()
+        runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID_LOW_SUPPLY, notif) }
     }
 
     @SuppressLint("MissingPermission")

@@ -92,7 +92,7 @@ class CacheMigrationTest {
                 Room
                     .databaseBuilder(context, ObservationDatabase::class.java, DB_NAME)
                     .allowMainThreadQueries()
-                    .addMigrations(CacheMigrations.MIGRATION_9_10)
+                    .addMigrations(CacheMigrations.MIGRATION_9_10, CacheMigrations.MIGRATION_10_11)
                     .build()
             try {
                 assertEquals(1, room.cacheDao().rowCount(ACTIVE))
@@ -135,6 +135,7 @@ class CacheMigrationTest {
                 Room
                     .databaseBuilder(context, ObservationDatabase::class.java, DB_NAME_10)
                     .allowMainThreadQueries()
+                    .addMigrations(CacheMigrations.MIGRATION_10_11)
                     .build()
             try {
                 room.doseEventDao().upsert(
@@ -163,9 +164,44 @@ class CacheMigrationTest {
             }
         }
 
+    @Test
+    fun migrate_10_to_11_adds_the_device_local_supply_table() =
+        runTest {
+            val db = helper.createDatabase(DB_NAME_11, 10)
+            db.close()
+
+            helper.runMigrationsAndValidate(DB_NAME_11, 11, true, CacheMigrations.MIGRATION_10_11)
+
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val room =
+                Room
+                    .databaseBuilder(context, ObservationDatabase::class.java, DB_NAME_11)
+                    .allowMainThreadQueries()
+                    .build()
+            try {
+                room.supplyDao().upsert(
+                    MedicationSupplyEntity(
+                        connectionId = ACTIVE,
+                        medicationId = "med-1",
+                        supplyCount = 20,
+                        lowThreshold = 5,
+                        countedAtMs = 1_000L,
+                        notifiedAtMs = null,
+                    ),
+                )
+                val stored = room.supplyDao().get(ACTIVE, "med-1")!!
+                assertEquals(20, stored.supplyCount)
+                assertEquals(5, stored.lowThreshold)
+                assertEquals("supply is connection scoped", null, room.supplyDao().get("someone-else", "med-1"))
+            } finally {
+                room.close()
+            }
+        }
+
     private companion object {
         const val DB_NAME = "migration-test.db"
         const val DB_NAME_10 = "migration-dose-test.db"
+        const val DB_NAME_11 = "migration-supply-test.db"
         const val ACTIVE = "active-integration"
     }
 }
