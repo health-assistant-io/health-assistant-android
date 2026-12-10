@@ -11,10 +11,11 @@ import kotlin.time.Instant
 
 /*
  * The dose ledger is append-only and truthful, one synced row per
- * (occurrence, action). `client_uuid = dose-<medication>-<scheduledAtMs>-<status>`
- * so a Snoozed and a later Taken for the same occurrence are two rows (both
- * synced, each deduped individually on retry); repeating the same action is a
- * duplicate. The final state of an occurrence is the newest row's status, and
+ * (occurrence, action) — and per snooze target. `client_uuid` is
+ * `dose-<medication>-<scheduledAtMs>-<status>`, with `-<snoozedUntilMs>`
+ * appended for a snooze, so a Snoozed and a later Taken for the same occurrence
+ * (and two snoozes to different targets) are distinct rows, each deduped on
+ * retry. The final state of an occurrence is the newest row's status, and
  * "taken if any taken row exists" — the same rule the server and the offline
  * display use (`DoseLedger.occurrenceState`).
  */
@@ -109,17 +110,22 @@ object DoseEventBodies {
 }
 
 /**
- * The one outbox id / `client_uuid` for a (occurrence, action), shared by every
- * surface that can report it (notification action and detail sheet) and stable
- * across retries. The action is part of the key so a snooze and a later taken
- * for the same occurrence are two truthful rows; repeating the same action is a
- * duplicate.
+ * The one outbox id / `client_uuid` for a (occurrence, action) — and, for a
+ * snooze, its target. Shared by every surface that can report it (notification
+ * action and detail sheet) and stable across retries. The action is part of the
+ * key so a snooze and a later taken for the same occurrence are two truthful
+ * rows; the snooze target is part of the key so re-snoozing to a different time
+ * is a new row while a retry of the same snooze is a duplicate.
  */
 fun doseClientUuid(
     medicationId: String,
     scheduledAtMs: Long,
     action: DoseAction,
-): String = "dose-$medicationId-$scheduledAtMs-${action.wire}"
+    snoozedUntilMs: Long? = null,
+): String {
+    val base = "dose-$medicationId-$scheduledAtMs-${action.wire}"
+    return if (action == DoseAction.SNOOZED && snoozedUntilMs != null) "$base-$snoozedUntilMs" else base
+}
 
 /** Local sync state of a mirrored dose row (the outbox is the truth). */
 enum class DoseSyncState {

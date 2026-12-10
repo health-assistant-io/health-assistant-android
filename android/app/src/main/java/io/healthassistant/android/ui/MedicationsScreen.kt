@@ -37,6 +37,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -68,9 +69,10 @@ import io.healthassistant.shared.data.repository.ClinicalRecordRepository
 import io.healthassistant.shared.data.repository.ConnectivityProvider
 import io.healthassistant.shared.doses.DoseAction
 import io.healthassistant.shared.doses.DoseSyncState
-import io.healthassistant.shared.doses.doseClientUuid
 import io.healthassistant.shared.reminders.DoseTime
 import io.healthassistant.shared.reminders.MedicationSchedule
+import io.healthassistant.shared.reminders.MedicationSchedules
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
@@ -97,8 +99,11 @@ fun MedicationsRoute(
     val context = LocalContext.current
     val queue = remember(client) { queueProvider.forClient(client) }
     val caches = remember(client) { RoomCaches(db, client.integrationId) }
-    val doseActions = remember(client) { DoseActionService.forConnection(queue, db.doseEventDao(), client.integrationId) }
-    val zone = remember { MedicationReminderResync.reminderZone() }
+    val doseActions =
+        remember(client) {
+            DoseActionService.forConnection(queue, db.doseEventDao(), client.integrationId, context)
+        }
+    val zone = MedicationReminderResync.reminderZone()
     val scope = rememberCoroutineScope()
     val repo =
         remember(client) {
@@ -132,7 +137,7 @@ fun MedicationsRoute(
         },
         onDoseAction = { id, scheduledAtMs, action ->
             scope.launch {
-                val row = doseActions.record(id, scheduledAtMs, action, clientUuid = doseClientUuid(id, scheduledAtMs, action))
+                val row = doseActions.record(id, scheduledAtMs, action)
                 if (row.syncState == DoseSyncState.DEAD_LETTER) {
                     Toast.makeText(context, R.string.dose_action_failed_body, Toast.LENGTH_LONG).show()
                 }
@@ -162,6 +167,14 @@ fun MedicationsScreen(
     var pendingDelete by remember { mutableStateOf<Medication?>(null) }
     var selected by remember { mutableStateOf<Medication?>(null) }
     var editingSchedule by remember { mutableStateOf<Medication?>(null) }
+    // W2.2 — the due occurrence moves out of the 6 h window while the sheet is
+    // open; re-derive on a minute tick so the actions do not go stale.
+    val now by produceState(initialValue = Clock.System.now()) {
+        while (true) {
+            delay(60_000L)
+            value = Clock.System.now()
+        }
+    }
     val mutationMessage = state.mutationIssue?.let { stringResource(it.messageRes()) }
 
     Scaffold(
@@ -311,12 +324,8 @@ fun MedicationsScreen(
         val schedule = state.schedules[med.id]
         val saving = med.id in state.pendingSchedules
         val nextDose = state.nextDoses[med.id]
-        val dueDose = state.dueDoses[med.id]
-        val today =
-            Clock.System
-                .now()
-                .toLocalDateTime(zone)
-                .date
+        val dueDose = state.schedules[med.id]?.let { MedicationSchedules.mostRecentDose(now, zone, it) }
+        val today = now.toLocalDateTime(zone).date
         val nextDoseLabel =
             nextDose?.let { next ->
                 val time = next.dose.wire

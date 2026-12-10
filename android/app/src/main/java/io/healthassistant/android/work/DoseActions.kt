@@ -12,16 +12,16 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.healthassistant.android.data.DoseActionService
-import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.shared.doses.DoseAction
 import io.healthassistant.shared.doses.DoseSyncState
-import io.healthassistant.shared.doses.doseClientUuid
 
 /**
  * W2.2 fix 1 — the pure snooze policy: a Snoozed action with a future
  * `snoozed_until` arms a reminder at that instant while keeping the original
  * occurrence as `scheduled_at`; Taken/Skipped cancel any pending snooze. Pure so
- * it is JVM-tested without WorkManager.
+ * it is JVM-tested without WorkManager. Invoked from
+ * [io.healthassistant.android.data.DoseActionService.record], the choke point
+ * every surface (notification and detail sheet) goes through.
  */
 object DoseReminderPolicy {
     data class SnoozeArm(
@@ -44,27 +44,32 @@ object DoseReminderPolicy {
 }
 
 /**
+ * W2.2 fix 2 — a failed enqueue must keep the reminder on screen so the tap can
+ * be retried; only a successfully enqueued action dismisses it.
+ */
+object DoseActionDelivery {
+    fun shouldCancelNotification(enqueued: Boolean): Boolean = enqueued
+}
+
+/**
  * W2.2.2 — the notification-action vocabulary shared by the reminder
  * notification, its [DoseActionReceiver] and the [DoseActionWorker].
  *
  * A notification action must not write inline (a broadcast has seconds to
  * return), so the receiver enqueues a worker; the worker writes through the
- * durable outbox and asks the existing sync pass to drain it. The client UUID is
- * derived from `(medication, dose instant, action)`, so a duplicated delivery of
- * the same pending intent is the *same* outbox id and therefore one row — the
- * server answers 200 with the row it already has (W2.2.3).
+ * durable outbox and asks the existing sync pass to drain it. The outbox id is
+ * derived inside [DoseActionService.record] from
+ * `(medication, occurrence, action, snooze target)`, so the notification and the
+ * sheet agree and a replay is one row (the server answers 200).
  */
 object DoseActionIntents {
     const val EXTRA_MEDICATION_ID = "medication_id"
     const val EXTRA_SCHEDULED_AT_MS = "scheduled_at_ms"
     const val EXTRA_ACTION = "dose_action"
-    const val EXTRA_CLIENT_UUID = "client_uuid"
 
-    fun clientUuid(
-        medicationId: String,
-        scheduledAtMs: Long,
-        action: DoseAction,
-    ): String = doseClientUuid(medicationId, scheduledAtMs, action)
+    /** The tap instant, pinned by the receiver so a worker retry derives the
+     *  same `snoozed_until`/`client_uuid`. */
+    const val EXTRA_ACTION_AT_MS = "action_at_ms"
 
     fun pendingIntent(
         context: Context,
@@ -77,7 +82,6 @@ object DoseActionIntents {
                 .putExtra(EXTRA_MEDICATION_ID, medicationId)
                 .putExtra(EXTRA_SCHEDULED_AT_MS, scheduledAtMs)
                 .putExtra(EXTRA_ACTION, action.name)
-                .putExtra(EXTRA_CLIENT_UUID, clientUuid(medicationId, scheduledAtMs, action))
         val requestCode = "$medicationId@$scheduledAtMs#${action.name}".hashCode()
         return PendingIntent.getBroadcast(
             context,
@@ -91,7 +95,8 @@ object DoseActionIntents {
 /**
  * W2.2.2 — receives a Taken / Skipped / Snooze tap from the reminder
  * notification. It enqueues the durable [DoseActionWorker] (the app's existing
- * WorkManager plumbing) and dismisses the reminder, returning immediately.
+ * WorkManager plumbing) and dismisses the reminder on success, returning
+ * immediately. A failed enqueue keeps the notification and reports the failure.
  */
 class DoseActionReceiver : BroadcastReceiver() {
     override fun onReceive(
@@ -102,9 +107,6 @@ class DoseActionReceiver : BroadcastReceiver() {
         val scheduledAtMs = intent.getLongExtra(DoseActionIntents.EXTRA_SCHEDULED_AT_MS, 0L)
         if (scheduledAtMs <= 0L) return
         val action = intent.getStringExtra(DoseActionIntents.EXTRA_ACTION) ?: return
-        val clientUuid =
-            intent.getStringExtra(DoseActionIntents.EXTRA_CLIENT_UUID)
-                ?: return
         Log.i(TAG, "dose action from notification")
         val data =
             Data
@@ -112,17 +114,27 @@ class DoseActionReceiver : BroadcastReceiver() {
                 .putString(DoseActionIntents.EXTRA_MEDICATION_ID, medicationId)
                 .putLong(DoseActionIntents.EXTRA_SCHEDULED_AT_MS, scheduledAtMs)
                 .putString(DoseActionIntents.EXTRA_ACTION, action)
-                .putString(DoseActionIntents.EXTRA_CLIENT_UUID, clientUuid)
+                .putLong(DoseActionIntents.EXTRA_ACTION_AT_MS, System.currentTimeMillis())
                 .build()
-        runCatching {
-            WorkManager
-                .getInstance(context)
-                .enqueue(OneTimeWorkRequestBuilder<DoseActionWorker>().setInputData(data).build())
+        val enqueued =
+            runCatching {
+                WorkManager
+                    .getInstance(context)
+                    .enqueue(OneTimeWorkRequestBuilder<DoseActionWorker>().setInputData(data).build())
+            }
+        if (enqueued.isFailure) {
+            // Never silently drop and never dismiss the reminder: keep it so the
+            // user can retry, and report the failure.
+            Log.w(TAG, "dose action enqueue failed (${enqueued.exceptionOrNull()?.javaClass?.simpleName})")
+            SyncNotifications.postDoseActionFailed(context)
+            return
         }
-        runCatching {
-            NotificationManagerCompat
-                .from(context)
-                .cancel(MedicationReminderNotifications.notificationId(medicationId, scheduledAtMs))
+        if (DoseActionDelivery.shouldCancelNotification(enqueued.isSuccess)) {
+            runCatching {
+                NotificationManagerCompat
+                    .from(context)
+                    .cancel(MedicationReminderNotifications.notificationId(medicationId, scheduledAtMs))
+            }
         }
     }
 
@@ -135,7 +147,8 @@ class DoseActionReceiver : BroadcastReceiver() {
  * W2.2.2 — writes one dose action through the durable outbox, then wakes the
  * existing sync pass to send it. A rejected event lands in the outbox dead-letter
  * surface with its reason; the local mirror's state is settled by the sync pass
- * ([DoseActionService.reconcile]).
+ * ([DoseActionService.reconcile]). The reminder policy (arm/cancel) runs inside
+ * `record`, so a notification action and a sheet action behave identically.
  */
 class DoseActionWorker(
     context: Context,
@@ -150,50 +163,18 @@ class DoseActionWorker(
                 .getString(DoseActionIntents.EXTRA_ACTION)
                 ?.let { runCatching { DoseAction.valueOf(it) }.getOrNull() }
                 ?: return Result.success()
-        val clientUuid = inputData.getString(DoseActionIntents.EXTRA_CLIENT_UUID)
+        val actionAtMs = inputData.getLong(DoseActionIntents.EXTRA_ACTION_AT_MS, System.currentTimeMillis())
         val service = DoseActionService.fromContext(applicationContext)
         if (service == null) {
             // Never a silent drop: no credential / DI means the tap is reported.
             SyncNotifications.postDoseActionFailed(applicationContext)
             return Result.success()
         }
-        val row = service.record(medicationId, scheduledAtMs, action, clientUuid)
+        val row = service.record(medicationId, scheduledAtMs, action, actionAtMs = actionAtMs)
         if (row.syncState == DoseSyncState.DEAD_LETTER) {
             SyncNotifications.postDoseActionFailed(applicationContext)
-        } else {
-            applyReminderPolicy(medicationId, scheduledAtMs, action, row.snoozedUntilMs)
         }
         SyncScheduler.syncNow(applicationContext)
         return Result.success()
-    }
-
-    /** W2.2 fix 1 — a snooze re-arms at `snoozed_until`; Taken/Skipped cancels it. */
-    private suspend fun applyReminderPolicy(
-        medicationId: String,
-        scheduledAtMs: Long,
-        action: DoseAction,
-        snoozedUntilMs: Long?,
-    ) {
-        val arm = DoseReminderPolicy.snoozeArm(action, scheduledAtMs, snoozedUntilMs)
-        if (arm != null) {
-            val dose =
-                MedicationReminderRepository(applicationContext)
-                    .currentCachedSchedules()
-                    .firstOrNull { it.medicationId == medicationId }
-            if (dose != null) {
-                MedicationReminderScheduler.snooze(
-                    context = applicationContext,
-                    medicationId = dose.medicationId,
-                    name = dose.name,
-                    dosage = dose.dosage,
-                    arm = arm,
-                )
-            } else {
-                // No cached schedule to title the reminder: never silently drop.
-                SyncNotifications.postDoseActionFailed(applicationContext)
-            }
-        } else if (DoseReminderPolicy.cancelsSnooze(action)) {
-            MedicationReminderScheduler.cancelSnooze(applicationContext, medicationId)
-        }
     }
 }

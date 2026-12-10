@@ -53,6 +53,12 @@ class DoseReminderPolicyTest {
     }
 
     @Test
+    fun `a failed enqueue keeps the notification so the tap can be retried`() {
+        assertFalse(DoseActionDelivery.shouldCancelNotification(enqueued = false))
+        assertTrue(DoseActionDelivery.shouldCancelNotification(enqueued = true))
+    }
+
+    @Test
     fun `a snooze with no future window arms nothing`() {
         assertNull(DoseReminderPolicy.snoozeArm(DoseAction.SNOOZED, nine, null))
         assertNull(DoseReminderPolicy.snoozeArm(DoseAction.SNOOZED, nine, nine))

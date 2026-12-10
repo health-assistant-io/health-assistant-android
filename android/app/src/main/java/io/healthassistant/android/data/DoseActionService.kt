@@ -3,25 +3,39 @@ package io.healthassistant.android.data
 import android.content.Context
 import io.healthassistant.android.data.cache.DoseEventDao
 import io.healthassistant.android.data.cache.ObservationDatabase
+import io.healthassistant.android.work.DoseReminderPolicy
+import io.healthassistant.android.work.MedicationReminderScheduler
+import io.healthassistant.android.work.SyncNotifications
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.doses.DoseAction
 import io.healthassistant.shared.doses.DoseActionRequest
 import io.healthassistant.shared.doses.DoseLog
 import io.healthassistant.shared.doses.DoseRowStore
+import io.healthassistant.shared.doses.DoseSyncState
 import io.healthassistant.shared.doses.LocalDoseRow
+import io.healthassistant.shared.doses.SnoozeWindow
+import io.healthassistant.shared.doses.doseClientUuid
 import io.healthassistant.shared.sync.MutationQueue
 import org.koin.core.context.GlobalContext
 import java.util.UUID
 import kotlin.time.Instant
 
+/** What the reminder policy needs to decide arm/cancel for one dose action. */
+data class DoseReminderRequest(
+    val medicationId: String,
+    val scheduledAtMs: Long,
+    val action: DoseAction,
+    val snoozedUntilMs: Long?,
+)
+
 /**
- * W2.2.2 — the app-side entry point for the three dose actions. It binds the
- * shared [DoseLog] (outbox write + local mirror) to one active connection.
+ * W2.2.2 — the app-side entry point for the three dose actions, and the **single
+ * choke point** for the reminder policy. Notification and detail sheet both call
+ * [record], so a snooze re-arms at `snoozed_until` and a Taken/Skipped cancels a
+ * pending snooze from either surface.
  *
- * The notification action and the medication detail both call [record]; the
- * action is queued in the durable outbox and (for a notification) a background
- * drain sends it. [reconcile] settles the local row's sync state from the
- * outbox after a drain.
+ * The outbox write + local mirror live in the shared [DoseLog]; [reconcile]
+ * settles the local row's sync state from the outbox after a drain.
  */
 class DoseActionService(
     queue: MutationQueue,
@@ -29,29 +43,43 @@ class DoseActionService(
     private val connectionId: String,
     private val clock: () -> Long = { System.currentTimeMillis() },
     idGenerator: () -> String = { UUID.randomUUID().toString() },
+    private val reminderPolicy: suspend (DoseReminderRequest) -> Unit = {},
 ) {
     private val log = DoseLog(queue, store, idGenerator, clock)
 
-    /** Mirror + queue one dose action. [clientUuid] is the outbox id (the
-     *  server's `client_uuid`); a notification action supplies a deterministic
-     *  one so a duplicate delivery resolves to a single row. */
+    /**
+     * Mirror + queue one dose action. The outbox id is derived here from
+     * `(medication, occurrence, action, snooze target)` so the notification and
+     * the sheet always agree; [actionAtMs] pins a background action's `at` so a
+     * worker retry derives the same snooze key.
+     */
     suspend fun record(
         medicationId: String,
         scheduledAtMs: Long,
         action: DoseAction,
-        clientUuid: String? = null,
         note: String? = null,
+        actionAtMs: Long = clock(),
     ): LocalDoseRow {
-        val now = Instant.fromEpochMilliseconds(clock())
+        val at = Instant.fromEpochMilliseconds(actionAtMs)
         val request =
             DoseActionRequest(
                 medicationId = medicationId,
                 scheduledAt = Instant.fromEpochMilliseconds(scheduledAtMs),
                 action = action,
-                at = now,
+                at = at,
                 note = note,
             )
-        return log.record(connectionId, request, clientUuid)
+        val snoozedUntilMs =
+            SnoozeWindow
+                .until(at)
+                .toEpochMilliseconds()
+                .takeIf { action == DoseAction.SNOOZED }
+        val clientUuid = doseClientUuid(medicationId, scheduledAtMs, action, snoozedUntilMs)
+        val row = log.record(connectionId, request, clientUuid)
+        if (row.syncState != DoseSyncState.DEAD_LETTER) {
+            reminderPolicy(DoseReminderRequest(medicationId, scheduledAtMs, action, row.snoozedUntilMs))
+        }
+        return row
     }
 
     /** Settle this connection's local dose rows against the outbox. */
@@ -61,7 +89,8 @@ class DoseActionService(
         /** Build a service bound to the saved credential, or null when not
          *  configured / Koin is not started (workers fail closed). */
         fun fromContext(context: Context): DoseActionService? {
-            val credential = CredentialStore(context.applicationContext).load() ?: return null
+            val appContext = context.applicationContext
+            val credential = CredentialStore(appContext).load() ?: return null
             val koin = GlobalContext.getOrNull() ?: return null
             val queue =
                 koin
@@ -73,11 +102,13 @@ class DoseActionService(
                             apiSecret = credential.apiSecret,
                         ),
                     )
-            val store =
-                RoomDoseRowStore(
-                    koin.get<ObservationDatabase>().doseEventDao(),
-                )
-            return DoseActionService(queue, store, credential.integrationId)
+            val store = RoomDoseRowStore(koin.get<ObservationDatabase>().doseEventDao())
+            return DoseActionService(
+                queue = queue,
+                store = store,
+                connectionId = credential.integrationId,
+                reminderPolicy = { request -> applyReminderPolicy(appContext, request) },
+            )
         }
 
         /** Build a per-connection service from already-resolved pieces (a Route). */
@@ -85,6 +116,35 @@ class DoseActionService(
             queue: MutationQueue,
             dao: DoseEventDao,
             connectionId: String,
-        ): DoseActionService = DoseActionService(queue, RoomDoseRowStore(dao), connectionId)
+            context: Context,
+        ): DoseActionService {
+            val appContext = context.applicationContext
+            return DoseActionService(
+                queue = queue,
+                store = RoomDoseRowStore(dao),
+                connectionId = connectionId,
+                reminderPolicy = { request -> applyReminderPolicy(appContext, request) },
+            )
+        }
+
+        private suspend fun applyReminderPolicy(
+            context: Context,
+            request: DoseReminderRequest,
+        ) {
+            val arm = DoseReminderPolicy.snoozeArm(request.action, request.scheduledAtMs, request.snoozedUntilMs)
+            if (arm != null) {
+                val dose =
+                    MedicationReminderRepository(context)
+                        .currentCachedSchedules()
+                        .firstOrNull { it.medicationId == request.medicationId }
+                if (dose != null) {
+                    MedicationReminderScheduler.snooze(context, dose.medicationId, dose.name, dose.dosage, arm)
+                } else {
+                    SyncNotifications.postDoseActionFailed(context)
+                }
+            } else if (DoseReminderPolicy.cancelsSnooze(request.action)) {
+                MedicationReminderScheduler.cancelSnooze(context, request.medicationId)
+            }
+        }
     }
 }

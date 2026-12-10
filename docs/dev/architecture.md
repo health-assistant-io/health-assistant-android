@@ -342,16 +342,18 @@ an every-2-days medication into a daily one.
 **Dose ledger (W2.2).** Taken / Skipped / Snooze from the notification or the
 detail sheet write a dose event through the outbox (`POST /dose-events`); the
 detail acts on the **most recent occurrence at or before now** (6 h window, same
-resolved zone), not the next one. `client_uuid = dose-<med>-<scheduledAt>-<status>`
-is one row per **(occurrence, action)** — a snooze and a later taken are two
-truthful synced rows, while repeating an action is a duplicate (the server
-returns the existing row, 200). A Snooze is synced (`snoozed_until`) and re-arms
+resolved zone), not the next one. `client_uuid = dose-<med>-<scheduledAt>-<status>`,
+with `-<snoozedUntil>` appended for a snooze, is one row per **(occurrence,
+action, snooze target)** — a snooze, a re-snooze to a different time, and a later
+taken are distinct truthful synced rows, while repeating an action for the same
+target is a duplicate (the server returns the existing row, 200). A Snooze is
+synced (`snoozed_until`) and re-arms
 a local reminder at it; Taken/Skipped cancels that pending snooze. The final
 state of an occurrence is the newest row by action time, and **taken if any taken
 row exists** (`DoseLedger.occurrenceState`); the offline Room mirror uses one row
-per (occurrence, action) and the same rule. A drain reclaims `IN_FLIGHT` outbox
-items whose 5-minute claim lease expired, so a process death mid-send cannot
-strand any queued mutation.
+per (occurrence, action, snooze target) and the same rule. A drain reclaims
+`IN_FLIGHT` outbox items whose 5-minute claim lease expired, so a process death
+mid-send cannot strand any queued mutation.
 
 **Channel coexistence.** Local reminders default **on** once the install has an
 active bridge binding (the server suppresses its own `MEDICATION_REMINDER` for an

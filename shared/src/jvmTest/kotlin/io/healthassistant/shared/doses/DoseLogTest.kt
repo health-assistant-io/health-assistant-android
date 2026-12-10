@@ -175,6 +175,22 @@ class DoseLogTest {
     }
 
     @Test
+    fun `a snooze key carries its target so re-snoozing to a new time is a new row`() {
+        val until = 1_765_357_200_000L + 30 * 60_000L
+        val key = doseClientUuid("med-1", 1_765_357_200_000L, DoseAction.SNOOZED, until)
+        assertEquals("dose-med-1-1765357200000-snoozed-1765359000000", key)
+        assertEquals(
+            "a retry of the same snooze target is one row",
+            key,
+            doseClientUuid("med-1", 1_765_357_200_000L, DoseAction.SNOOZED, until),
+        )
+        assertTrue(
+            "a different snooze target is a new row",
+            key != doseClientUuid("med-1", 1_765_357_200_000L, DoseAction.SNOOZED, until + 60_000L),
+        )
+    }
+
+    @Test
     fun `notification then sheet for the same occurrence and action is one row`() =
         runBlocking {
             val outbox = InMemoryOutboxStore()
@@ -182,11 +198,11 @@ class DoseLogTest {
             val queue = MutationQueue(outbox, sender, idGenerator = { "generated" }, clock = { 1L })
             val store = InMemoryDoseRowStore()
             val log = DoseLog(queue, store, idGenerator = { "generated" }, clock = { 1_000L })
-            val id = doseClientUuid("med-1", scheduled.toEpochMilliseconds(), DoseAction.SNOOZED)
+            val id = doseClientUuid("med-1", scheduled.toEpochMilliseconds(), DoseAction.TAKEN)
 
             // Notification first, then the detail sheet — same occurrence + action.
-            log.record(conn, request(DoseAction.SNOOZED), clientUuid = id)
-            log.record(conn, request(DoseAction.SNOOZED), clientUuid = id)
+            log.record(conn, request(DoseAction.TAKEN), clientUuid = id)
+            log.record(conn, request(DoseAction.TAKEN), clientUuid = id)
 
             assertEquals(1, store.all(conn).size)
             assertEquals(1, outbox.snapshot().size)
@@ -210,7 +226,11 @@ class DoseLogTest {
             val log = DoseLog(queue, store, idGenerator = { "generated" }, clock = { now })
             val scheduledAtMs = scheduled.toEpochMilliseconds()
 
-            log.record(conn, request(DoseAction.SNOOZED), clientUuid = doseClientUuid("med-1", scheduledAtMs, DoseAction.SNOOZED))
+            log.record(
+                conn,
+                request(DoseAction.SNOOZED),
+                clientUuid = doseClientUuid("med-1", scheduledAtMs, DoseAction.SNOOZED, now + 30 * 60_000L),
+            )
             now = 2_000L
             log.record(conn, request(DoseAction.TAKEN), clientUuid = doseClientUuid("med-1", scheduledAtMs, DoseAction.TAKEN))
 
