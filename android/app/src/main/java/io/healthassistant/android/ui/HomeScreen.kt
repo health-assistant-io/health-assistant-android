@@ -465,10 +465,9 @@ fun viewStyleLabel(style: HomeViewStyle): String =
         HomeViewStyle.SIMPLE -> stringResource(R.string.home_view_simple)
     }
 
-/** Entry point into the web app's AI assistant (`/ai-assistant`) — the full
- *  chat (tools, citations, HITL proposal cards) lives on the PWA side; the
- *  native app hands off to it in a Custom Tab. (Since the v1.3 header
- *  rework this is the header's AI button, not a card.) */
+/** Header entry point into the native streaming assistant (`ChatRoute`,
+ *  W2.5). The assistant renders read-only HITL cards; write proposals hand
+ *  off to the web app for approval. */
 
 @Composable
 private fun OfflineBanner(reachability: ServerReachability) {

@@ -31,6 +31,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 import io.healthassistant.android.BuildConfig
 import io.healthassistant.android.R
 import io.healthassistant.android.alerts.AlertEngineHost
+import io.healthassistant.android.chat.ChatRoute
 import io.healthassistant.android.data.ConnectionRepository
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.MutationQueueProvider
@@ -57,6 +58,7 @@ import io.healthassistant.android.web.webAppUrl
 import io.healthassistant.android.work.PushRegistration
 import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.chat.ChatCitationTarget
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.HealthConnectMapper
 import io.healthassistant.shared.healthconnect.RawSample
@@ -390,11 +392,26 @@ fun AppRoot(
                         navController.navigate(HARoutes.examDetail(examId))
                     },
                     onOpenInbox = { navController.navigate(HARoutes.INBOX) },
-                    onOpenAssistant = {
+                    onOpenAssistant = { navController.navigate(HARoutes.CHAT) },
+                    simpleMode = simpleMode,
+                )
+            }
+            composable(HARoutes.CHAT) {
+                ChatRoute(
+                    client = client ?: return@composable,
+                    onBack = { navController.popBackStack() },
+                    onOpenCitation = { target ->
+                        when (target) {
+                            ChatCitationTarget.MEDICATIONS -> navController.navigate(HARoutes.MEDICATIONS)
+                            ChatCitationTarget.BIOMARKERS -> navController.navigate(HARoutes.BIOMARKERS)
+                            ChatCitationTarget.RECORDS -> navController.navigate(HATab.Records.route)
+                            ChatCitationTarget.INBOX -> navController.navigate(HARoutes.INBOX)
+                        }
+                    },
+                    onOpenWebApp = {
                         val origin = activeCred?.frontendBaseUrl ?: activeCred?.baseUrl
                         webAppUrl(origin, "ai-assistant")?.let { WebAppLauncher.launch(context, it) }
                     },
-                    simpleMode = simpleMode,
                 )
             }
             composable(HATab.Records.route) {

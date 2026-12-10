@@ -47,7 +47,35 @@
     <string name="home_server_unreachable">Ο διακομιστής δεν είναι προσβάσιμος — εμφανίζονται τα τελευταία αποθηκευμένα δεδομένα</string>
     <string name="home_offline">Είστε εκτός σύνδεσης — εμφανίζονται τα τελευταία αποθηκευμένα δεδομένα</string>
     <string name="home_ask_assistant">Ρωτήστε τον βοηθό</string>
-    <string name="home_ask_assistant_subtitle">Συνομιλία AI με τα δεδομένα υγείας σας — ανοίγει την εφαρμογή web</string>
+    <string name="home_ask_assistant_subtitle">Συνομιλία AI με τα δεδομένα υγείας σας</string>
+
+    <!-- ============================================================ -->
+    <!-- Native AI chat (W2.5)                                          -->
+    <!-- ============================================================ -->
+    <string name="chat_title">Βοηθός</string>
+    <string name="chat_new">Νέα συνομιλία</string>
+    <string name="chat_history">Συνομιλίες</string>
+    <string name="chat_empty_title">Ρωτήστε για την υγεία σας</string>
+    <string name="chat_empty_body">Οι απαντήσεις χρησιμοποιούν μόνο το συγχρονισμένο αρχείο σας. Μπορείτε να ανοίξετε τις αναφερόμενες εγγραφές ή να δείτε τις προτάσεις.</string>
+    <string name="chat_offline">Είστε εκτός σύνδεσης — συνδεθείτε για να ρωτήσετε τον βοηθό.</string>
+    <string name="chat_input_hint">Κάντε μια ερώτηση…</string>
+    <string name="chat_send">Αποστολή</string>
+    <string name="chat_cancel">Διακοπή</string>
+    <string name="chat_voice">Φωνητική εισαγωγή</string>
+    <string name="chat_recording">Εγγραφή — πατήστε για διακοπή</string>
+    <string name="chat_no_sessions">Δεν υπάρχουν συνομιλίες ακόμη.</string>
+    <string name="chat_sessions_title">Συνομιλίες</string>
+    <string name="chat_rename">Μετονομασία συνομιλίας</string>
+    <string name="chat_card_proposed">Πρόταση</string>
+    <string name="chat_card_confirmed">Επιβεβαιώθηκε</string>
+    <string name="chat_card_dismissed">Απορρίφθηκε</string>
+    <string name="chat_card_failed">Απέτυχε</string>
+    <string name="chat_card_write_hint">Αυτή είναι μια προεπισκόπηση. Οι αλλαγές εγκρίνονται στην εφαρμογή web.</string>
+    <string name="chat_card_open_web">Άνοιγμα στην εφαρμογή web</string>
+    <string name="chat_card_submit">Αποστολή απαντήσεων</string>
+    <string name="chat_card_dismiss">Απόρριψη</string>
+    <string name="chat_card_answer_hint">Η απάντησή σας</string>
+    <string name="chat_card_no_questions">Δεν δόθηκαν ερωτήσεις.</string>
     <string name="home_syncing">Συγχρονισμός… %1$d%%</string>
     <string name="home_up_to_date">Ενημερωμένο</string>
     <string name="home_couldnt_sync">Κάποιες μετρήσεις δεν συγχρονίστηκαν</string>

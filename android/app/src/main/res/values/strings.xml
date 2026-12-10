@@ -57,7 +57,35 @@
     <string name="home_server_unreachable">Can\'t reach your server — showing last saved data</string>
     <string name="home_offline">You\'re offline — showing last saved data</string>
     <string name="home_ask_assistant">Ask the assistant</string>
-    <string name="home_ask_assistant_subtitle">AI chat with your health data — opens the web app</string>
+    <string name="home_ask_assistant_subtitle">AI chat with your health data</string>
+
+    <!-- ============================================================ -->
+    <!-- Native AI chat (W2.5)                                          -->
+    <!-- ============================================================ -->
+    <string name="chat_title">Assistant</string>
+    <string name="chat_new">New chat</string>
+    <string name="chat_history">Conversations</string>
+    <string name="chat_empty_title">Ask about your health</string>
+    <string name="chat_empty_body">Answers use only your synced record. You can open the cited records or review proposals.</string>
+    <string name="chat_offline">You\'re offline — connect to ask the assistant.</string>
+    <string name="chat_input_hint">Ask a question…</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_cancel">Stop</string>
+    <string name="chat_voice">Voice input</string>
+    <string name="chat_recording">Recording — tap to stop</string>
+    <string name="chat_no_sessions">No conversations yet.</string>
+    <string name="chat_sessions_title">Conversations</string>
+    <string name="chat_rename">Rename conversation</string>
+    <string name="chat_card_proposed">Proposed</string>
+    <string name="chat_card_confirmed">Confirmed</string>
+    <string name="chat_card_dismissed">Dismissed</string>
+    <string name="chat_card_failed">Failed</string>
+    <string name="chat_card_write_hint">This is a preview. Changes are approved in the web app.</string>
+    <string name="chat_card_open_web">Open in the web app</string>
+    <string name="chat_card_submit">Send answers</string>
+    <string name="chat_card_dismiss">Dismiss</string>
+    <string name="chat_card_answer_hint">Your answer</string>
+    <string name="chat_card_no_questions">No questions were provided.</string>
 
     <string name="home_syncing">Syncing… %1$d%%</string>
     <string name="home_up_to_date">Up to date</string>

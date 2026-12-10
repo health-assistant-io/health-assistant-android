@@ -75,6 +75,9 @@ app/android/app/  (Jetpack Compose, io.healthassistant.android)
 │   ├── ExaminationDetailRoute/Screen + VM         Native doc list + upload + delete + re-extract + remembered viewer
 │   ├── DocumentPreviewRoute                       Inline Coil image preview
 │   ├── InboxRoute/Screen + InboxViewModel         Notification inbox (mark-read, mark-all-read)
+│   ├── chat/                                     Native streaming AI chat (ChatRoute/Screen/ViewModel +
+│   │                                              VoiceRecorder); read-only ask_user cards resolve,
+│   │                                              write cards hand off to the web app (W2.5)
 │   ├── MedicationsRoute/Screen + VM               Meds list + add + delete + next dose /
 │   │                                              schedule edit (Phase H, W2.1)
 │   ├── AllergiesRoute/Screen + VM                 Allergies list + add + delete (Phase H, from Records)
@@ -85,7 +88,7 @@ app/android/app/  (Jetpack Compose, io.healthassistant.android)
 │   ├── ProfileRoute/Screen                        Connection + sync settings + a11y + app-lock + about
 │   ├── OnboardingScreen                           QR + paste-code + manual
 │   └── navigation/                                HATab (5 tabs) + HARoutes (detail routes)
-└── web/                  WebAppLauncher (Custom Tabs hand-off to the PWA — assistant + web dashboard)
+└── web/                  WebAppLauncher (Custom Tabs hand-off to the PWA — web dashboard, full record, write-card approval)
 ```
 
 The `commonMain`/`jvmMain` boundary and the ports a second platform must

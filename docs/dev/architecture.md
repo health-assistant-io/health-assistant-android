@@ -26,11 +26,12 @@ notifications — entirely native, without opening the PWA.
   `EncryptedSharedPreferences` (Keystore-backed). R8 + resource shrinking
   in release (7.5 MB APK). App-lock (biometric + PIN) gates the whole UI.
 - **Native-first.** Native Compose owns all daily flows (Home, Records,
-  Inbox, Profile) including the biomarker charts (Vico: time axis, dots,
+  Inbox, Profile, the streaming AI assistant with read-only HITL cards)
+  including the biomarker charts (Vico: time axis, dots,
   reference-range band). Rich web surfaces (knowledge graph, analytics,
-  AI assistant) open in the browser via Custom Tabs (`web/WebAppLauncher`)
-  — the in-app asset WebView was removed with the deprecated "Advanced
-  charts" screen.
+  write-card approval) open in the browser via Custom Tabs
+  (`web/WebAppLauncher`) — the in-app asset WebView was removed with the
+  deprecated "Advanced charts" screen.
 
 ## 2. Two-repo model
 
@@ -76,6 +77,7 @@ must implement are specified in
 | `data/` | `BridgeReads` (typed readers: examinations, observations, biomarkers, documents), `BridgeUploads`, `DocumentSummary`, `ExaminationSummary`, `HomeDashboardBuilder`, `DashboardLayout`, `ObservationCache` interface |
 | `data/cache/` | Cache contracts + rows: `ObservationCache`, `BiomarkerCache`, `ExaminationCache`, `DocumentCache`, `ClinicalRecordCache`, `NotificationCache`, `CacheMetaStore` (staleness) — connection-scoped, Room-backed reactive caches |
 | `alerts/` | `AlertRule` + `AlertOp` + `Breach` + the pure evaluator (time-window evidence + cooldown semantics) and `outboxItemToPoint` (push-hook mapping) — M5 local threshold alerts |
+| `chat/` | Chat wire DTOs + SSE frame parser + turn reducer, the trust-boundary text sanitizer, `ask_user` card projection and the `ChatGateway` contract |
 
 ### `app/android/app/` (Jetpack Compose)
 
@@ -90,8 +92,9 @@ must implement are specified in
 | `monitoring/` | `SyncMonitorRepository` (StateFlow), `SyncScreen` (plain-language) |
 | `work/` | `SyncWorker` (read-then-drain loop, chained passes, live progress), `SyncScheduler`, `SyncNotifications` |
 | `ui/` | AppRoot (NavHost + 5-tab bottom bar), all screens/routes/ViewModels (see §5), `theme/`, `components/`, `navigation/` |
+| `chat/` | Native streaming AI chat (W2.5): `ChatRoute`/`ChatScreen`/`ChatViewModel`, `VoiceRecorder`; read-only `ask_user` cards resolve over the bridge, write cards are previews with a web hand-off |
 | `widget/` | M4 Glance home-screen widgets — Latest vitals (2x2), Single metric ring (2x1) + its configuration activity, Live heart rate (4x2, canvas sparkline); `WidgetDataRepository` (cache-only reads of the ACTIVE connection), `WidgetStateMapper` (pure JVM-tested cache→UI mapping), `WidgetRefresher` (30-min periodic, 1/min-capped re-render), token-mapped `WidgetTheme` |
-| `web/` | `WebAppLauncher` + `webAppUrl` (Custom Tabs hand-off to the PWA — assistant + web dashboard) |
+| `web/` | `WebAppLauncher` + `webAppUrl` (Custom Tabs hand-off to the PWA — web dashboard, full record, write-card approval) |
 
 ## 4. The offline sync engine
 

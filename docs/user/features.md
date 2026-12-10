@@ -9,8 +9,8 @@ surfaces.
 - **Metric cards** — your latest reading per biomarker (value, unit,
   time-ago, in-range coloring, trend arrow vs the previous reading). Tap any
   card to open its chart.
-- **Header** — a compact **AI button** (opens the web assistant in a Chrome
-  Custom Tab) beside a **status dropdown**: sync status ("Up to date ·
+- **Header** — a compact **AI button** (opens the native assistant chat)
+  beside a **status dropdown**: sync status ("Up to date ·
   Updated X ago", syncing, offline, or needs attention), **Sync now**,
   **Edit dashboard** (which cards show and in what order — Advanced mode),
   the **Layout** picker (Grid / List / Simple), and connection switching.
