@@ -6,6 +6,15 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.3.0-rc.1] - 2026-12-10
+
+### Added
+
+- **Health Connect reads 36 types, not 13.** Resting heart rate, HRV (RMSSD), VO₂max, sleep stages, exercise sessions (type, duration, energy), speed, power, floors, wheelchair pushes, body fat, lean mass, bone mass, basal metabolic rate, nutrition (energy, protein, carbs, fat), hydration, mindfulness, menstrual flow and period — each mapped to the server catalog (`health-assistant-seeds` 1.1.0). Sleep stages, exercise type and menstrual flow are categorical: they render as state timelines, not fake numbers, and are excluded from manual entry and alert rules.
+- **Per-reading identity.** Every record the app sends carries a stable id derived from the Health Connect record id and its own timestamp, so a re-sync updates instead of duplicating — including a three-sample heart-rate series and both halves of a blood-pressure pair.
+- **Honest Health Connect availability.** Three states — no provider, update required, permission denied — with copy that does not send F-Droid users to Play.
+- **Push endpoints are confirmed.** Registration now asks the server to push a one-time challenge and the app confirms it, so a leaked bridge secret cannot redirect health notifications.
+
 ### Changed
 
 - **No Google Play services dependency** — the onboarding QR scanner now uses ZXing (`com.journeyapps:zxing-android-embedded` 4.3.0, Apache-2.0) instead of ML Kit's `play-services-code-scanner`, so the app ships without any GMS dependency.

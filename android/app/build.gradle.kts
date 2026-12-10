@@ -16,8 +16,8 @@ android {
         applicationId = "io.healthassistant.android"
         minSdk = 28
         targetSdk = 37
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3.0-rc.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -94,7 +94,9 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
     implementation("io.healthassistant:shared:0.1.0")
-    implementation("io.healthassistant:kotlin-sdk:0.5.0")
+    // Composite build substitutes this coordinate with the pinned core checkout;
+    // the version mirrors the module's declared version (no stale placeholder).
+    implementation("io.healthassistant:kotlin-sdk:0.6.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)
