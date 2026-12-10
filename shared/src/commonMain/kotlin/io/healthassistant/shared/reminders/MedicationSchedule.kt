@@ -277,10 +277,15 @@ object MedicationSchedules {
     }
 
     /**
-     * W2.2.3 — every scheduled dose in the inclusive window `[from, to]` in
+     * W2.2.3 — every scheduled dose in the **half-open** window `(from, to]` in
      * [zone], applying the same prescription window and cadence as [nextDose].
      * Used by the adherence view, so "scheduled" comes from the record even when
      * the patient never tapped. A PRN/unsupported/inactive schedule yields none.
+     *
+     * Two dose times that collapse onto the same instant in a DST gap (e.g.
+     * 02:30 and 03:30 on a spring-forward day) are one occurrence, and an
+     * occurrence exactly at [from] is excluded so adjacent windows cannot
+     * double-count the boundary dose.
      */
     fun occurrencesBetween(
         zone: TimeZone,
@@ -288,7 +293,7 @@ object MedicationSchedules {
         from: Instant,
         to: Instant,
     ): List<NextDose> {
-        if (!schedule.hasSchedule || to < from) return emptyList()
+        if (!schedule.hasSchedule || to <= from) return emptyList()
         val anchor = schedule.anchor
         val start = schedule.start
         val end = schedule.end
@@ -303,7 +308,9 @@ object MedicationSchedules {
             ) {
                 for (dose in schedule.times) {
                     val instant = date.atTime(dose.hour, dose.minute).toInstant(zone)
-                    if (instant >= from && instant <= to) occurrences += NextDose(instant, date, dose)
+                    if (instant > from && instant <= to && occurrences.none { it.time == instant }) {
+                        occurrences += NextDose(instant, date, dose)
+                    }
                 }
             }
             date = date.plus(1, DateTimeUnit.DAY)

@@ -92,8 +92,11 @@ class CacheMigrationTest {
                 Room
                     .databaseBuilder(context, ObservationDatabase::class.java, DB_NAME)
                     .allowMainThreadQueries()
-                    .addMigrations(CacheMigrations.MIGRATION_9_10, CacheMigrations.MIGRATION_10_11)
-                    .build()
+                    .addMigrations(
+                        CacheMigrations.MIGRATION_9_10,
+                        CacheMigrations.MIGRATION_10_11,
+                        CacheMigrations.MIGRATION_11_12,
+                    ).build()
             try {
                 assertEquals(1, room.cacheDao().rowCount(ACTIVE))
                 assertEquals(
@@ -135,7 +138,7 @@ class CacheMigrationTest {
                 Room
                     .databaseBuilder(context, ObservationDatabase::class.java, DB_NAME_10)
                     .allowMainThreadQueries()
-                    .addMigrations(CacheMigrations.MIGRATION_10_11)
+                    .addMigrations(CacheMigrations.MIGRATION_10_11, CacheMigrations.MIGRATION_11_12)
                     .build()
             try {
                 room.doseEventDao().upsert(
@@ -144,6 +147,8 @@ class CacheMigrationTest {
                         clientUuid = "client-1",
                         medicationId = "med-1",
                         scheduledAtMs = 1_000L,
+                        scheduledLocalKey = null,
+                        scheduledZoneId = null,
                         status = "taken",
                         takenAtMs = 1_000L,
                         skippedAtMs = null,
@@ -177,6 +182,7 @@ class CacheMigrationTest {
                 Room
                     .databaseBuilder(context, ObservationDatabase::class.java, DB_NAME_11)
                     .allowMainThreadQueries()
+                    .addMigrations(CacheMigrations.MIGRATION_11_12)
                     .build()
             try {
                 room.supplyDao().upsert(
@@ -198,10 +204,55 @@ class CacheMigrationTest {
             }
         }
 
+    @Test
+    fun migrate_11_to_12_adds_the_dose_occurrence_identity() =
+        runTest {
+            val db = helper.createDatabase(DB_NAME_12, 11)
+            db.close()
+
+            helper.runMigrationsAndValidate(DB_NAME_12, 12, true, CacheMigrations.MIGRATION_11_12)
+
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val room =
+                Room
+                    .databaseBuilder(context, ObservationDatabase::class.java, DB_NAME_12)
+                    .allowMainThreadQueries()
+                    .build()
+            try {
+                room.doseEventDao().upsert(
+                    DoseEventEntity(
+                        connectionId = ACTIVE,
+                        clientUuid = "client-1",
+                        medicationId = "med-1",
+                        scheduledAtMs = 1_000L,
+                        scheduledLocalKey = "2026-12-10 09:00",
+                        scheduledZoneId = "Europe/Athens",
+                        status = "taken",
+                        takenAtMs = 1_000L,
+                        skippedAtMs = null,
+                        snoozedUntilMs = null,
+                        actor = null,
+                        source = "app",
+                        note = null,
+                        syncState = "PENDING",
+                        deadReason = null,
+                        createdAtMs = 1_000L,
+                        updatedAtMs = 1_000L,
+                    ),
+                )
+                val stored = room.doseEventDao().get(ACTIVE, "client-1")!!
+                assertEquals("2026-12-10 09:00", stored.scheduledLocalKey)
+                assertEquals("Europe/Athens", stored.scheduledZoneId)
+            } finally {
+                room.close()
+            }
+        }
+
     private companion object {
         const val DB_NAME = "migration-test.db"
         const val DB_NAME_10 = "migration-dose-test.db"
         const val DB_NAME_11 = "migration-supply-test.db"
+        const val DB_NAME_12 = "migration-dose-identity-test.db"
         const val ACTIVE = "active-integration"
     }
 }

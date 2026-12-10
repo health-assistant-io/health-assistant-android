@@ -22,11 +22,13 @@ data class PrintableDose(
 object PrintableDoseList {
     fun entries(
         rows: List<LocalDoseRow>,
+        medicationId: String,
         names: Map<String, String>,
         fromMs: Long,
         toMs: Long,
     ): List<PrintableDose> =
         rows
+            .filter { it.medicationId == medicationId }
             .groupBy { it.medicationId to it.scheduledAtMs }
             .mapNotNull { (key, group) ->
                 val (medicationId, scheduledAtMs) = key
@@ -47,6 +49,7 @@ object PrintableDoseList {
 
     fun render(
         rows: List<LocalDoseRow>,
+        medicationId: String,
         names: Map<String, String>,
         fromMs: Long,
         toMs: Long,
@@ -56,7 +59,7 @@ object PrintableDoseList {
         skippedLabel: String,
         emptyLabel: String,
     ): String {
-        val entries = entries(rows, names, fromMs, toMs)
+        val entries = entries(rows, medicationId, names, fromMs, toMs)
         return buildString {
             appendLine(title)
             if (entries.isEmpty()) {
