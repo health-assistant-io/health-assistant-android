@@ -40,12 +40,14 @@ object SyncNotifications {
      *  queue write failure) is reported, never silently dropped. */
     @SuppressLint("MissingPermission")
     fun postDoseActionFailed(context: Context) {
+        val spec = NotificationChannels.MEDICATION
         val notif =
             NotificationCompat
-                .Builder(context, CHANNEL_ID)
+                .Builder(context, spec.id)
                 .setSmallIcon(android.R.drawable.stat_notify_error)
                 .setContentTitle(context.getString(R.string.dose_action_failed_title))
                 .setContentText(context.getString(R.string.dose_action_failed_body))
+                .setContentIntent(NotificationChannels.contentIntent(context, spec, NOTIF_ID_DOSE_FAILED))
                 .setAutoCancel(true)
                 .build()
         runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID_DOSE_FAILED, notif) }
