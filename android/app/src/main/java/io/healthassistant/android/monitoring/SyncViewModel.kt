@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.android.settings.BackgroundReadStatus
+import io.healthassistant.shared.source.HcAvailability
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,7 +31,7 @@ data class SyncUiState(
  */
 class SyncViewModel(
     private val repository: SyncMonitorRepository,
-    private val probeAvailability: suspend () -> Boolean,
+    private val probeAvailability: suspend () -> HcAvailability,
     private val probeBackgroundReads: suspend () -> BackgroundReadStatus,
     private val syncNowTrigger: () -> Unit,
 ) : ViewModel() {
@@ -46,14 +47,15 @@ class SyncViewModel(
     }
 
     private suspend fun refreshSourceState() {
-        val available = probeAvailability()
+        val availability = probeAvailability()
         val background = probeBackgroundReads()
         repository.setSourceAvailability(
             "health_connect",
-            available,
-            available,
+            availability == HcAvailability.AVAILABLE,
+            availability == HcAvailability.AVAILABLE,
             backgroundReadsRequired = background.required,
             backgroundReadsGranted = background.granted,
+            availability = availability,
         )
     }
 
@@ -92,7 +94,7 @@ class SyncViewModel(
     companion object {
         fun factory(
             repository: SyncMonitorRepository,
-            probeAvailability: suspend () -> Boolean,
+            probeAvailability: suspend () -> HcAvailability,
             probeBackgroundReads: suspend () -> BackgroundReadStatus,
             syncNowTrigger: () -> Unit,
         ) = viewModelFactory {

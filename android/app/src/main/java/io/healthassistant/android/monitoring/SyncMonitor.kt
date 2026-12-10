@@ -2,7 +2,9 @@ package io.healthassistant.android.monitoring
 
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
+import io.healthassistant.shared.source.HcAvailability
 import io.healthassistant.shared.source.HcTypeHealth
+import io.healthassistant.shared.sync.SyncOutcome
 
 /**
  * Status of the most recent sync pass (Phase C of the health-connect-sync plan,
@@ -50,12 +52,16 @@ data class SourceState(
     val displayName: String,
     val available: Boolean,
     val permissionsGranted: Boolean,
+    /** The named availability state from the platform probe (W1.1/W1.3). */
+    val availability: HcAvailability = HcAvailability.NO_PROVIDER,
     /** Android 15+ needs the background-read grant (always false below API 35). */
     val backgroundReadsRequired: Boolean = false,
     /** The system's background-read grant; true when not required. */
     val backgroundReadsGranted: Boolean = true,
     val lastReadAt: Map<HcType, Long> = emptyMap(),
     val totalSyncedPerType: Map<HcType, Int> = emptyMap(),
+    /** Newest sample instant persisted per type (the data-quality "last sample"). */
+    val lastSampleAt: Map<HcType, Long> = emptyMap(),
     val lastSyncAt: Long? = null,
     val lastSyncStatus: SyncStatus = SyncStatus.Idle,
     /** Persisted per-type read health (last error class + last successful cursor). */
@@ -91,6 +97,8 @@ data class SyncMonitor(
     val latestReadings: Map<HcType, RawSample> = emptyMap(),
     /** Human-readable label of the date range currently being read, or null. */
     val readingWindow: String? = null,
+    /** Counters from the most recent `/sync` pass (cleared when a new pass starts). */
+    val lastOutcome: SyncOutcome? = null,
 )
 
 /**

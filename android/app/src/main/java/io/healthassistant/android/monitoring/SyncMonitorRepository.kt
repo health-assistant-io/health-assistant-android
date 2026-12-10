@@ -11,10 +11,12 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
+import io.healthassistant.shared.source.HcAvailability
 import io.healthassistant.shared.source.HcErrorClass
 import io.healthassistant.shared.source.HcTypeHealth
 import io.healthassistant.shared.sync.OutboxLane
 import io.healthassistant.shared.sync.OutboxStore
+import io.healthassistant.shared.sync.SyncOutcome
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -107,7 +109,20 @@ class SyncMonitorRepository(
                 }
             }
         persistCounts(sources, prefs)
-        update { it.copy(sources = sources) }
+        update {
+            it.copy(
+                sources = sources,
+                lastOutcome = if (status is SyncStatus.Reading || status is SyncStatus.Syncing) null else it.lastOutcome,
+            )
+        }
+    }
+
+    /** Record the server's `/sync` ingest counters for the current pass. A pass
+     *  can send several batches, so counters merge. */
+    fun recordSyncOutcome(outcome: SyncOutcome) {
+        update { monitor ->
+            monitor.copy(lastOutcome = monitor.lastOutcome?.plus(outcome) ?: outcome)
+        }
     }
 
     /** Persist the per-type read health from one read pass, merging with the
@@ -137,9 +152,35 @@ class SyncMonitorRepository(
     }
 
     /** Merge the latest readings observed this pass into the snapshot (keeps the
-     *  newest per type across passes). */
-    suspend fun reportLatestReadings(readings: Map<HcType, RawSample>) {
+     *  newest per type across passes) and persist each sample's instant so the
+     *  data-quality screen can report a last sample after a restart. */
+    suspend fun reportLatestReadings(
+        sourceId: String = sourceIds.first().id,
+        readings: Map<HcType, RawSample>,
+    ) {
         if (readings.isEmpty()) return
+        val parsed = readings.mapNotNull { (type, sample) -> sampleTimestampMs(sample)?.let { type to it } }.toMap()
+        if (parsed.isNotEmpty()) {
+            val prefs = store.data.first()
+            val sources =
+                sourceIds.map { desc ->
+                    if (desc.id != sourceId) {
+                        currentSource(desc, prefs)
+                    } else {
+                        val current = currentSource(desc, prefs)
+                        val merged = current.lastSampleAt.toMutableMap()
+                        parsed.forEach { (type, at) ->
+                            val existing = merged[type]
+                            if (existing == null || at > existing) merged[type] = at
+                        }
+                        current.copy(lastSampleAt = merged)
+                    }
+                }
+            store.edit { ed ->
+                parsed.forEach { (type, at) -> ed[lastSampleKey(sourceId, type)] = at }
+            }
+            update { it.copy(sources = sources) }
+        }
         update { monitor ->
             val merged = monitor.latestReadings.toMutableMap()
             readings.forEach { (type, sample) ->
@@ -149,6 +190,15 @@ class SyncMonitorRepository(
             monitor.copy(latestReadings = merged)
         }
     }
+
+    private fun sampleTimestampMs(sample: RawSample): Long? =
+        sample.timestamp?.let {
+            runCatching {
+                java.time.Instant
+                    .parse(it)
+                    .toEpochMilli()
+            }.getOrNull()
+        }
 
     /** Set/clear the human-readable label of the date range being read right now. */
     suspend fun reportReadingWindow(label: String?) {
@@ -240,12 +290,14 @@ class SyncMonitorRepository(
         permissionsGranted: Boolean,
         backgroundReadsRequired: Boolean = false,
         backgroundReadsGranted: Boolean = true,
+        availability: HcAvailability = if (available) HcAvailability.AVAILABLE else HcAvailability.NO_PROVIDER,
     ) {
         store.edit { prefs ->
             prefs[availabilityKey(sourceId)] = available
             prefs[permissionsKey(sourceId)] = permissionsGranted
             prefs[backgroundRequiredKey(sourceId)] = backgroundReadsRequired
             prefs[backgroundGrantedKey(sourceId)] = backgroundReadsGranted
+            prefs[availabilityStateKey(sourceId)] = availability.name
         }
         update { monitor ->
             val sources =
@@ -254,6 +306,7 @@ class SyncMonitorRepository(
                         it.copy(
                             available = available,
                             permissionsGranted = permissionsGranted,
+                            availability = availability,
                             backgroundReadsRequired = backgroundReadsRequired,
                             backgroundReadsGranted = backgroundReadsGranted,
                         )
@@ -271,6 +324,7 @@ class SyncMonitorRepository(
             sourceIds.forEach { desc ->
                 HcType.entries.forEach { type ->
                     prefs.remove(countKey(desc.id, type))
+                    prefs.remove(lastSampleKey(desc.id, type))
                     prefs.remove(errorClassKey(desc.id, type))
                     prefs.remove(errorAtKey(desc.id, type))
                     prefs.remove(successAtKey(desc.id, type))
@@ -278,6 +332,7 @@ class SyncMonitorRepository(
                     prefs.remove(permissionKey(desc.id, type))
                 }
                 prefs.remove(lastSyncKey(desc.id))
+                prefs.remove(availabilityStateKey(desc.id))
                 prefs.remove(backgroundRequiredKey(desc.id))
                 prefs.remove(backgroundGrantedKey(desc.id))
             }
@@ -291,7 +346,7 @@ class SyncMonitorRepository(
                     permissionsGranted = false,
                 )
             }
-        update { it.copy(sources = sources) }
+        update { it.copy(sources = sources, lastOutcome = null) }
     }
 
     private fun currentSource(
@@ -303,10 +358,18 @@ class SyncMonitorRepository(
             displayName = desc.displayName,
             available = prefs[availabilityKey(desc.id)] ?: false,
             permissionsGranted = prefs[permissionsKey(desc.id)] ?: false,
+            availability =
+                prefs[availabilityStateKey(desc.id)]?.let { name ->
+                    runCatching { HcAvailability.valueOf(name) }.getOrNull()
+                } ?: if (prefs[availabilityKey(desc.id)] == true) HcAvailability.AVAILABLE else HcAvailability.NO_PROVIDER,
             backgroundReadsRequired = prefs[backgroundRequiredKey(desc.id)] ?: false,
             backgroundReadsGranted = prefs[backgroundGrantedKey(desc.id)] ?: true,
             totalSyncedPerType =
                 HcType.entries.associateWith { type -> prefs[countKey(desc.id, type)] ?: 0 },
+            lastSampleAt =
+                HcType.entries
+                    .mapNotNull { type -> prefs[lastSampleKey(desc.id, type)]?.let { type to it } }
+                    .toMap(),
             lastSyncAt = prefs[lastSyncKey(desc.id)],
             lastSyncStatus = SyncStatus.Idle,
             typeHealth =
@@ -387,7 +450,14 @@ class SyncMonitorRepository(
 
     private fun lastSyncKey(sourceId: String) = longPreferencesKey("last_sync_$sourceId")
 
+    private fun lastSampleKey(
+        sourceId: String,
+        type: HcType,
+    ) = longPreferencesKey("last_sample_${sourceId}_${type.name}")
+
     private fun availabilityKey(sourceId: String) = booleanPreferencesKey("avail_$sourceId")
+
+    private fun availabilityStateKey(sourceId: String) = stringPreferencesKey("avail_state_$sourceId")
 
     private fun permissionsKey(sourceId: String) = booleanPreferencesKey("perms_$sourceId")
 

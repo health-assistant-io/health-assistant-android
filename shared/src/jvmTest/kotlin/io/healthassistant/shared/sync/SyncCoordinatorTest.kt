@@ -27,7 +27,7 @@ class SyncCoordinatorTest {
 
     private class FakeSender : SyncSender {
         val calls = mutableListOf<Triple<String, String, ByteArray>>()
-        var result: (Triple<String, String, ByteArray>) -> SendResult = { SendResult.Success }
+        var result: (Triple<String, String, ByteArray>) -> SendResult = { SendResult.Success() }
         override suspend fun send(method: String, path: String, body: ByteArray): SendResult {
             val rec = Triple(method, path, body)
             calls += rec
@@ -72,7 +72,7 @@ class SyncCoordinatorTest {
         var call = 0
         val sender = SyncSender { _, _, _ ->
             call++
-            if (call == 1) SendResult.Transient(503) else SendResult.Success
+            if (call == 1) SendResult.Transient(503) else SendResult.Success()
         }
         val coord = SyncCoordinator(store, sender)
         store.enqueue(syncItem("a"))
@@ -303,7 +303,7 @@ class SyncCoordinatorTest {
         var call = 0
         val sender = SyncSender { _, _, _ ->
             call++
-            if (call == 1) SendResult.Transient(429) else SendResult.Success
+            if (call == 1) SendResult.Transient(429) else SendResult.Success()
         }
         val coord = SyncCoordinator(store, sender)
         store.enqueue(syncItem("a"))

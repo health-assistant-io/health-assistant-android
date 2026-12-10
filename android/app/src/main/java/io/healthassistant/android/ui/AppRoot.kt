@@ -37,6 +37,7 @@ import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.data.ServerReachabilityMonitor
 import io.healthassistant.android.debug.DebugCommand
 import io.healthassistant.android.debug.DebugDriver
+import io.healthassistant.android.monitoring.DataQualityRoute
 import io.healthassistant.android.monitoring.SyncMonitorRepository
 import io.healthassistant.android.monitoring.SyncRoute
 import io.healthassistant.android.monitoring.SyncStatus
@@ -502,6 +503,21 @@ fun AppRoot(
             composable(HARoutes.SYNC) {
                 SyncRoute(
                     repository = monitorRepository,
+                    onOpenDataQuality = { navController.navigate(HARoutes.DATA_QUALITY) },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(HARoutes.DATA_QUALITY) {
+                DataQualityRoute(
+                    repository = monitorRepository,
+                    settingsRepository = syncSettingsRepository,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(HARoutes.GLUCOSE) {
+                GlucoseRoute(
+                    client = client ?: return@composable,
+                    onOpenDataQuality = { navController.navigate(HARoutes.DATA_QUALITY) },
                     onBack = { navController.popBackStack() },
                 )
             }
@@ -542,6 +558,12 @@ fun AppRoot(
                     onSetAlert = {
                         navController.navigate(HARoutes.alertRules(code))
                     },
+                    onOpenGlucose =
+                        if (code == HcType.BLOOD_GLUCOSE.code) {
+                            { navController.navigate(HARoutes.GLUCOSE) }
+                        } else {
+                            null
+                        },
                     onBack = { navController.popBackStack() },
                 )
             }

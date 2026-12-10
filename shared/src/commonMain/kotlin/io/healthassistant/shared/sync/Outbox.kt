@@ -36,7 +36,11 @@ data class OutboxItem(
 
 /** Outcome of one send attempt, as classified by the [SyncSender] (HTTP status aware). */
 sealed class SendResult {
-    data object Success : SendResult()
+    /** A 2xx answer. [outcome] is present for a `/sync` answer that carried
+     *  ingest counters; null when the body had none or the path is not `/sync`. */
+    data class Success(val outcome: SyncOutcome? = null) : SendResult()
+
     data class Transient(val statusCode: Int? = null, val message: String? = null) : SendResult()
+
     data class Permanent(val statusCode: Int? = null, val message: String? = null) : SendResult()
 }

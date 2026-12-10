@@ -141,7 +141,7 @@ internal class FakeCacheMetaStore : CacheMetaStore {
 }
 
 internal class RecordingSender(
-    var result: SendResult = SendResult.Success,
+    var result: SendResult = SendResult.Success(),
     private val onSend: (() -> Unit)? = null,
 ) : SyncSender {
     val calls = mutableListOf<Triple<String, String, ByteArray>>()

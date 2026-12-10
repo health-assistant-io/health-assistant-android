@@ -125,9 +125,11 @@ fun InsightsChart(
     onVisibleSpanChanged: ((spanMs: Long) -> Unit)? = null,
     name: String? = null,
     rangeLabel: String? = null,
+    anchorMs: Long? = null,
     modifier: Modifier = Modifier,
 ) {
     if (points.isEmpty()) return
+    val nowMs = anchorMs ?: System.currentTimeMillis()
     val modelProducer = remember { CartesianChartModelProducer() }
     val reduceMotion = LocalReduceMotion.current
     val lineColor = MaterialTheme.colorScheme.primary
@@ -135,12 +137,12 @@ fun InsightsChart(
     val surfaceColor = MaterialTheme.colorScheme.surface
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
     val startMs =
-        remember(points, windowMs) {
-            chartWindowStartMs(System.currentTimeMillis(), windowMs, points.minOf { it.timeMs })
+        remember(points, windowMs, anchorMs) {
+            chartWindowStartMs(nowMs, windowMs, points.minOf { it.timeMs })
         }
     val endMs =
-        remember(points, windowMs) {
-            max(System.currentTimeMillis(), points.maxOf { it.timeMs })
+        remember(points, windowMs, anchorMs) {
+            max(nowMs, points.maxOf { it.timeMs })
         }
     val domainSeconds = (endMs - startMs) / 1000.0
     val zone = remember { ZoneId.systemDefault() }

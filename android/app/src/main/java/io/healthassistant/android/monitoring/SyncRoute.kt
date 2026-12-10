@@ -31,6 +31,7 @@ import org.koin.compose.koinInject
 fun SyncRoute(
     repository: SyncMonitorRepository,
     onBack: () -> Unit,
+    onOpenDataQuality: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val vm: SyncViewModel =
@@ -38,7 +39,7 @@ fun SyncRoute(
             factory =
                 SyncViewModel.factory(
                     repository = repository,
-                    probeAvailability = { HealthConnectSource(context).isAvailable() },
+                    probeAvailability = { HealthConnectSource(context).availability() },
                     probeBackgroundReads = {
                         BackgroundReadStatus(
                             required = BackgroundReadPermission.isSupported(Build.VERSION.SDK_INT),
@@ -84,6 +85,7 @@ fun SyncRoute(
         onClearPending = vm::clearPending,
         onBuildDiagnostics = { DiagnosticsBundleBuilder.build(diagnosticsEnvironment, state.monitor) },
         onShareDiagnostics = { shareDiagnostics(context, it) },
+        onOpenDataQuality = onOpenDataQuality,
         onBack = onBack,
         historyCoverageFromMs = settings.historyCoverageFromMs,
         historyImportPending = settings.historyImportFromMs != null,

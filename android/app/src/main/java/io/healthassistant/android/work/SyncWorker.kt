@@ -116,6 +116,7 @@ class SyncWorker(
                         runCatching { alertEngine?.onSyncedItems(items) }
                     },
                     onDeadItems = { items -> items.forEach { tally(it, perTypeFailed) } },
+                    onSyncOutcome = { outcome -> monitorRepo?.recordSyncOutcome(outcome) },
                     largeBody = stagedUploads::body,
                     onLargeItemSettled = { item, _ -> stagedUploads.delete(item) },
                 ),
@@ -178,7 +179,7 @@ class SyncWorker(
                                 settingsRepo.setCursorStates(result.newCursors)
                             }
                             if (result.latestByType.isNotEmpty() && monitorRepo != null) {
-                                monitorRepo.reportLatestReadings(result.latestByType)
+                                monitorRepo.reportLatestReadings(source.id, result.latestByType)
                             }
                             caughtUp = result.caughtUp.isEmpty() || result.caughtUp.all { it.value }
                             if (result.enqueued > 0) break // found data → drain it this run
