@@ -56,6 +56,7 @@ import io.healthassistant.android.R
 import io.healthassistant.android.alerts.AlertRulesRepository
 import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.notifications.DeviceNotificationRules
+import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.android.notifications.StoreDeviceNotificationRules
 import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.bridge.BridgeClient
@@ -109,6 +110,7 @@ data class NotificationsSettingsUiState(
     val triggers: List<NotificationTrigger> = emptyList(),
     val rows: List<UnifiedNotificationRule> = emptyList(),
     val mutationIssue: MutationIssue? = null,
+    val capabilityRefreshFailed: Boolean = false,
     val busy: Boolean = false,
 )
 
@@ -122,6 +124,7 @@ class NotificationsSettingsViewModel(
     private val queue: MutationQueue?,
     private val deviceRules: DeviceNotificationRules? = null,
     private val drainAfterQueue: () -> Unit = {},
+    capabilityFailure: kotlinx.coroutines.flow.Flow<Boolean>? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(NotificationsSettingsUiState())
     val state: StateFlow<NotificationsSettingsUiState> = _state
@@ -135,6 +138,11 @@ class NotificationsSettingsViewModel(
             deviceRules?.observe()?.collect { rules ->
                 deviceList = rules
                 publishRows()
+            }
+        }
+        viewModelScope.launch {
+            capabilityFailure?.collect { failed ->
+                _state.value = _state.value.copy(capabilityRefreshFailed = failed)
             }
         }
         viewModelScope.launch { seedPending() }
@@ -344,8 +352,9 @@ class NotificationsSettingsViewModel(
             queue: MutationQueue?,
             deviceRules: DeviceNotificationRules? = null,
             drainAfterQueue: () -> Unit = {},
+            capabilityFailure: kotlinx.coroutines.flow.Flow<Boolean>? = null,
         ) = viewModelFactory {
-            initializer { NotificationsSettingsViewModel(gateway, queue, deviceRules, drainAfterQueue) }
+            initializer { NotificationsSettingsViewModel(gateway, queue, deviceRules, drainAfterQueue, capabilityFailure) }
         }
     }
 }
@@ -358,6 +367,7 @@ fun NotificationsSettingsRoute(
 ) {
     val alertRules: AlertRulesRepository = koinInject()
     val reminders: MedicationReminderRepository = koinInject()
+    val capabilitySync: io.healthassistant.android.data.CapabilitySyncState = koinInject()
     val context = LocalContext.current
     val medicationLabel = stringResource(R.string.profile_med_reminders)
     val deviceRules =
@@ -372,6 +382,7 @@ fun NotificationsSettingsRoute(
                     queue = queue,
                     deviceRules = deviceRules,
                     drainAfterQueue = { SyncScheduler.syncNow(context) },
+                    capabilityFailure = capabilitySync.failed,
                 ),
         )
     val state by vm.state.collectAsStateWithLifecycle()
@@ -398,6 +409,9 @@ fun NotificationsSettingsRoute(
                 )
             }
         },
+        onOpenChannelSettings = { channelId ->
+            runCatching { context.startActivity(NotificationChannels.channelSettingsIntent(context, channelId)) }
+        },
     )
 }
 
@@ -412,8 +426,10 @@ fun NotificationsSettingsScreen(
     onDeleteTrigger: (String) -> Unit,
     onCreateTrigger: (ruleType: String, biomarkerId: String, operator: String, value: Double, severity: String?) -> Unit,
     onOpenSystemSettings: () -> Unit,
+    onOpenChannelSettings: (channelId: String) -> Unit,
 ) {
     var showCreateTrigger by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     Scaffold(
         topBar = {
@@ -474,6 +490,16 @@ fun NotificationsSettingsScreen(
                                 Spacer(Modifier.height(8.dp))
                             }
                         }
+                        if (state.capabilityRefreshFailed) {
+                            item {
+                                Text(
+                                    stringResource(R.string.notif_capability_failed),
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                            }
+                        }
                         if (state.rows.isEmpty()) {
                             item {
                                 Text(
@@ -484,6 +510,8 @@ fun NotificationsSettingsScreen(
                             }
                         }
                         items(state.rows, key = { it.id }) { rule ->
+                            val spec = NotificationChannels.forRule(rule.id, rule.source == RuleSource.DEVICE)
+                            val systemMuted = NotificationChannels.isMuted(context, spec)
                             Row(
                                 Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -523,6 +551,16 @@ fun NotificationsSettingsScreen(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.outline,
                                         )
+                                    }
+                                    if (systemMuted) {
+                                        Text(
+                                            stringResource(R.string.notif_rule_system_muted),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                        TextButton(onClick = { onOpenChannelSettings(spec.id) }) {
+                                            Text(stringResource(R.string.notif_rule_open_channel))
+                                        }
                                     }
                                 }
                                 Switch(

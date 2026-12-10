@@ -424,6 +424,9 @@
     <string name="notif_source_device">This device</string>
     <string name="notif_rule_pending">Pending sync</string>
     <string name="notif_rule_locked">Always on</string>
+    <string name="notif_capability_failed">This device\'s reminder setting could not reach the server. Retrying automatically.</string>
+    <string name="notif_rule_system_muted">Muted in system settings</string>
+    <string name="notif_rule_open_channel">Open system channel</string>
     <string name="notif_dead_title">Some readings couldn\'t sync</string>
     <string name="notif_dead_body">Open Health Assistant to review and try again.</string>
     <string name="notif_success_title">Your readings are up to date</string>

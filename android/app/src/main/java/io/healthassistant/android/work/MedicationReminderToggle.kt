@@ -26,6 +26,7 @@ object MedicationReminderToggle {
             MedicationReminderScheduler.cancel(context)
         },
         refreshCapability = { PushRegistration.refreshCapabilities(context) },
+        scheduleRetry = { CapabilityRefreshScheduler.retry(context) },
     )
 
     /** Same contract with injectable side effects, for the JVM test. */
@@ -34,10 +35,11 @@ object MedicationReminderToggle {
         setEnabled: suspend (Boolean) -> Unit,
         requestResync: () -> Unit,
         cancelLocal: suspend () -> Unit,
-        refreshCapability: suspend () -> Unit,
+        refreshCapability: suspend () -> Boolean,
+        scheduleRetry: () -> Unit,
     ) {
         setEnabled(enabled)
         if (enabled) requestResync() else cancelLocal()
-        refreshCapability()
+        if (!refreshCapability()) scheduleRetry()
     }
 }

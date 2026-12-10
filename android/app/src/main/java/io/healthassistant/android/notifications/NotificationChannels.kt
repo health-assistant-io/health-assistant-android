@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import io.healthassistant.android.MainActivity
 import io.healthassistant.android.R
 import io.healthassistant.android.ui.navigation.HARoutes
@@ -160,6 +162,40 @@ object NotificationChannels {
 
     /** A local device-only alert (M5 threshold rule) posts on the anomaly topic. */
     fun forLocalAlert(): NotificationChannelSpec = ANOMALY
+
+    /** The channel behind a settings row (server kind id or device rule id). */
+    fun forRule(
+        ruleId: String,
+        device: Boolean,
+    ): NotificationChannelSpec =
+        if (device) {
+            when {
+                ruleId == "device:medication_reminders" -> MEDICATION
+                ruleId.startsWith("device:alert:") -> ANOMALY
+                else -> GENERAL
+            }
+        } else {
+            forServerKind(ruleId)
+        }
+
+    /** True when the OS-level channel is muted, so the in-app row must say so. */
+    fun isMuted(
+        context: Context,
+        spec: NotificationChannelSpec,
+    ): Boolean =
+        NotificationManagerCompat
+            .from(context)
+            .getNotificationChannel(spec.id)
+            ?.importance == NotificationManager.IMPORTANCE_NONE
+
+    fun channelSettingsIntent(
+        context: Context,
+        channelId: String,
+    ): Intent =
+        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
+        }
 
     fun createAll(context: Context) {
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

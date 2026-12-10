@@ -362,6 +362,9 @@
     <string name="notif_source_device">Αυτή η συσκευή</string>
     <string name="notif_rule_pending">Σε αναμονή συγχρονισμού</string>
     <string name="notif_rule_locked">Πάντα ενεργό</string>
+    <string name="notif_capability_failed">Η ρύθμιση υπενθυμίσεων αυτής της συσκευής δεν έφτασε στον διακομιστή. Γίνεται αυτόματη επανάληψη.</string>
+    <string name="notif_rule_system_muted">Σε σίγαση στις ρυθμίσεις συστήματος</string>
+    <string name="notif_rule_open_channel">Άνοιγμα καναλιού συστήματος</string>
     <string name="notif_dead_title">Κάποιες μετρήσεις δεν συγχρονίστηκαν</string>
     <string name="notif_dead_body">Ανοίξτε το Health Assistant για επισκόπηση και επανάληψη.</string>
     <string name="notif_success_title">Οι μετρήσεις σας είναι ενημερωμένες</string>

@@ -258,6 +258,20 @@ class NotificationsSettingsViewModelTest {
             assertTrue(row.pending)
         }
 
+    @Test
+    fun `a persisted capability failure is visible`() =
+        runTest(dispatcher) {
+            val vm =
+                NotificationsSettingsViewModel(
+                    gateway = FakeGateway(emptyList()),
+                    queue = null,
+                    capabilityFailure = MutableStateFlow(true),
+                )
+            advanceUntilIdle()
+
+            assertTrue(vm.state.value.capabilityRefreshFailed)
+        }
+
     private fun viewModel(
         gateway: FakeGateway,
         store: InMemoryOutboxStore,

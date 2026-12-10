@@ -17,7 +17,11 @@ class MedicationReminderToggleTest {
                 setEnabled = { events += "set:$it" },
                 requestResync = { events += "resync" },
                 cancelLocal = { events += "cancel" },
-                refreshCapability = { events += "capability" },
+                refreshCapability = {
+                    events += "capability"
+                    true
+                },
+                scheduleRetry = { events += "retry" },
             )
 
             assertEquals(listOf("set:true", "resync", "capability"), events)
@@ -31,9 +35,31 @@ class MedicationReminderToggleTest {
                 setEnabled = { events += "set:$it" },
                 requestResync = { events += "resync" },
                 cancelLocal = { events += "cancel" },
-                refreshCapability = { events += "capability" },
+                refreshCapability = {
+                    events += "capability"
+                    true
+                },
+                scheduleRetry = { events += "retry" },
             )
 
             assertEquals(listOf("set:false", "cancel", "capability"), events)
+        }
+
+    @Test
+    fun `a failed capability refresh schedules a retry`() =
+        runBlocking {
+            MedicationReminderToggle.apply(
+                enabled = true,
+                setEnabled = { events += "set:$it" },
+                requestResync = { events += "resync" },
+                cancelLocal = { events += "cancel" },
+                refreshCapability = {
+                    events += "capability"
+                    false
+                },
+                scheduleRetry = { events += "retry" },
+            )
+
+            assertEquals(listOf("set:true", "resync", "capability", "retry"), events)
         }
 }

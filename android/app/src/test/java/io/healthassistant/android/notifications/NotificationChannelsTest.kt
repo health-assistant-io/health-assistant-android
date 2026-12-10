@@ -133,6 +133,22 @@ class NotificationChannelsTest {
     }
 
     @Test
+    fun `an OS-muted channel is reported as muted for its rule`() {
+        val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        mgr.deleteNotificationChannel(NotificationChannels.ANOMALY.id)
+        mgr.createNotificationChannel(
+            android.app.NotificationChannel(
+                NotificationChannels.ANOMALY.id,
+                "muted anomaly",
+                NotificationManager.IMPORTANCE_NONE,
+            ),
+        )
+
+        assertTrue(NotificationChannels.isMuted(context, NotificationChannels.forRule("device:alert:1", device = true)))
+        assertTrue(!NotificationChannels.isMuted(context, NotificationChannels.MEDICATION))
+    }
+
+    @Test
     fun `a notification intent cold-starts with its route and a repeat tap retargets`() {
         val first = NotificationChannels.openRouteIntent(context, NotificationChannels.MEDICATION.route)
         val second = NotificationChannels.openRouteIntent(context, NotificationChannels.SECURITY.route)

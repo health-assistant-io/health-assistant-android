@@ -7,7 +7,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -18,6 +17,7 @@ import io.healthassistant.android.settings.UiPreferences
 import io.healthassistant.android.settings.UiPreferencesRepository
 import io.healthassistant.android.ui.AppLockRoute
 import io.healthassistant.android.ui.AppRoot
+import io.healthassistant.android.ui.navigation.OpenRouteSignal
 import io.healthassistant.android.ui.theme.HATheme
 import io.healthassistant.android.ui.theme.ThemePreset
 import io.healthassistant.android.widget.WidgetDeepLinks
@@ -36,14 +36,14 @@ import org.koin.compose.koinInject
  * 60s grace window is enforced app-wide (not per-activity).
  */
 class MainActivity : AppCompatActivity() {
-    /** M4 (widgets) — the route a widget tap asked to open, observed by
-     *  [AppRoot]'s navigation. Compose-state (not a field read once) so a tap
-     *  on an already-open app re-fires through [onNewIntent]. */
-    private val widgetOpenRoute = mutableStateOf<String?>(null)
+    /** M4 (widgets) — the route a widget/notification tap asked to open,
+     *  observed by [AppRoot]'s navigation. A monotonic token makes an identical
+     *  repeat tap a new request, so the user is re-navigated. */
+    private val openRouteSignal = OpenRouteSignal()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        widgetOpenRoute.value = routeFromWidgetIntent(intent)
+        openRouteSignal.offer(routeFromWidgetIntent(intent))
         // R8: keep the branded launch screen visible until Compose's first frame.
         installSplashScreen()
         enableEdgeToEdge()
@@ -89,7 +89,7 @@ class MainActivity : AppCompatActivity() {
                 if (isLocked) {
                     AppLockRoute()
                 } else {
-                    AppRoot(prefilled = deepLink, openRoute = widgetOpenRoute.value)
+                    AppRoot(prefilled = deepLink, openRoute = openRouteSignal.request)
                 }
             }
         }
@@ -97,7 +97,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        routeFromWidgetIntent(intent)?.let { widgetOpenRoute.value = it }
+        openRouteSignal.offer(routeFromWidgetIntent(intent))
     }
 
     private fun routeFromWidgetIntent(intent: Intent?): String? = WidgetDeepLinks.openRoute(intent)

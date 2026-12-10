@@ -50,6 +50,7 @@ import io.healthassistant.android.source.HealthConnectSource
 import io.healthassistant.android.ui.navigation.HABottomBar
 import io.healthassistant.android.ui.navigation.HARoutes
 import io.healthassistant.android.ui.navigation.HATab
+import io.healthassistant.android.ui.navigation.OpenRouteRequest
 import io.healthassistant.android.ui.theme.LocalReduceMotion
 import io.healthassistant.android.web.WebAppLauncher
 import io.healthassistant.android.web.webAppUrl
@@ -81,7 +82,7 @@ import org.koin.compose.koinInject
 @Composable
 fun AppRoot(
     prefilled: ConnectionCredential? = null,
-    openRoute: String? = null,
+    openRoute: OpenRouteRequest? = null,
 ) {
     val store: CredentialStore = koinInject()
     val repository: ConnectionRepository = koinInject()
@@ -261,12 +262,13 @@ fun AppRoot(
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = HATab.entries.any { it.matches(currentRoute) }
 
-    // M4 (widgets) — a widget tap's deep link (e.g. the biomarker detail
-    // route) navigates once per new value; guarded so an unknown route can
-    // never crash the shell. Behind the app-lock gate by construction — the
-    // lock screen substitutes for AppRoot until the user unlocks.
-    LaunchedEffect(openRoute) {
-        openRoute?.let { route ->
+    // M4 (widgets) — a widget/notification tap's deep link navigates once per
+    // new token, so an identical repeat tap after navigating away re-fires.
+    // Guarded so an unknown route can never crash the shell. Behind the
+    // app-lock gate by construction — the lock screen substitutes for AppRoot
+    // until the user unlocks.
+    LaunchedEffect(openRoute?.token) {
+        openRoute?.route?.let { route ->
             runCatching {
                 navController.navigate(route) { launchSingleTop = true }
             }
