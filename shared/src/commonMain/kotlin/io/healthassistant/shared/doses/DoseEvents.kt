@@ -2,6 +2,8 @@ package io.healthassistant.shared.doses
 
 import io.healthassistant.shared.sync.MutationQueue
 import io.healthassistant.shared.sync.OutboxStatus
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -56,6 +58,25 @@ enum class DoseAction(val wire: String) {
 }
 
 /**
+ * W2.2.3 — the zone-independent identity of a scheduled occurrence: the local
+ * date-time it was derived at (`YYYY-MM-DD HH:MM`) plus the zone id it was
+ * derived in. Persisted on the dose row at action time so a later device-zone
+ * change can still match the same dose instead of recomputing a different
+ * instant.
+ */
+object DoseOccurrenceKeys {
+    fun localKey(
+        instant: Instant,
+        zone: TimeZone,
+    ): String {
+        val local = instant.toLocalDateTime(zone)
+        return "${local.date} ${pad2(local.hour)}:${pad2(local.minute)}"
+    }
+
+    private fun pad2(value: Int): String = if (value < 10) "0$value" else value.toString()
+}
+
+/**
  * The chosen snooze length. **30 minutes** is the default: the server's
  * missed-dose grace is 60 minutes and restarts from the synced `snoozed_until`,
  * so a 30-minute snooze keeps the dose inside the hour and still leaves room for
@@ -84,6 +105,8 @@ data class DoseActionRequest(
     val at: Instant,
     val note: String? = null,
     val snooze: Duration = SnoozeWindow.DEFAULT,
+    /** The zone the occurrence was derived in; supplies the persisted identity. */
+    val zone: TimeZone = TimeZone.currentSystemDefault(),
 )
 
 /**
@@ -175,6 +198,8 @@ data class LocalDoseRow(
     val connectionId: String,
     val medicationId: String,
     val scheduledAtMs: Long,
+    val scheduledLocalKey: String? = null,
+    val scheduledZoneId: String? = null,
     val status: String,
     val takenAtMs: Long? = null,
     val skippedAtMs: Long? = null,
@@ -271,6 +296,8 @@ class DoseLog(
                 connectionId = connectionId,
                 medicationId = request.medicationId,
                 scheduledAtMs = request.scheduledAt.toEpochMilliseconds(),
+                scheduledLocalKey = DoseOccurrenceKeys.localKey(request.scheduledAt, request.zone),
+                scheduledZoneId = request.zone.id,
                 status = request.action.wire,
                 takenAtMs = atMs.takeIf { request.action == DoseAction.TAKEN },
                 skippedAtMs = atMs.takeIf { request.action == DoseAction.SKIPPED },

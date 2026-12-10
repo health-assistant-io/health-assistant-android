@@ -31,14 +31,16 @@ class RoomSupplyStore(
             dao.delete(connectionId, medicationId)
             return
         }
+        val existing = dao.get(connectionId, medicationId)
+        val countChanged = existing == null || existing.supplyCount != count
         dao.upsert(
             MedicationSupplyEntity(
                 connectionId = connectionId,
                 medicationId = medicationId,
                 supplyCount = count?.coerceAtLeast(0),
                 lowThreshold = lowThreshold?.coerceAtLeast(0),
-                countedAtMs = clock(),
-                notifiedAtMs = null,
+                countedAtMs = if (countChanged) clock() else existing.countedAtMs,
+                notifiedAtMs = if (countChanged) null else existing.notifiedAtMs,
             ),
         )
     }

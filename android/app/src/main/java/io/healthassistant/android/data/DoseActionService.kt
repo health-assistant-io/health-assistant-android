@@ -5,6 +5,7 @@ import io.healthassistant.android.data.cache.DoseEventDao
 import io.healthassistant.android.data.cache.MedicationSupplyDao
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.work.DoseReminderPolicy
+import io.healthassistant.android.work.MedicationReminderResync
 import io.healthassistant.android.work.MedicationReminderScheduler
 import io.healthassistant.android.work.SyncNotifications
 import io.healthassistant.bridge.BridgeClient
@@ -17,6 +18,7 @@ import io.healthassistant.shared.doses.LocalDoseRow
 import io.healthassistant.shared.doses.SnoozeWindow
 import io.healthassistant.shared.doses.doseClientUuid
 import io.healthassistant.shared.sync.MutationQueue
+import kotlinx.datetime.TimeZone
 import org.koin.core.context.GlobalContext
 import java.util.UUID
 import kotlin.time.Instant
@@ -42,6 +44,7 @@ class DoseActionService(
     queue: MutationQueue,
     store: DoseRowStore,
     private val connectionId: String,
+    private val zone: TimeZone = TimeZone.currentSystemDefault(),
     private val clock: () -> Long = { System.currentTimeMillis() },
     idGenerator: () -> String = { UUID.randomUUID().toString() },
     private val reminderPolicy: suspend (DoseReminderRequest) -> Unit = {},
@@ -70,6 +73,7 @@ class DoseActionService(
                 action = action,
                 at = at,
                 note = note,
+                zone = zone,
             )
         val snoozedUntilMs =
             SnoozeWindow
@@ -111,6 +115,7 @@ class DoseActionService(
                 queue = queue,
                 store = store,
                 connectionId = credential.integrationId,
+                zone = MedicationReminderResync.reminderZone(),
                 reminderPolicy = { request -> applyReminderPolicy(appContext, request) },
                 supplyCheck = { medicationId ->
                     SupplyAlerts.maybeNotify(
@@ -137,6 +142,7 @@ class DoseActionService(
                 queue = queue,
                 store = RoomDoseRowStore(dao),
                 connectionId = connectionId,
+                zone = MedicationReminderResync.reminderZone(),
                 reminderPolicy = { request -> applyReminderPolicy(appContext, request) },
                 supplyCheck = { medicationId ->
                     if (supplyDao != null) {

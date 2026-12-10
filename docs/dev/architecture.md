@@ -356,26 +356,47 @@ per (occurrence, action, snooze target) and the same rule. A drain reclaims
 mid-send cannot strand any queued mutation.
 
 **Adherence (W2.2.3).** The medication detail shows 7- and 30-day adherence. The
-**scheduled** count comes from the record-derived schedule
+**scheduled** set comes from the record-derived schedule
 (`MedicationSchedules.occurrencesBetween`), never from the dose rows, so a day
-with no tap is still a missed dose. Taken/skipped come from the ledger with the
-same `DoseLedger.occurrenceState` rule as everywhere else. A scheduled
-occurrence is **missed** once 60 minutes (the W2.3 escalation grace) have passed
-with no taken/skipped row; a dose still inside that grace is "pending" and is
-not yet judged. The percentage is taken/scheduled, rounded half-up. A PRN
-(`asNeeded`) medication has no schedule, so it is excluded from the percentage
-and shown only as "as needed · N taken". A future prescription start or a course
-that ended before the window contributes no scheduled doses. "Share dose list"
-renders the actual taken/skipped occurrences of the last 30 days (action time,
-medication, status) as plain text through the Android share sheet — the same
-content the screen already shows, no network and no logging.
+with no tap is still a missed dose. The window is half-open `(now−N days, now]`
+so a boundary dose cannot be double-counted, and two dose times that collapse
+onto one instant in a DST gap count once. Taken/skipped come from the ledger with
+the same `DoseLedger.occurrenceState` rule as everywhere else.
+
+**Occurrence identity.** Each local dose row persists the local scheduled
+date-time (`scheduledLocalKey`, `YYYY-MM-DD HH:MM`) and the zone id it was
+derived in (`scheduledZoneId`). Adherence matches an occurrence on that identity,
+so a device-zone change (Athens → Los Angeles) still matches the 09:00 dose
+instead of recomputing a different instant; a local-time match in another zone
+counts, and a legacy row with no identity falls back to the stored instant. If a
+row still cannot be matched, the occurrence is counted as **unmatched** and shown
+in the sheet — never guessed as missed.
+
+**Denominator.** `scheduled` is taken + skipped + missed: occurrences whose grace
+has elapsed and can be judged. A dose still inside its grace is **pending** and is
+excluded from the denominator (a 09:00 dose does not depress a 09:10
+percentage); pending and unmatched are printed alongside the percentage. A
+scheduled occurrence is missed once 60 minutes (the W2.3 escalation grace) have
+passed with no taken/skipped row; a **snooze restarts the clock** from
+`snoozed_until`, matching the server. The percentage is taken/scheduled, rounded
+half-up. A PRN (`asNeeded`) medication has no schedule, so it is excluded from
+the percentage and the scheduled count and shown only as "as needed · N taken".
+A future prescription start or a course that ended before the window contributes
+no scheduled doses.
+
+**Printable list.** "Share dose list" filters the ledger to the selected
+medication only and renders its actual taken/skipped occurrences of the last 30
+days (action time, medication, status) as plain text through the Android share
+sheet — the same content the screen already shows, no network and no logging.
 
 **Supply (W2.2.4).** A medication can carry an optional supply count and a
 user-set low-supply threshold. There is **no server field for this yet**, so it
 is stored only on the device in the Room `medication_supply` table (v10 → v11
 migration) and is never sent to the bridge. The estimate is the user's count at
 the moment they saved it minus every *taken* occurrence since (one dose = one
-unit, floored at zero); skipped and snoozed doses do not consume a unit. After a
+unit, floored at zero); skipped and snoozed doses do not consume a unit. Editing
+only the threshold keeps the count anchor and the reminder marker; only a changed
+count re-anchors the estimate and clears the marker. After a
 Taken action the app checks the estimate and posts one local notification on the
 `ha_medication` channel when it reaches the threshold; a new count resets the
 "already reminded" marker. The follow-up is a server-side supply field (and

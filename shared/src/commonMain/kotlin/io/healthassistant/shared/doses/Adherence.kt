@@ -2,6 +2,7 @@ package io.healthassistant.shared.doses
 
 import io.healthassistant.shared.reminders.MedicationSchedule
 import io.healthassistant.shared.reminders.MedicationSchedules
+import io.healthassistant.shared.reminders.NextDose
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration
@@ -12,14 +13,15 @@ import kotlin.time.Instant
 /**
  * W2.2.3 — the adherence result for one medication over one window.
  *
- * [scheduled] comes from the **schedule**, never from the dose rows, so a day
- * with no tap is still a scheduled dose. [taken]/[skipped]/[missed] come from
- * the ledger via [DoseLedger.occurrenceState] (newest action wins, taken wins).
- * [pending] is a due occurrence still inside the grace window: it is counted as
- * scheduled but is not yet judged missed.
+ * [scheduled] is the **denominator**: occurrences whose grace has elapsed and
+ * which could be judged (taken + skipped + missed). A dose still inside its
+ * grace is [pending] and is **excluded** from the denominator, so a 09:00 dose
+ * does not depress a 09:10 percentage. [unmatched] counts occurrences the
+ * ledger cannot be tied to (a legacy row with no stored identity after a zone
+ * change, or a schedule edit): they are shown, never guessed as missed.
  *
- * [percentage] is `taken / scheduled`, rounded half-up; it is `null` for a PRN
- * medication (no schedule) and when nothing was scheduled.
+ * [percentage] is `taken / scheduled`, rounded half-up; `null` for PRN and when
+ * nothing is judgeable.
  */
 data class AdherenceSummary(
     val windowDays: Int,
@@ -28,6 +30,7 @@ data class AdherenceSummary(
     val skipped: Int = 0,
     val missed: Int = 0,
     val pending: Int = 0,
+    val unmatched: Int = 0,
     val asNeeded: Boolean = false,
     val prnTaken: Int = 0,
 ) {
@@ -42,16 +45,23 @@ data class AdherenceSummary(
 /**
  * W2.2.3 — 7-day / 30-day adherence maths.
  *
+ * **Occurrence identity** — a scheduled dose is matched to the ledger by the
+ * local date-time it was derived at **plus the zone id**, persisted on the dose
+ * row when the action was recorded. A zone change therefore still matches the
+ * same 09:00 dose instead of recomputing a different instant; a local-time match
+ * in another zone counts, while a row whose identity cannot be matched at all
+ * is reported as [AdherenceSummary.unmatched], never as missed. Legacy rows
+ * without an identity fall back to the stored occurrence instant.
+ *
+ * **Window** — `(now - windowDays, now]`, half-open so a boundary dose is not
+ * counted twice. Occurrences after `now` are not scheduled yet.
+ *
  * **Grace** — a scheduled occurrence is missed once `occurrence + [MISSED_GRACE]`
- * has passed with no taken/skipped row. 60 minutes is the server's missed-dose
- * grace (W2.3), so the app and the escalation clock agree.
+ * has passed with no taken/skipped row. A snooze restarts the clock from
+ * `snoozed_until`, matching the server's escalation.
  *
- * **Window** — `[now - windowDays, now]`. A future prescription start yields no
- * scheduled occurrences; a course that ended before the window yields none
- * either. Occurrences after `now` are not scheduled yet and are excluded.
- *
- * **PRN** — a `asNeeded` medication has no schedule, so it is excluded from the
- * percentage and reported only as a count of taken occurrences.
+ * **PRN** — excluded from the percentage and the scheduled count; reported only
+ * as a count of taken occurrences.
  */
 object DoseAdherence {
     val MISSED_GRACE: Duration = 60.minutes
@@ -67,10 +77,16 @@ object DoseAdherence {
         val from = now - windowDays.days
         val fromMs = from.toEpochMilliseconds()
         val nowMs = now.toEpochMilliseconds()
+        // Rows for another medication, or far outside this window, can never
+        // match an occurrence and must not inflate `unmatched`; a two-day margin
+        // absorbs a zone offset change at the edge.
+        val marginMs = 2.days.inWholeMilliseconds
         val byOccurrence =
             rows
-                .filter { it.medicationId == schedule.medicationId }
-                .groupBy { it.scheduledAtMs }
+                .filter {
+                    it.medicationId == schedule.medicationId &&
+                        it.scheduledAtMs in (fromMs - marginMs)..(nowMs + marginMs)
+                }.groupBy { it.scheduledAtMs }
         if (schedule.asNeeded) {
             return AdherenceSummary(
                 windowDays = windowDays,
@@ -79,31 +95,59 @@ object DoseAdherence {
             )
         }
         val occurrences = MedicationSchedules.occurrencesBetween(zone, schedule, from, now)
+        val usedGroups = mutableSetOf<Long>()
         var taken = 0
         var skipped = 0
-        var missed = 0
         var pending = 0
+        var missedWithoutRow = 0
         for (occurrence in occurrences) {
+            val group = groupForOccurrence(byOccurrence, occurrence, zone)
+            if (group != null) usedGroups += group.first().scheduledAtMs
             val atMs = occurrence.time.toEpochMilliseconds()
             val state =
-                byOccurrence[atMs]?.let { group ->
-                    DoseLedger.occurrenceState(group, schedule.medicationId, atMs)
-                }
+                group?.let { DoseLedger.occurrenceState(it, schedule.medicationId, it.first().scheduledAtMs) }
             when (state?.status) {
                 DoseAction.TAKEN.wire -> taken++
                 DoseAction.SKIPPED.wire -> skipped++
-                else ->
-                    if (atMs + grace.inWholeMilliseconds <= nowMs) missed++ else pending++
+                else -> {
+                    val graceFromMs =
+                        when {
+                            state?.status == DoseAction.SNOOZED.wire -> state.snoozedUntilMs ?: atMs
+                            else -> atMs
+                        }
+                    if (graceFromMs + grace.inWholeMilliseconds > nowMs) {
+                        pending++
+                    } else {
+                        missedWithoutRow++
+                    }
+                }
             }
         }
+        val unmatchedGroups = byOccurrence.keys.count { it !in usedGroups }
+        val unmatched = minOf(unmatchedGroups, missedWithoutRow)
         return AdherenceSummary(
             windowDays = windowDays,
-            scheduled = occurrences.size,
+            scheduled = taken + skipped + (missedWithoutRow - unmatched),
             taken = taken,
             skipped = skipped,
-            missed = missed,
+            missed = missedWithoutRow - unmatched,
             pending = pending,
+            unmatched = unmatched,
         )
+    }
+
+    private fun groupForOccurrence(
+        byOccurrence: Map<Long, List<LocalDoseRow>>,
+        occurrence: NextDose,
+        zone: TimeZone,
+    ): List<LocalDoseRow>? {
+        val key = "${occurrence.date} ${occurrence.dose.wire}"
+        val exact =
+            byOccurrence.values.firstOrNull { group ->
+                group.any { it.scheduledLocalKey == key && it.scheduledZoneId == zone.id }
+            }
+        val local = exact ?: byOccurrence.values.firstOrNull { group -> group.any { it.scheduledLocalKey == key } }
+        return local ?: byOccurrence[occurrence.time.toEpochMilliseconds()]
     }
 
     private fun takenBetween(
@@ -114,8 +158,8 @@ object DoseAdherence {
     ): Int =
         byOccurrence.count { (atMs, group) ->
             val state = DoseLedger.occurrenceState(group, medicationId, atMs) ?: return@count false
-            state.status == DoseAction.TAKEN.wire &&
-                (state.takenAtMs ?: state.scheduledAtMs) in fromMs..toMs
+            val actionMs = state.takenAtMs ?: state.scheduledAtMs
+            state.status == DoseAction.TAKEN.wire && actionMs > fromMs && actionMs <= toMs
         }
 
     /** A local-date marker so callers can show the window start without a clock type. */

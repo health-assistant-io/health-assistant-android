@@ -492,12 +492,14 @@
     <string name="dose_action_failed_body">Your dose action could not be saved. Open the app to retry.</string>
     <string name="medications_adherence_7">Last 7 days</string>
     <string name="medications_adherence_30">Last 30 days</string>
-    <string name="medications_adherence_value">%1$d%% · %2$d taken · %3$d skipped · %4$d missed</string>
+    <string name="medications_adherence_value">%1$d%% · %2$d taken · %3$d skipped · %4$d missed · %5$d pending</string>
+    <string name="medications_adherence_value_unmatched">%1$d%% · %2$d taken · %3$d skipped · %4$d missed · %5$d pending · %6$d unmatched</string>
+    <string name="medications_adherence_not_judged">%1$d pending · %2$d unmatched</string>
     <string name="medications_adherence_none">No schedule to compare</string>
     <string name="medications_adherence_no_scheduled">No scheduled doses in this window</string>
     <string name="medications_adherence_as_needed">As needed · %1$d taken</string>
     <string name="medications_adherence_missed_label">Missed dose</string>
-    <string name="medications_adherence_grace">No entry 60 minutes after the scheduled time</string>
+    <string name="medications_adherence_grace">No entry 60 minutes after the scheduled time or snooze end</string>
     <string name="medications_supply">Supply</string>
     <string name="medications_supply_none">Not tracked</string>
     <string name="medications_supply_value">%1$d estimated left · low at %2$d</string>

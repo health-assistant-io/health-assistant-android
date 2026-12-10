@@ -436,6 +436,7 @@ fun MedicationsScreen(
                                     val text =
                                         PrintableDoseList.render(
                                             rows = doseRows,
+                                            medicationId = med.id,
                                             names = medicationNames,
                                             fromMs = toMs - 30.days.inWholeMilliseconds,
                                             toMs = toMs,
@@ -529,7 +530,20 @@ private fun adherenceValue(summary: AdherenceSummary?): String =
     when {
         summary == null -> stringResource(R.string.medications_adherence_none)
         summary.asNeeded -> stringResource(R.string.medications_adherence_as_needed, summary.prnTaken)
-        summary.scheduled == 0 -> stringResource(R.string.medications_adherence_no_scheduled)
+        summary.scheduled == 0 && summary.pending == 0 && summary.unmatched == 0 ->
+            stringResource(R.string.medications_adherence_no_scheduled)
+        summary.scheduled == 0 ->
+            stringResource(R.string.medications_adherence_not_judged, summary.pending, summary.unmatched)
+        summary.unmatched > 0 ->
+            stringResource(
+                R.string.medications_adherence_value_unmatched,
+                summary.percentage ?: 0,
+                summary.taken,
+                summary.skipped,
+                summary.missed,
+                summary.pending,
+                summary.unmatched,
+            )
         else ->
             stringResource(
                 R.string.medications_adherence_value,
@@ -537,6 +551,7 @@ private fun adherenceValue(summary: AdherenceSummary?): String =
                 summary.taken,
                 summary.skipped,
                 summary.missed,
+                summary.pending,
             )
     }
 

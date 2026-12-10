@@ -38,7 +38,7 @@ class PrintableDoseListTest {
     }
 
     @Test
-    fun `renders taken and skipped doses in action order`() {
+    fun `renders only the selected medication's doses in action order`() {
         val rows =
             listOf(
                 row("med-1", "2026-12-10T09:00:00Z", DoseAction.TAKEN, "2026-12-10T09:05:00Z"),
@@ -51,6 +51,7 @@ class PrintableDoseListTest {
         val text =
             PrintableDoseList.render(
                 rows = rows,
+                medicationId = "med-1",
                 names = names,
                 fromMs = from,
                 toMs = to,
@@ -64,11 +65,11 @@ class PrintableDoseListTest {
         assertEquals(
             """
             Doses taken — Aspirin
-            2026-12-09 10:02 — Metformin — Skipped
             2026-12-10 09:05 — Aspirin — Taken
             """.trimIndent() + "\n",
             text,
         )
+        assertTrue("another medication's dose must never leak", !text.contains("Metformin"))
         assertTrue("a snooze is not an actual dose", !text.contains("Snoozed"))
         assertTrue("outside the window is excluded", !text.contains("2026-11-01"))
     }
@@ -78,6 +79,7 @@ class PrintableDoseListTest {
         val text =
             PrintableDoseList.render(
                 rows = emptyList(),
+                medicationId = "med-1",
                 names = emptyMap(),
                 fromMs = from,
                 toMs = to,
@@ -99,7 +101,7 @@ class PrintableDoseListTest {
                 row("med-1", "2026-12-10T09:00:00Z", DoseAction.TAKEN, "2026-12-10T09:30:00Z"),
             )
 
-        val entries = PrintableDoseList.entries(rows, mapOf("med-1" to "Aspirin"), from, to)
+        val entries = PrintableDoseList.entries(rows, "med-1", mapOf("med-1" to "Aspirin"), from, to)
 
         assertEquals(1, entries.size)
         assertEquals(DoseAction.TAKEN.wire, entries.single().status)
