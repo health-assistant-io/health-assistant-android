@@ -37,13 +37,49 @@ class ReminderCacheTest {
     }
 
     @Test
-    fun `interval schedules round-trip`() {
-        val original = dose(schedule = MedicationSchedule("med-1", times = listOf(breakfast), everyNDays = 2))
+    fun `interval schedules round-trip with their phase`() {
+        val original =
+            dose(
+                schedule =
+                    MedicationSchedule(
+                        "med-1",
+                        times = listOf(breakfast),
+                        everyNDays = 2,
+                        anchor = LocalDate(2026, 6, 1),
+                    ),
+            )
 
         val decoded = ReminderCache.decode(ReminderCache.encode(listOf(original))).single()
 
         assertEquals(2, decoded.schedule.everyNDays)
+        assertEquals(LocalDate(2026, 6, 1), decoded.schedule.anchor)
         assertEquals(listOf(breakfast), decoded.schedule.times)
+    }
+
+    @Test
+    fun `the prescription window round-trips so an offline device stops on time`() {
+        val original =
+            dose(
+                schedule =
+                    MedicationSchedule(
+                        "med-1",
+                        times = listOf(breakfast),
+                        start = LocalDate(2026, 12, 20),
+                        end = LocalDate(2026, 12, 27),
+                    ),
+            )
+
+        val decoded = ReminderCache.decode(ReminderCache.encode(listOf(original))).single()
+
+        assertEquals(LocalDate(2026, 12, 20), decoded.schedule.start)
+        assertEquals(LocalDate(2026, 12, 27), decoded.schedule.end)
+    }
+
+    @Test
+    fun `an interval without an anchor is never cached`() {
+        val drifting = dose(schedule = MedicationSchedule("med-1", times = listOf(breakfast), everyNDays = 2))
+
+        assertEquals("", ReminderCache.encode(listOf(drifting)))
     }
 
     @Test

@@ -18,13 +18,15 @@ data class ReminderDose(
  * Line codec for the offline schedule cache (the app's DataStore has no JSON
  * dependency; the plan keeps one string). One record per line, fields split by
  * [FIELD]; display text is sanitized so it can never break the framing. A
- * corrupt line is skipped, never thrown, and PRN/no-time schedules are not
- * stored because they can never fire.
+ * corrupt line is skipped, never thrown, and PRN/no-time/unsupported schedules
+ * are not stored because they can never fire. The prescription window
+ * ([MedicationSchedule.start]/[MedicationSchedule.end]) is part of the cache so
+ * an offline device still stops when the course ends.
  */
 object ReminderCache {
     private const val FIELD = '\u001f'
     private const val RECORD = '\n'
-    private const val FIELDS = 7
+    private const val FIELDS = 9
 
     fun encode(doses: List<ReminderDose>): String =
         doses
@@ -38,6 +40,8 @@ object ReminderCache {
                     dose.schedule.daysOfWeek.sorted().joinToString(","),
                     dose.schedule.everyNDays?.toString() ?: "",
                     dose.schedule.anchor?.toString() ?: "",
+                    dose.schedule.start?.toString() ?: "",
+                    dose.schedule.end?.toString() ?: "",
                 ).joinToString(FIELD.toString(), transform = ::clean)
             }
 
@@ -55,10 +59,6 @@ object ReminderCache {
         if (times.isEmpty()) return null
         val days = parts[4].split(',').mapNotNull { it.toIntOrNull()?.takeIf { day -> day in 1..7 } }.toSet()
         val every = parts[5].toIntOrNull()?.takeIf { it > 1 }
-        val anchor =
-            parts[6].takeIf { it.isNotBlank() }?.let { raw ->
-                runCatching { LocalDate.parse(raw) }.getOrNull()
-            }
         return ReminderDose(
             medicationId = id,
             name = parts[1],
@@ -68,10 +68,15 @@ object ReminderCache {
                 times = times,
                 daysOfWeek = days,
                 everyNDays = every,
-                anchor = anchor,
+                anchor = parseDay(parts[6]),
+                start = parseDay(parts[7]),
+                end = parseDay(parts[8]),
             ),
         )
     }
+
+    private fun parseDay(raw: String): LocalDate? =
+        raw.takeIf { it.isNotBlank() }?.let { value -> runCatching { LocalDate.parse(value) }.getOrNull() }
 
     private fun clean(value: String): String = value.replace(FIELD, ' ').replace(RECORD, ' ')
 }

@@ -237,10 +237,24 @@ class MedicationsViewModel(
         times: List<DoseTime>,
         daysOfWeek: Set<Int>,
         asNeeded: Boolean,
+        everyNDays: Int? = null,
     ) {
         viewModelScope.launch {
             panel.value = panel.value.copy(issue = null)
-            val body = ClinicalRecordBodies.medicationScheduleUpdateBody(times, daysOfWeek, asNeeded)
+            // Carry the record's existing cadence through unless the user changed
+            // it: the editor only owns the fields it shows.
+            val existing =
+                state.value.medications
+                    .firstOrNull { it.id == medicationId }
+                    ?.frequency
+            val body =
+                ClinicalRecordBodies.medicationScheduleUpdateBody(
+                    times = times,
+                    daysOfWeek = daysOfWeek,
+                    asNeeded = asNeeded,
+                    everyNDays = everyNDays,
+                    existing = existing,
+                )
             val outcome = runCatching { queue.update("/medications/$medicationId", body) }.getOrNull()
             if (outcome == null) {
                 panel.value = panel.value.copy(issue = MutationIssue.REJECTED)

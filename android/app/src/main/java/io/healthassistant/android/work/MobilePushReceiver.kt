@@ -7,6 +7,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.healthassistant.android.HAApplication
 import io.healthassistant.android.data.CredentialStore
+import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.data.PushDeviceStore
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.push.PushHandshake
@@ -113,6 +114,7 @@ class MobilePushReceiver : MessagingReceiver() {
                 platform = PLATFORM,
                 endpointUrl = endpoint,
                 appVersion = appVersion(context),
+                remindersEnabled = MedicationReminderRepository(context).currentPrefs().enabled,
             )
         runCatching { client.requestText("POST", "/notifications/register-device", body) }
             .onFailure { Log.w(TAG, "register-device failed: ${it.message}") }

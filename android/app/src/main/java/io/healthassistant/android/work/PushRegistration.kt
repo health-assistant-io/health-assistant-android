@@ -1,6 +1,12 @@
 package io.healthassistant.android.work
 
 import android.content.Context
+import android.util.Log
+import io.healthassistant.android.data.CredentialStore
+import io.healthassistant.android.data.MedicationReminderRepository
+import io.healthassistant.android.data.PushDeviceStore
+import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.push.PushHandshake
 import org.unifiedpush.android.connector.UnifiedPush
 
 /**
@@ -17,6 +23,7 @@ import org.unifiedpush.android.connector.UnifiedPush
  */
 object PushRegistration {
     private const val INSTANCE = "health-assistant"
+    private const val TAG = "HAMobilePush"
 
     /** Ask the distributor for an endpoint (no-op until the user picks one). */
     fun register(context: Context) {
@@ -28,5 +35,33 @@ object PushRegistration {
     /** Drop the endpoint (on disconnect / connection removal). */
     fun unregister(context: Context) {
         runCatching { UnifiedPush.unregister(context, INSTANCE) }
+    }
+
+    /**
+     * W2.1 — report the current `reminders_enabled` capability for the already
+     * registered endpoint (the server may require it before suppressing its own
+     * medication reminders). A no-op when this install has no endpoint yet: the
+     * next registration carries the value.
+     */
+    suspend fun refreshCapabilities(context: Context) {
+        val store = PushDeviceStore(context)
+        val endpoint = store.endpoint() ?: return
+        val credential = CredentialStore(context).load() ?: return
+        val client =
+            BridgeClient(
+                baseUrl = credential.baseUrl,
+                integrationId = credential.integrationId,
+                apiSecret = credential.apiSecret,
+            )
+        val body =
+            PushHandshake.registrationBody(
+                deviceId = store.deviceId(),
+                platform = "unifiedpush",
+                endpointUrl = endpoint,
+                appVersion = null,
+                remindersEnabled = MedicationReminderRepository(context).currentPrefs().enabled,
+            )
+        runCatching { client.requestText("POST", "/notifications/register-device", body) }
+            .onFailure { Log.w(TAG, "capability refresh failed (${it.javaClass.simpleName})") }
     }
 }

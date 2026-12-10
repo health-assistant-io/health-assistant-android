@@ -470,6 +470,11 @@
     <string name="medications_schedule_times_invalid">Enter times as HH:MM</string>
     <string name="medications_schedule_days">Days</string>
     <string name="medications_schedule_as_needed">No reminder — take only when needed</string>
+    <string name="medications_schedule_unsupported">Schedule not supported yet</string>
+    <string name="medications_schedule_interval">Repeat every N days</string>
+    <string name="medications_schedule_interval_hint">Leave empty for daily</string>
+    <string name="medications_schedule_interval_invalid">Enter a whole number of days</string>
+    <string name="medications_repeat_every_days">Every %1$d days at %2$s</string>
     <string name="medications_schedule_save">Save</string>
     <string name="medications_day_mon">Mon</string>
     <string name="medications_day_tue">Tue</string>

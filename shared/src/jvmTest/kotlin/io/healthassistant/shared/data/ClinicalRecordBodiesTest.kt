@@ -152,4 +152,65 @@ class ClinicalRecordBodiesTest {
         assertEquals("daily", frequency["type"]?.jsonPrimitive?.content)
         assertTrue((frequency["time_of_day"] as kotlinx.serialization.json.JsonArray).isEmpty())
     }
+
+    @Test
+    fun `changing only the time keeps an every-2-days cadence`() {
+        val existing = Json.parseToJsonElement("""{"repeat":{"frequency":1,"period":2,"periodUnit":"d","timeOfDay":["20:00"]}}""")
+
+        val frequency =
+            parse(
+                ClinicalRecordBodies.medicationScheduleUpdateBody(
+                    times = listOf(io.healthassistant.shared.reminders.DoseTime(9, 0)),
+                    daysOfWeek = emptySet(),
+                    asNeeded = false,
+                    everyNDays = null,
+                    existing = existing,
+                ),
+            )["frequency"] as JsonObject
+
+        assertEquals("1", frequency["frequency"]?.jsonPrimitive?.content)
+        assertEquals("2", frequency["period"]?.jsonPrimitive?.content)
+        assertEquals("day", frequency["period_unit"]?.jsonPrimitive?.content)
+        assertEquals(
+            listOf("09:00"),
+            (frequency["time_of_day"] as kotlinx.serialization.json.JsonArray).map { it.jsonPrimitive.content },
+        )
+    }
+
+    @Test
+    fun `an explicit interval writes 1-per-N-days`() {
+        val frequency =
+            parse(
+                ClinicalRecordBodies.medicationScheduleUpdateBody(
+                    times = listOf(io.healthassistant.shared.reminders.DoseTime(9, 0)),
+                    daysOfWeek = emptySet(),
+                    asNeeded = false,
+                    everyNDays = 3,
+                ),
+            )["frequency"] as JsonObject
+
+        assertEquals("1", frequency["frequency"]?.jsonPrimitive?.content)
+        assertEquals("3", frequency["period"]?.jsonPrimitive?.content)
+        assertEquals("day", frequency["period_unit"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `an existing weekly cadence survives a time edit`() {
+        val existing = Json.parseToJsonElement("""{"repeat":{"frequency":1,"period":2,"periodUnit":"wk","timeOfDay":["08:00"]}}""")
+
+        val frequency =
+            parse(
+                ClinicalRecordBodies.medicationScheduleUpdateBody(
+                    times = listOf(io.healthassistant.shared.reminders.DoseTime(10, 0)),
+                    daysOfWeek = emptySet(),
+                    asNeeded = false,
+                    everyNDays = null,
+                    existing = existing,
+                ),
+            )["frequency"] as JsonObject
+
+        assertEquals("1", frequency["frequency"]?.jsonPrimitive?.content)
+        assertEquals("2", frequency["period"]?.jsonPrimitive?.content)
+        assertEquals("week", frequency["period_unit"]?.jsonPrimitive?.content)
+    }
 }

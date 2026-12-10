@@ -434,6 +434,11 @@
     <string name="medications_schedule_times_invalid">Εισαγάγετε ώρες ως ΩΩ:ΛΛ</string>
     <string name="medications_schedule_days">Ημέρες</string>
     <string name="medications_schedule_as_needed">Χωρίς υπενθύμιση — μόνο όταν χρειάζεται</string>
+    <string name="medications_schedule_unsupported">Το πρόγραμμα δεν υποστηρίζεται ακόμη</string>
+    <string name="medications_schedule_interval">Επανάληψη κάθε N ημέρες</string>
+    <string name="medications_schedule_interval_hint">Αφήστε κενό για καθημερινά</string>
+    <string name="medications_schedule_interval_invalid">Εισαγάγετε ακέραιο αριθμό ημερών</string>
+    <string name="medications_repeat_every_days">Κάθε %1$d ημέρες στις %2$s</string>
     <string name="medications_schedule_save">Αποθήκευση</string>
     <string name="medications_day_mon">Δευ</string>
     <string name="medications_day_tue">Τρι</string>

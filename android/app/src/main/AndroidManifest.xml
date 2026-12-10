@@ -185,6 +185,20 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!--
+          W2.1 (medication reminders): the armed dose instants are absolute and
+          zone-derived, so a clock/timezone change must re-derive and re-arm them.
+        -->
+        <receiver
+            android:name=".work.MedicationReminderTimeChangeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".widget.LatestVitalsWidgetReceiver"
             android:exported="false"

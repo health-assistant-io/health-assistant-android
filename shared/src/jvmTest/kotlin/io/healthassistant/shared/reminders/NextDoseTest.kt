@@ -26,12 +26,20 @@ class NextDoseTest {
         everyNDays: Int? = null,
         anchor: LocalDate? = null,
         asNeeded: Boolean = false,
+        start: LocalDate? = null,
+        end: LocalDate? = null,
+        active: Boolean = true,
+        unsupported: Boolean = false,
     ) = MedicationSchedule(
         medicationId = id,
         times = times.toList().sorted(),
         everyNDays = everyNDays,
         anchor = anchor,
         asNeeded = asNeeded,
+        start = start,
+        end = end,
+        active = active,
+        unsupported = unsupported,
     )
 
     private fun instant(raw: String) = Instant.parse(raw)
@@ -95,10 +103,61 @@ class NextDoseTest {
     @Test
     fun `an interval schedule skips the days in between`() {
         val schedule = daily(DoseTime(9, 0), everyNDays = 2, anchor = LocalDate(2026, 6, 1))
+        // 09:30 local on the anchor day: already past today's dose. A daily
+        // schedule would answer 06-02; the every-2-days phase must answer 06-03.
+        val now = instant("2026-06-01T06:30:00Z")
 
-        val next = MedicationSchedules.nextDose(instant("2026-06-02T07:00:00Z"), athens, schedule)!!
+        val next = MedicationSchedules.nextDose(now, athens, schedule)!!
 
         assertEquals(LocalDate(2026, 6, 3), next.date)
+    }
+
+    @Test
+    fun `no dose fires before the prescription start date`() {
+        val schedule = daily(DoseTime(9, 0), start = LocalDate(2026, 12, 20))
+
+        val next = MedicationSchedules.nextDose(instant("2026-12-10T05:00:00Z"), athens, schedule)!!
+
+        assertEquals(LocalDate(2026, 12, 20), next.date)
+        assertEquals(9, next.time.toLocalDateTime(athens).hour)
+    }
+
+    @Test
+    fun `no dose fires after the prescription end date`() {
+        val schedule = daily(DoseTime(9, 0), end = LocalDate(2026, 6, 5))
+
+        assertNull("a finished course never reminds", MedicationSchedules.nextDose(instant("2026-06-06T04:00:00Z"), athens, schedule))
+    }
+
+    @Test
+    fun `the end date itself is still a dose day`() {
+        val schedule = daily(DoseTime(9, 0), end = LocalDate(2026, 6, 5))
+
+        val next = MedicationSchedules.nextDose(instant("2026-06-05T04:00:00Z"), athens, schedule)!!
+
+        assertEquals(LocalDate(2026, 6, 5), next.date)
+    }
+
+    @Test
+    fun `an inactive record never produces a next dose`() {
+        assertNull(
+            MedicationSchedules.nextDose(
+                instant("2026-06-01T04:00:00Z"),
+                athens,
+                daily(DoseTime(9, 0), active = false),
+            ),
+        )
+    }
+
+    @Test
+    fun `an unsupported shape never produces a next dose`() {
+        assertNull(
+            MedicationSchedules.nextDose(
+                instant("2026-06-01T04:00:00Z"),
+                athens,
+                daily(DoseTime(9, 0), unsupported = true),
+            ),
+        )
     }
 
     @Test

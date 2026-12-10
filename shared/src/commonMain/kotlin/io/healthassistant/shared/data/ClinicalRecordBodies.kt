@@ -2,6 +2,7 @@ package io.healthassistant.shared.data
 
 import io.healthassistant.shared.reminders.DoseTime
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -48,22 +49,36 @@ object ClinicalRecordBodies {
      * schedule source; the app never posts a trigger). Fields are the bridge's
      * `MedicationTiming` snake_case vocabulary; `as_needed` makes the server and
      * the device agree that a PRN medication has no schedule.
+     *
+     * The cadence is **carried through, never reset**: [everyNDays] = null keeps
+     * the record's existing `frequency`/`period`/`period_unit` verbatim (so
+     * editing only the time of a "1 per 2 days" medication stays every 2 days);
+     * 1 means daily; N > 1 writes 1-per-N-days. Only the fields the user edited
+     * change.
      */
     fun medicationScheduleUpdateBody(
         times: List<DoseTime>,
         daysOfWeek: Set<Int>,
         asNeeded: Boolean,
+        everyNDays: Int? = null,
+        existing: JsonElement? = null,
     ): ByteArray {
         val days = daysOfWeek.sorted().mapNotNull(::weekdayCode)
+        val cadence =
+            when {
+                everyNDays != null && everyNDays > 1 -> Cadence(1, everyNDays, "day")
+                everyNDays == 1 -> Cadence(1, 1, "day")
+                else -> preservedCadence(existing) ?: Cadence(1, 1, "day")
+            }
         return encode(
             buildJsonObject {
                 put(
                     "frequency",
                     buildJsonObject {
                         put("type", if (days.isEmpty()) "daily" else "specific_days")
-                        put("frequency", 1)
-                        put("period", 1)
-                        put("period_unit", "day")
+                        put("frequency", cadence.count)
+                        put("period", cadence.period)
+                        put("period_unit", cadence.unit)
                         put(
                             "days_of_week",
                             buildJsonArray { days.forEach { add(JsonPrimitive(it)) } },
@@ -79,6 +94,32 @@ object ClinicalRecordBodies {
                 )
             },
         )
+    }
+
+    private data class Cadence(
+        val count: Int,
+        val period: Int,
+        val unit: String,
+    )
+
+    /** The record's current cadence, untouched — null when it has none. */
+    private fun preservedCadence(existing: JsonElement?): Cadence? {
+        val root = existing as? JsonObject ?: return null
+        val repeat = root["repeat"] as? JsonObject ?: root
+        val count = (repeat["frequency"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 1
+        val period = (repeat["period"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 1
+        val rawUnit = (repeat["periodUnit"] ?: repeat["period_unit"]) as? JsonPrimitive ?: return null
+        val unit =
+            when (rawUnit.content.trim().lowercase().firstOrNull()) {
+                'd' -> "day"
+                'w' -> "week"
+                'm' -> "month"
+                'h' -> "hour"
+                'a' -> "year"
+                else -> return null
+            }
+        if (count <= 0 || period <= 0) return null
+        return Cadence(count, period, unit)
     }
 
     /** `POST /allergies` body: `{id?, code: {text}, clinical_status: ACTIVE, criticality?}`. */

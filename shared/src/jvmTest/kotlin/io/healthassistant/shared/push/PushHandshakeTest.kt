@@ -1,6 +1,7 @@
 package io.healthassistant.shared.push
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,12 +45,24 @@ class PushHandshakeTest {
     fun `registration body carries the device fields`() {
         val body =
             PushHandshake
-                .registrationBody("device-1", "unifiedpush", "https://push.example/abc", "1.3.0")
+                .registrationBody("device-1", "unifiedpush", "https://push.example/abc", "1.3.0", remindersEnabled = true)
                 .decodeToString()
         assertTrue(body.contains(""""device_id":"device-1""""))
         assertTrue(body.contains(""""platform":"unifiedpush""""))
         assertTrue(body.contains(""""endpoint_url":"https://push.example/abc""""))
         assertTrue(body.contains(""""app_version":"1.3.0""""))
+        assertTrue("W2.1 capability report: $body", body.contains(""""reminders_enabled":true"""))
+    }
+
+    @Test
+    fun `registration body reports reminders off when the toggle is off`() {
+        val body =
+            PushHandshake
+                .registrationBody("device-1", "unifiedpush", "https://push.example/abc", null, remindersEnabled = false)
+                .decodeToString()
+
+        assertTrue("the server must be able to require it: $body", body.contains(""""reminders_enabled":false"""))
+        assertFalse("an absent app version is omitted", body.contains("app_version"))
     }
 
     @Test

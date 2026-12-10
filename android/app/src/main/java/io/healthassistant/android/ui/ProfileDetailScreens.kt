@@ -65,6 +65,7 @@ import io.healthassistant.android.settings.UiPreferencesRepository
 import io.healthassistant.android.settings.rememberSyncSettingsController
 import io.healthassistant.android.ui.components.rememberActionHaptic
 import io.healthassistant.android.work.MedicationReminderResync
+import io.healthassistant.android.work.PushRegistration
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -204,6 +205,7 @@ fun DeviceNotificationsRoute(onBack: () -> Unit) {
         scope.launch {
             mutate()
             MedicationReminderResync.request(context)
+            PushRegistration.refreshCapabilities(context)
         }
     }
 

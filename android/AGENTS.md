@@ -26,7 +26,8 @@ app/shared/  (Kotlin Multiplatform: jvm() + linuxX64(); group io.healthassistant
 │   ├── healthconnect/ HcType (36 types) + RawSample + HealthConnectMapper
 │   ├── source/        HealthDataSource/Clock + cursor read loop + ManualEntrySource
 │   ├── onboarding/    ConnectionCredential + QR/deep-link/manual parsers
-│   ├── reminders/     MedicationSchedule (FHIR derivation + next dose) + ReminderCache
+│   ├── reminders/     MedicationSchedule (window + FHIR derivation + next dose),
+│   │                  ReminderRecords (raw bridge body), ReminderCache
 │   ├── richtext/      HtmlToMarkdown + TextFormat
 │   ├── time/          Clock / SystemClock
 │   └── data/          BridgeModels (pure DTOs) + cache rows + Normalization/Stats/Chart*
@@ -57,7 +58,8 @@ app/android/app/  (Jetpack Compose, io.healthassistant.android)
 ├── work/                 SyncWorker (push: HC → bridge) + PullSyncWorker (Phase G pull: /changes)
 │                         + MedicationReminderWorker (W2.1 — one time-bound dose tick per
 │                           medication, action-free) + MedicationReminderResync
-│                           (derive from the record → cache → arm)
+│                           (derive from the record → cache → arm) + its
+│                           TIMEZONE_CHANGED/TIME_SET re-arm receiver
 │                         + MobilePushReceiver (Phase I — UnifiedPush) + PushRegistration
 │                         + SyncScheduler (syncNow/pullNow + periodic) + SyncNotifications
 ├── ui/                   AppRoot (NavHost + 5-tab bottom bar) + screens (see below)

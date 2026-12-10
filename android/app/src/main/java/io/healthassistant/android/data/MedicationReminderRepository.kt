@@ -3,7 +3,6 @@ package io.healthassistant.android.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -25,14 +24,26 @@ private val Context.medReminderDataStore: DataStore<Preferences> by preferencesD
  * - [prefs] — the master enable switch (there is no global "reminder hour": the
  *   medication record owns the times);
  * - [cachedSchedules] — the last derived reminder rows ([ReminderCache]).
+ *
+ * **Default on when the patient is bound.** The server suppresses its own
+ * medication reminders for an app-bound patient (W2.0.7), so a default-off local
+ * toggle would mean *no* reminder at all. The stored value is tri-state
+ * (`enabled`/`disabled`/unset): unset means "on iff this install has an active
+ * bridge binding". The user's explicit choice always wins.
  */
 class MedicationReminderRepository(
     context: Context,
 ) {
-    private val store = context.applicationContext.medReminderDataStore
+    private val appContext = context.applicationContext
+    private val store = appContext.medReminderDataStore
+    private val bound: Boolean by lazy {
+        runCatching { CredentialStore(appContext).load() != null }.getOrDefault(false)
+    }
 
     val prefs: Flow<MedicationReminderPrefs> =
-        store.data.map { p -> MedicationReminderPrefs(enabled = p[ENABLED] ?: false) }
+        store.data.map { p ->
+            MedicationReminderPrefs(enabled = p[ENABLED]?.toBooleanStrictOrNull() ?: bound)
+        }
 
     val cachedSchedules: Flow<List<ReminderDose>> =
         store.data.map { p -> ReminderCache.decode(p[CACHED_SCHEDULES]) }
@@ -42,7 +53,7 @@ class MedicationReminderRepository(
     suspend fun currentCachedSchedules(): List<ReminderDose> = cachedSchedules.first()
 
     suspend fun setEnabled(enabled: Boolean) {
-        store.edit { it[ENABLED] = enabled }
+        store.edit { it[ENABLED] = enabled.toString() }
     }
 
     /** Cache the derived schedules for offline firing (never a second source of
@@ -52,7 +63,7 @@ class MedicationReminderRepository(
     }
 
     private companion object {
-        val ENABLED = booleanPreferencesKey("enabled")
+        val ENABLED = stringPreferencesKey("enabled")
         val CACHED_SCHEDULES = stringPreferencesKey("cached_schedules")
     }
 }

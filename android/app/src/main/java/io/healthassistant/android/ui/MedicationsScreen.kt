@@ -116,7 +116,9 @@ fun MedicationsRoute(
         onBack = onBack,
         onAdd = { name, dosage -> vm.add(name, dosage) },
         onDelete = { vm.delete(it) },
-        onEditSchedule = { id, times, days, asNeeded -> vm.editSchedule(id, times, days, asNeeded) },
+        onEditSchedule = { id, times, days, asNeeded, everyNDays ->
+            vm.editSchedule(id, times, days, asNeeded, everyNDays)
+        },
     )
 }
 
@@ -130,7 +132,8 @@ fun MedicationsScreen(
     onBack: () -> Unit,
     onAdd: (name: String, dosage: String?) -> Unit,
     onDelete: (id: String) -> Unit,
-    onEditSchedule: (id: String, times: List<DoseTime>, days: Set<Int>, asNeeded: Boolean) -> Unit = { _, _, _, _ -> },
+    onEditSchedule: (id: String, times: List<DoseTime>, days: Set<Int>, asNeeded: Boolean, everyNDays: Int?) -> Unit =
+        { _, _, _, _, _ -> },
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Medication?>(null) }
@@ -299,12 +302,20 @@ fun MedicationsScreen(
                     else -> stringResource(R.string.medications_next_dose_on, next.date.toString(), time)
                 }
             }
+        val intervalDays = schedule?.everyNDays
         val scheduleLabel =
             when {
                 saving -> stringResource(R.string.medications_schedule_saving)
                 schedule == null -> null
                 schedule.asNeeded -> stringResource(R.string.medications_repeat_as_needed)
+                schedule.unsupported -> stringResource(R.string.medications_schedule_unsupported)
                 !schedule.hasSchedule -> null
+                intervalDays != null && intervalDays > 1 ->
+                    stringResource(
+                        R.string.medications_repeat_every_days,
+                        intervalDays,
+                        schedule.times.joinToString(", ") { it.wire },
+                    )
                 else -> schedule.times.joinToString(", ") { it.wire }
             }
         RecordDetailSheet(
@@ -340,13 +351,16 @@ fun MedicationsScreen(
             daysLabel = stringResource(R.string.medications_schedule_days),
             dayLabels = weekdayLabels(),
             asNeededLabel = stringResource(R.string.medications_schedule_as_needed),
+            intervalLabel = stringResource(R.string.medications_schedule_interval),
+            intervalHint = stringResource(R.string.medications_schedule_interval_hint),
+            intervalInvalidLabel = stringResource(R.string.medications_schedule_interval_invalid),
             cancelLabel = stringResource(R.string.action_cancel),
             saveLabel = stringResource(R.string.medications_schedule_save),
             initial = state.schedules[med.id],
             onDismiss = { editingSchedule = null },
-            onSave = { times, days, asNeeded ->
+            onSave = { times, days, asNeeded, everyNDays ->
                 editingSchedule = null
-                onEditSchedule(med.id, times, days, asNeeded)
+                onEditSchedule(med.id, times, days, asNeeded, everyNDays)
             },
         )
     }
@@ -418,9 +432,11 @@ fun MedicationAddDialog(
 
 /**
  * W2.1 — the schedule editor. Times are a comma-separated 24-hour list (the
- * record's `timeOfDay`), the days are optional chips (empty = every day), and
- * "no reminder" is the PRN switch: saving writes the whole thing through `PUT
- * /medications/{id}`, so the server rebuilds its triggers from the same record.
+ * record's `timeOfDay`), the days are optional chips (empty = every day), the
+ * interval is "every N days" (1 = daily), and "no reminder" is the PRN switch:
+ * saving writes the whole thing through `PUT /medications/{id}` with the record's
+ * existing cadence preserved when the interval field is untouched, so the server
+ * rebuilds its triggers from the same record.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -432,16 +448,22 @@ fun MedicationScheduleDialog(
     daysLabel: String,
     dayLabels: List<String>,
     asNeededLabel: String,
+    intervalLabel: String,
+    intervalHint: String,
+    intervalInvalidLabel: String,
     cancelLabel: String,
     saveLabel: String,
     initial: MedicationSchedule?,
     onDismiss: () -> Unit,
-    onSave: (times: List<DoseTime>, days: Set<Int>, asNeeded: Boolean) -> Unit,
+    onSave: (times: List<DoseTime>, days: Set<Int>, asNeeded: Boolean, everyNDays: Int?) -> Unit,
 ) {
     var timesText by remember { mutableStateOf(initial?.times?.joinToString(", ") { it.wire } ?: "") }
     var days by remember { mutableStateOf(initial?.daysOfWeek ?: emptySet()) }
     var asNeeded by remember { mutableStateOf(initial?.asNeeded ?: false) }
     var invalid by remember { mutableStateOf(false) }
+    var intervalInvalid by remember { mutableStateOf(false) }
+    // Untouched = null → the PUT carries the record's existing cadence.
+    var intervalText by remember { mutableStateOf(initial?.everyNDays?.takeIf { it > 1 }?.toString() ?: "") }
 
     fun parsedTimes(): List<DoseTime> =
         timesText
@@ -452,6 +474,12 @@ fun MedicationScheduleDialog(
             .takeIf { list -> list.all { it != null } }
             ?.filterNotNull()
             ?: emptyList()
+
+    fun parsedInterval(): Int? =
+        when {
+            intervalText.isBlank() -> null
+            else -> intervalText.trim().toIntOrNull()?.takeIf { it >= 1 }
+        }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -485,6 +513,24 @@ fun MedicationScheduleDialog(
                         singleLine = true,
                     )
                     Spacer(Modifier.size(8.dp))
+                    OutlinedTextField(
+                        value = intervalText,
+                        onValueChange = {
+                            intervalText = it
+                            intervalInvalid = false
+                        },
+                        label = { Text(intervalLabel) },
+                        placeholder = { Text(intervalHint) },
+                        isError = intervalInvalid,
+                        supportingText =
+                            if (intervalInvalid) {
+                                { Text(intervalInvalidLabel, color = MaterialTheme.colorScheme.error) }
+                            } else {
+                                null
+                            },
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.size(8.dp))
                     Text(daysLabel, style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         dayLabels.forEachIndexed { index, label ->
@@ -505,9 +551,11 @@ fun MedicationScheduleDialog(
             TextButton(
                 onClick = {
                     val times = parsedTimes()
+                    val interval = parsedInterval()
                     when {
-                        asNeeded -> onSave(emptyList(), days, true)
-                        times.isNotEmpty() -> onSave(times, days, false)
+                        asNeeded -> onSave(emptyList(), days, true, interval)
+                        intervalText.isNotBlank() && interval == null -> intervalInvalid = true
+                        times.isNotEmpty() -> onSave(times, days, false, interval)
                         else -> invalid = true
                     }
                 },

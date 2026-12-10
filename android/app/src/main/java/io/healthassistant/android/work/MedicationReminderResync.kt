@@ -10,9 +10,8 @@ import androidx.work.WorkerParameters
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.bridge.BridgeClient
-import io.healthassistant.shared.data.displayName
-import io.healthassistant.shared.reminders.MedicationSchedules
 import io.healthassistant.shared.reminders.ReminderDose
+import io.healthassistant.shared.reminders.ReminderRecords
 import io.healthassistant.shared.reminders.resolveReminderZone
 import kotlinx.datetime.TimeZone
 import org.koin.core.context.GlobalContext
@@ -20,16 +19,16 @@ import org.koin.core.context.GlobalContext
 /**
  * W2.1 — the one place that turns medication **records** into armed reminders.
  *
- * It reads the active medications from the bridge (falling back to the cached
- * derivation when offline), derives each schedule from the record's FHIR
- * `frequency` ([MedicationSchedules]), caches the result for offline firing, and
- * hands the schedules to [MedicationReminderScheduler]. It never reads or writes
- * a server trigger: the record is the single schedule source, and an edit goes
- * through `PUT /medications/{id}` so the server rebuilds its own triggers.
+ * It reads the stored medication records from the bridge (`GET /medications`,
+ * falling back to the cached derivation when offline), derives each schedule
+ * from the record's FHIR `frequency`, window and PRN marker
+ * ([ReminderRecords]), caches the result for offline firing, and hands the
+ * schedules to [MedicationReminderScheduler]. It never reads or writes a server
+ * trigger: the record is the single schedule source, and an edit goes through
+ * `PUT /medications/{id}` so the server rebuilds its own triggers.
  */
 object MedicationReminderResync {
     private const val WORK_NAME = "ha_med_resync"
-    private const val FETCH_LIMIT = 500
 
     /** Ask the background worker to refresh the schedule (app launch, after an
      *  edit drains, after the master toggle changes). */
@@ -74,18 +73,13 @@ object MedicationReminderResync {
                 apiSecret = credential.apiSecret,
             )
         return try {
-            client
-                .getMedications(limit = FETCH_LIMIT)
-                .data
-                .filter { it.status?.uppercase() == "ACTIVE" }
-                .map { medication ->
-                    ReminderDose(
-                        medicationId = medication.id,
-                        name = medication.displayName ?: medication.id,
-                        dosage = medication.dosage,
-                        schedule = MedicationSchedules.fromRecord(medication),
-                    )
-                }.filter { it.schedule.hasSchedule }
+            // The stored records, not the typed DTO: the PRN marker and the
+            // prescription window live on the raw bridge dict (see
+            // ReminderRecords).
+            val body = client.requestText("GET", "/medications")
+            ReminderRecords
+                .fromBridgeBody(body)
+                .filter { it.schedule.active && it.schedule.hasSchedule }
         } catch (e: Exception) {
             // BRG-014: the class only — never a payload value in the log.
             Log.w(TAG, "schedule refresh failed (${e.javaClass.simpleName}); using the cached schedule")

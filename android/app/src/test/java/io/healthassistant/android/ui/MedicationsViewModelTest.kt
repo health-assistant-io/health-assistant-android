@@ -343,6 +343,31 @@ class MedicationsViewModelTest {
         }
 
     @Test
+    fun `an edit that only changes the time keeps the record interval in the PUT body`() =
+        runTest(dispatcher) {
+            val store = InMemoryOutboxStore()
+            val sender = RecordingSender(SendResult.Transient(503))
+            val queue = MutationQueue(store, sender, idGenerator = { "edit-1" }, clock = { 7L })
+            val cache = FakeClinicalRecordCache()
+            cache.storeMedications(
+                listOf(
+                    medicationRow("m1", "Vitamin D", """{"repeat":{"frequency":1,"period":2,"periodUnit":"d","timeOfDay":["09:00"]}}"""),
+                ),
+            )
+            val repo = testClinicalRecordRepository(cache, FakeClinicalRecordGateway(), online = false)
+            val vm = MedicationsViewModel(queue, repo)
+            advanceUntilIdle()
+
+            vm.editSchedule("m1", listOf(DoseTime(10, 0)), emptySet(), false)
+            advanceUntilIdle()
+
+            val body = store.get("edit-1")!!.payload.decodeToString()
+            assertTrue("the every-2-days cadence must survive a time edit: $body", body.contains("\"period\":2"))
+            assertTrue("the count stays one dose per period: $body", body.contains("\"frequency\":1"))
+            assertTrue("the new time is the only change: $body", body.contains("\"time_of_day\":[\"10:00\"]"))
+        }
+
+    @Test
     fun `the next dose is derived from the record frequency`() =
         runTest(dispatcher) {
             val store = InMemoryOutboxStore()
