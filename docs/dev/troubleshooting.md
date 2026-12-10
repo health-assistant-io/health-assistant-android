@@ -231,18 +231,18 @@ usable substitute. Use the emulator recipe above.
   the known background-activity-launch restriction (§5); tap the icon
   manually.
 
-### Release build crashes on "Scan QR code": NPE in mlkit_code_scanner
+### Release build crashes on "Scan QR code": NPE in mlkit_code_scanner (historical)
 
 **Cause:** tapping "Scan QR code" crashed the minified release build —
 `NullPointerException: getClass() on null` inside
 `com.google.android.gms.internal.mlkit_code_scanner.zzny.<init>`. The scanner
 boots through the Firebase-component runtime
 (`MlKitContext.get(SharedPrefManager.class)`), which returned null under R8.
-**Fix:** keep the whole ML Kit surface in `proguard-rules.pro`
-(`com.google.mlkit.**`, `gms.internal.mlkit_common.**`,
-`gms.internal.mlkit_code_scanner.**`). Narrower keeps (only
-`mlkit.vision.*` + `mlkit_code_scanner`) were NOT enough — the missing
-component registration lives in `mlkit.common` / `mlkit_common`.
+**Resolution:** W1.1 replaced ML Kit with ZXing
+(`com.journeyapps:zxing-android-embedded`), so no `com.google.mlkit.*`,
+`gms.internal.mlkit_*`, or Firebase keep rule remains. If a stale ML Kit class
+reappears in the baseline profiles or `proguard-rules.pro`, the dependency was
+reintroduced; remove it rather than re-adding the keep rules.
 
 ### Release build crashes at startup: SIGABRT in libsqlcipher JNI_OnLoad
 

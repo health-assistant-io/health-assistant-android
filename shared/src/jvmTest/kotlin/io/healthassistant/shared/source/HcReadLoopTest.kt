@@ -76,7 +76,7 @@ class HcReadLoopTest {
         val result =
             loop.read(
                 setOf(HcType.HEART_RATE),
-                mapOf(HcType.HEART_RATE to HcCursorState.token("t1", confirmedMs = 1L)),
+                mapOf(HcType.HEART_RATE to HcCursorState.token("t1", confirmedMs = nowMs - 60_000L)),
             )
 
         assertEquals(listOf(late), result.samples)
@@ -88,7 +88,7 @@ class HcReadLoopTest {
 
     @Test
     fun `an invalid token resumes from the last confirmed cursor never now`() = runBlocking {
-        val confirmedMs = 5_000L
+        val confirmedMs = nowMs - 60_000L
         val reader =
             FakeReader(
                 windowSamples = { type, _, _ -> listOf(sample(type, timeMs = confirmedMs)) },
@@ -332,6 +332,72 @@ class HcReadLoopTest {
     }
 
     @Test
+    fun `a forward clock jump is clamped to the last confirmed plus tolerance`() {
+        val confirmed = 1_000_000L
+
+        assertEquals(
+            confirmed + HcClockSkew.FORWARD_TOLERANCE_MS,
+            HcClockSkew.clampForwardJump(confirmed + 3 * day, confirmed),
+        )
+        assertEquals(
+            "a normal elapsed window is not clamped",
+            confirmed + day / 2,
+            HcClockSkew.clampForwardJump(confirmed + day / 2, confirmed),
+        )
+        assertEquals(
+            "no confirmed cursor means no clamp",
+            confirmed + 3 * day,
+            HcClockSkew.clampForwardJump(confirmed + 3 * day, null),
+        )
+    }
+
+    @Test
+    fun `a multi-day clock jump reads the clamped window not the jumped one`() = runBlocking {
+        val confirmed = 1_000_000L
+        val jumpedClock = Clock { confirmed + 3 * day }
+        val reader = FakeReader(invalidTokens = setOf("stale"))
+
+        val result =
+            HcReadLoop(reader, jumpedClock)
+                .read(
+                    setOf(HcType.WEIGHT),
+                    mapOf(HcType.WEIGHT to HcCursorState.token("stale", confirmedMs = confirmed)),
+                )
+
+        val (_, since, until) = reader.windowCalls.single()
+        assertEquals("resume from the confirmed watermark", confirmed, since)
+        assertEquals(
+            "never read to the jumped wall clock",
+            confirmed + HcClockSkew.FORWARD_TOLERANCE_MS,
+            until,
+        )
+        assertEquals(
+            "the fallback watermark stays clamped",
+            confirmed + HcClockSkew.FORWARD_TOLERANCE_MS,
+            result.newCursors[HcType.WEIGHT]?.windowMs,
+        )
+    }
+
+    @Test
+    fun `a token success does not advance its watermark past a forward jump`() = runBlocking {
+        val confirmed = 1_000_000L
+        val jumpedClock = Clock { confirmed + 3 * day }
+        val reader =
+            FakeReader(
+                changesPage = { _, _ -> HcChangesPage(emptyList(), nextToken = "next", hasMore = false) },
+            )
+
+        val result =
+            HcReadLoop(reader, jumpedClock)
+                .read(
+                    setOf(HcType.WEIGHT),
+                    mapOf(HcType.WEIGHT to HcCursorState.token("t1", confirmedMs = confirmed)),
+                )
+
+        assertEquals(confirmed + HcClockSkew.FORWARD_TOLERANCE_MS, result.newCursors[HcType.WEIGHT]?.windowMs)
+    }
+
+    @Test
     fun `an exhausted changes page without a next token resumes the walk`() = runBlocking {
         val reader =
             FakeReader(
@@ -345,7 +411,7 @@ class HcReadLoopTest {
         val result =
             loop.read(
                 setOf(HcType.WEIGHT),
-                mapOf(HcType.WEIGHT to HcCursorState.token("dead", confirmedMs = 5_000L)),
+                mapOf(HcType.WEIGHT to HcCursorState.token("dead", confirmedMs = nowMs - 60_000L)),
             )
 
         assertEquals(1, result.samples.size)

@@ -7,7 +7,6 @@ import androidx.health.connect.client.PermissionController
 import io.healthassistant.android.settings.HealthConnectPermissions
 import io.healthassistant.android.settings.SyncSettings
 import io.healthassistant.android.settings.SyncSettingsRepository
-import io.healthassistant.shared.healthconnect.HcType
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -23,7 +22,10 @@ fun HealthConnectPermissionRoute(onDone: () -> Unit) {
 
     val launcher =
         rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
-            val enabledTypes = HcType.entries.filter { HealthConnectPermissions.forType(it) in granted }
+            val enabledTypes =
+                HealthConnectPermissions.onboardingTypes.filter {
+                    HealthConnectPermissions.forType(it) in granted
+                }
             scope.launch {
                 repository.setSourceEnabled(SyncSettings.SOURCE_HEALTH_CONNECT, enabledTypes.isNotEmpty())
                 repository.setEnabledTypes(enabledTypes.toSet())
@@ -33,7 +35,7 @@ fun HealthConnectPermissionRoute(onDone: () -> Unit) {
 
     HealthConnectPermissionScreen(
         onGrant = {
-            launcher.launch(HealthConnectPermissions.forTypes(HcType.entries.toSet()))
+            launcher.launch(HealthConnectPermissions.onboardingPermissions)
         },
         onSkip = onDone,
     )

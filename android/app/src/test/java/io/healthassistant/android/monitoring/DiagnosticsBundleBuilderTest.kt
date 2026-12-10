@@ -37,6 +37,13 @@ class DiagnosticsBundleBuilderTest {
                                 lastErrorAtMs = now - 1_000,
                                 lastSuccessAtMs = now - 2_000,
                                 lastSuccessCursorMs = now - 3_000,
+                                permissionGranted = true,
+                            ),
+                        HcType.MENSTRUAL_FLOW to
+                            HcTypeHealth(
+                                lastErrorClass = HcErrorClass.TRANSIENT,
+                                lastErrorAtMs = now - 4_000,
+                                permissionGranted = false,
                             ),
                     ),
             )
@@ -101,9 +108,22 @@ class DiagnosticsBundleBuilderTest {
         assertTrue(output.contains("deadLetter.reason.timeout=1"))
         assertTrue(output.contains("source.health_connect.syncedTotal=42"))
         assertTrue(output.contains("source.health_connect.lastSyncStatus=error"))
-        assertTrue(output.contains("source.health_connect.type.WEIGHT.errorClass=AUTH"))
-        assertTrue(output.contains("source.health_connect.type.WEIGHT.lastErrorAgeMs=1000"))
+        assertTrue(output.contains("source.health_connect.types.permissionGranted=1"))
+        assertTrue(output.contains("source.health_connect.types.permissionDenied=1"))
+        assertTrue(output.contains("source.health_connect.errorClass.AUTH=1"))
+        assertTrue(output.contains("source.health_connect.errorClass.TRANSIENT=1"))
         assertTrue(output.contains("sync.progress.processed=10"))
+    }
+
+    @Test
+    fun no_per_type_key_or_type_name_can_reach_the_bundle() {
+        val output = DiagnosticsBundleBuilder.build(environment, monitorWithPhi(), now)
+
+        assertFalse("a `type.<name>` key must never be reintroduced", output.contains(".type."))
+        assertFalse("the cycle type name must never appear", output.contains("MENSTRUAL"))
+        HcType.entries.forEach { type ->
+            assertFalse("HC type name leaked into diagnostics: ${type.name}", output.contains(type.name))
+        }
     }
 
     @Test
