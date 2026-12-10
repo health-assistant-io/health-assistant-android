@@ -81,6 +81,10 @@ class SyncSettingsRepository(
         store.edit { prefs -> prefs[SYNC_INTERVAL] = minutes }
     }
 
+    suspend fun setBackgroundReadsEnabled(enabled: Boolean) {
+        store.edit { prefs -> prefs[BACKGROUND_READS] = enabled }
+    }
+
     suspend fun setHistoryWindow(window: SyncHistoryWindow) {
         store.edit { prefs -> prefs[HISTORY_WINDOW] = window.name }
     }
@@ -152,6 +156,7 @@ class SyncSettingsRepository(
             sourceEnabled = sourceMap,
             enabledTypes = types,
             syncIntervalMinutes = this[SYNC_INTERVAL] ?: SyncSettings.INTERVAL_DEFAULT,
+            backgroundReadsEnabled = this[BACKGROUND_READS] ?: SyncSettings().backgroundReadsEnabled,
             historyWindow =
                 (
                     this[HISTORY_WINDOW]?.let { name -> runCatching { SyncHistoryWindow.valueOf(name) }.getOrNull() }
@@ -171,6 +176,7 @@ class SyncSettingsRepository(
     private companion object {
         val ENABLED_TYPES = stringSetPreferencesKey("enabled_types")
         val SYNC_INTERVAL = intPreferencesKey("sync_interval_minutes")
+        val BACKGROUND_READS = booleanPreferencesKey("background_reads_enabled")
         val HISTORY_WINDOW = stringPreferencesKey("history_window")
         val HISTORY_IMPORT_FROM = longPreferencesKey("history_import_from")
         val HISTORY_COVERAGE_FROM = longPreferencesKey("history_coverage_from")

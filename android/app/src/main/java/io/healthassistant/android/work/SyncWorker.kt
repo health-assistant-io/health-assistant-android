@@ -1,7 +1,11 @@
 package io.healthassistant.android.work
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
+import androidx.health.connect.client.HealthConnectClient
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import io.healthassistant.android.alerts.AlertEngineHost
@@ -10,6 +14,9 @@ import io.healthassistant.android.data.EncryptedStagedFileStore
 import io.healthassistant.android.data.LargeDocumentFiles
 import io.healthassistant.android.monitoring.SyncMonitorRepository
 import io.healthassistant.android.monitoring.SyncStatus
+import io.healthassistant.android.settings.BackgroundReadPermission
+import io.healthassistant.android.settings.BackgroundReadPolicy
+import io.healthassistant.android.settings.HealthConnectPermissions
 import io.healthassistant.android.settings.SyncHistoryWindow
 import io.healthassistant.android.settings.SyncSettings
 import io.healthassistant.android.settings.SyncSettingsRepository
@@ -126,55 +133,70 @@ class SyncWorker(
         var historyImportCaughtUp = true
         val initialPending = outbox.pendingCount()
         monitorRepo?.recordSyncResult(SOURCE_HC, emptyMap(), SyncStatus.Reading)
+        val canRead =
+            BackgroundReadPolicy.canRead(
+                isForeground = isAppForeground(),
+                enabled = settings?.backgroundReadsEnabled == true,
+                permissionRequired = BackgroundReadPermission.isSupported(Build.VERSION.SDK_INT),
+                permissionGranted = backgroundReadPermissionGranted(),
+            )
         if (initialPending <= READ_RESUME_THRESHOLD) {
-            val readDeadline = System.currentTimeMillis() + READ_BUDGET_MS
-            for (source in sources) {
-                val types = typesFor(source, settings)
-                if (types.isEmpty()) continue
-                try {
-                    var caughtUp = false
-                    while (!caughtUp && System.currentTimeMillis() < readDeadline) {
-                        // Default ABSENT cursors to the backfill floor (not epoch) — otherwise
-                        // the first sync / a reset scans from 1970 day-by-day and never reaches
-                        // today's data within the read budget.
-                        val stored = settingsRepo?.cursorStates?.first() ?: emptyMap()
-                        val cursors =
-                            types.associateWith { type ->
-                                stored[type] ?: HcCursorState.window(
-                                    backfillFloor,
-                                    untilMs = pendingHistoryImportFromMs?.let { nowMs },
-                                )
+            if (canRead) {
+                val readDeadline = System.currentTimeMillis() + READ_BUDGET_MS
+                for (source in sources) {
+                    val types = typesFor(source, settings)
+                    if (types.isEmpty()) continue
+                    try {
+                        var caughtUp = false
+                        while (!caughtUp && System.currentTimeMillis() < readDeadline) {
+                            // Default ABSENT cursors to the backfill floor (not epoch) — otherwise
+                            // the first sync / a reset scans from 1970 day-by-day and never reaches
+                            // today's data within the read budget.
+                            val stored = settingsRepo?.cursorStates?.first() ?: emptyMap()
+                            val cursors =
+                                types.associateWith { type ->
+                                    stored[type] ?: HcCursorState.window(
+                                        backfillFloor,
+                                        untilMs = pendingHistoryImportFromMs?.let { nowMs },
+                                    )
+                                }
+                            val windowStart = cursors.values.mapNotNull { it.windowMs }.minOrNull() ?: backfillFloor
+                            val result = pipeline.readAndEnqueue(source, types, cursors)
+                            if (result.health.isNotEmpty() && monitorRepo != null) {
+                                monitorRepo.recordTypeHealth(source.id, result.health)
                             }
-                        val windowStart = cursors.values.mapNotNull { it.windowMs }.minOrNull() ?: backfillFloor
-                        val result = pipeline.readAndEnqueue(source, types, cursors)
-                        if (result.health.isNotEmpty() && monitorRepo != null) {
-                            monitorRepo.recordTypeHealth(source.id, result.health)
-                        }
-                        result.health.forEach { (type, health) ->
-                            health.lastErrorClass?.let { error ->
-                                Log.w(TAG, "read ${source.id}: $type failed ($error)")
+                            result.health.forEach { (type, health) ->
+                                health.lastErrorClass?.let { error ->
+                                    Log.w(TAG, "read ${source.id}: $type failed ($error)")
+                                }
                             }
+                            Log.i(TAG, "read ${source.id}: window from ${fmt(windowStart)} enqueued=${result.enqueued}")
+                            monitorRepo?.reportReadingWindow("${fmt(windowStart)} → ${fmt(nowMs)}")
+                            if (result.newCursors.isNotEmpty() && settingsRepo != null) {
+                                settingsRepo.setCursorStates(result.newCursors)
+                            }
+                            if (result.latestByType.isNotEmpty() && monitorRepo != null) {
+                                monitorRepo.reportLatestReadings(result.latestByType)
+                            }
+                            caughtUp = result.caughtUp.isEmpty() || result.caughtUp.all { it.value }
+                            if (result.enqueued > 0) break // found data → drain it this run
                         }
-                        Log.i(TAG, "read ${source.id}: window from ${fmt(windowStart)} enqueued=${result.enqueued}")
-                        monitorRepo?.reportReadingWindow("${fmt(windowStart)} → ${fmt(nowMs)}")
-                        if (result.newCursors.isNotEmpty() && settingsRepo != null) {
-                            settingsRepo.setCursorStates(result.newCursors)
+                        if (!caughtUp) {
+                            readMore = true
+                            if (source.id == SOURCE_HC) historyImportCaughtUp = false
                         }
-                        if (result.latestByType.isNotEmpty() && monitorRepo != null) {
-                            monitorRepo.reportLatestReadings(result.latestByType)
-                        }
-                        caughtUp = result.caughtUp.isEmpty() || result.caughtUp.all { it.value }
-                        if (result.enqueued > 0) break // found data → drain it this run
-                    }
-                    if (!caughtUp) {
-                        readMore = true
+                    } catch (e: Exception) {
+                        Log.w(TAG, "source ${source.id} read failed: ${e.javaClass.simpleName}: ${e.message}", e)
                         if (source.id == SOURCE_HC) historyImportCaughtUp = false
+                        monitorRepo?.recordSyncResult(source.id, emptyMap(), SyncStatus.Error(e.message ?: e.javaClass.simpleName))
                     }
-                } catch (e: Exception) {
-                    Log.w(TAG, "source ${source.id} read failed: ${e.javaClass.simpleName}: ${e.message}", e)
-                    if (source.id == SOURCE_HC) historyImportCaughtUp = false
-                    monitorRepo?.recordSyncResult(source.id, emptyMap(), SyncStatus.Error(e.message ?: e.javaClass.simpleName))
                 }
+            } else {
+                // The user disabled background reads or the Android 15 permission
+                // is missing: don't attempt a read the OS will reject per type.
+                // Keep an in-flight history import pending until a readable pass.
+                historyImportCaughtUp = false
+                Log.i(TAG, "read skipped: background reads disabled or not granted")
             }
         } else {
             readMore = true // backlog still large — skip the read, just drain.
@@ -252,6 +274,26 @@ class SyncWorker(
         val type = SyncItems.recordCode(item)?.let(HcType::byCode) ?: return
         acc[type] = (acc[type] ?: 0) + 1
     }
+
+    /** True when a started activity means Health Connect may be read in the foreground. */
+    private fun isAppForeground(): Boolean =
+        runCatching {
+            ProcessLifecycleOwner
+                .get()
+                .lifecycle
+                .currentState
+                .isAtLeast(Lifecycle.State.STARTED)
+        }.getOrDefault(false)
+
+    /** The Android 15 background-read grant, or false when the provider cannot answer. */
+    private suspend fun backgroundReadPermissionGranted(): Boolean =
+        runCatching {
+            HealthConnectClient
+                .getOrCreate(applicationContext)
+                .permissionController
+                .getGrantedPermissions()
+                .contains(HealthConnectPermissions.BACKGROUND_READ)
+        }.getOrDefault(false)
 
     private fun typesFor(
         source: HealthDataSource,

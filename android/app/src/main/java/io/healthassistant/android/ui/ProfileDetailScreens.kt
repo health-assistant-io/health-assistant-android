@@ -128,6 +128,11 @@ fun SyncSettingsDetailRoute(onBack: () -> Unit) {
         onImportHistory = controller.onImportHistory,
         batteryWhitelisted = controller.batteryOptimizationWhitelisted,
         historyImportProgress = controller.historyImportProgress,
+        backgroundReadsSupported = controller.backgroundReadsSupported,
+        backgroundReadsGranted = controller.backgroundReadsGranted,
+        deniedTypes = controller.deniedTypes,
+        onToggleBackgroundReads = controller.onToggleBackgroundReads,
+        onRepairPermissions = controller.onRepairPermissions,
     )
 }
 

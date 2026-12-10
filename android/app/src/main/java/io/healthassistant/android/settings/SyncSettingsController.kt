@@ -37,6 +37,12 @@ class SyncSettingsController(
     val historyImportProgress: Float?,
     /** Live `PowerManager` state — never persisted; the system owns it. */
     val batteryOptimizationWhitelisted: Boolean,
+    /** Android 15+ has `READ_HEALTH_DATA_IN_BACKGROUND`. */
+    val backgroundReadsSupported: Boolean,
+    /** Health Connect reports the background-read grant. */
+    val backgroundReadsGranted: Boolean,
+    /** Enabled types whose runtime permission is currently denied. */
+    val deniedTypes: Set<HcType>,
     val onToggleSource: (Boolean) -> Unit,
     val onToggleType: (HcType, Boolean) -> Unit,
     val onRequestTypePermission: (Set<String>) -> Unit,
@@ -45,6 +51,8 @@ class SyncSettingsController(
     val onRequestBatteryWhitelist: () -> Unit,
     val onSetHistoryWindow: (SyncHistoryWindow) -> Unit,
     val onResetCursors: () -> Unit,
+    val onToggleBackgroundReads: (Boolean) -> Unit,
+    val onRepairPermissions: () -> Unit,
 )
 
 /**
@@ -71,34 +79,53 @@ fun rememberSyncSettingsController(
     val settings by repository.settings.collectAsState(initial = SyncSettings())
     val cursorStates by repository.cursorStates.collectAsState(initial = emptyMap())
     var sourceAvailability by remember { mutableStateOf(HcAvailability.NO_PROVIDER) }
+    var grantedPermissions by remember { mutableStateOf(emptySet<String>()) }
     var historyPermissionGranted by remember { mutableStateOf(false) }
     var importAfterGrant by remember { mutableStateOf(false) }
     var pendingType by remember { mutableStateOf<HcType?>(null) }
     var batteryWhitelisted by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
+    val backgroundReadsSupported = BackgroundReadPermission.isSupported(Build.VERSION.SDK_INT)
 
     val batteryWhitelistLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             batteryWhitelisted = isIgnoringBatteryOptimizations(context)
         }
 
-    LaunchedEffect(Unit) {
-        sourceAvailability = HealthConnectSource(context).availability()
-        historyPermissionGranted =
+    suspend fun refreshGrants() {
+        grantedPermissions =
             runCatching {
                 HealthConnectClient
                     .getOrCreate(context)
                     .permissionController
                     .getGrantedPermissions()
-                    .contains(HealthConnectPermissions.HISTORY)
-            }.getOrDefault(false)
+            }.getOrDefault(emptySet())
+        historyPermissionGranted = HealthConnectPermissions.HISTORY in grantedPermissions
+    }
+
+    LaunchedEffect(Unit) {
+        sourceAvailability = HealthConnectSource(context).availability()
+        refreshGrants()
     }
 
     val permissionLauncher =
         rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
             val type = pendingType
             pendingType = null
-            if (type != null && HealthConnectPermissions.forType(type) !in granted) {
-                scope.launch { repository.toggleType(type, false) }
+            scope.launch {
+                refreshGrants()
+                if (type != null && HealthConnectPermissions.forType(type) !in granted) {
+                    repository.toggleType(type, false)
+                }
+            }
+        }
+
+    val backgroundPermissionLauncher =
+        rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
+            scope.launch {
+                refreshGrants()
+                if (HealthConnectPermissions.BACKGROUND_READ !in granted) {
+                    repository.setBackgroundReadsEnabled(false)
+                }
             }
         }
 
@@ -125,6 +152,7 @@ fun rememberSyncSettingsController(
                 startHistoryImport(granted = true)
             }
             importAfterGrant = false
+            scope.launch { refreshGrants() }
         }
 
     val historyImportFromMs = settings.historyImportFromMs
@@ -138,6 +166,12 @@ fun rememberSyncSettingsController(
         historyImportFromMs?.let { fromMs ->
             BackfillProgress.fraction(fromMs, historyImportCheckpointMs, System.currentTimeMillis())
         }
+    val deniedTypes =
+        if (sourceAvailability == HcAvailability.AVAILABLE) {
+            HealthConnectPermissions.deniedTypes(settings.enabledTypes, grantedPermissions)
+        } else {
+            emptySet()
+        }
 
     return SyncSettingsController(
         settings = settings,
@@ -145,6 +179,9 @@ fun rememberSyncSettingsController(
         historyPermissionGranted = historyPermissionGranted,
         historyImportProgress = historyImportProgress,
         batteryOptimizationWhitelisted = batteryWhitelisted,
+        backgroundReadsSupported = backgroundReadsSupported,
+        backgroundReadsGranted = HealthConnectPermissions.BACKGROUND_READ in grantedPermissions,
+        deniedTypes = deniedTypes,
         onToggleSource = { enabled ->
             scope.launch { repository.setSourceEnabled(sourceId, enabled) }
         },
@@ -185,6 +222,21 @@ fun rememberSyncSettingsController(
         },
         onResetCursors = {
             scope.launch { repository.resetCursors() }
+        },
+        onToggleBackgroundReads = { enabled ->
+            scope.launch {
+                repository.setBackgroundReadsEnabled(enabled)
+                if (enabled &&
+                    backgroundReadsSupported &&
+                    HealthConnectPermissions.BACKGROUND_READ !in grantedPermissions
+                ) {
+                    backgroundPermissionLauncher.launch(setOf(HealthConnectPermissions.BACKGROUND_READ))
+                }
+            }
+        },
+        onRepairPermissions = {
+            val missing = HealthConnectPermissions.missingPermissions(settings.enabledTypes, grantedPermissions)
+            if (missing.isNotEmpty()) permissionLauncher.launch(missing)
         },
     )
 }

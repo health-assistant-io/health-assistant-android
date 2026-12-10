@@ -94,8 +94,10 @@ class HealthConnectSource(
                         .getOrCreate(context)
                         .permissionController
                         .getGrantedPermissions()
-                val readPermissions = HealthConnectPermissions.allReadPermissions - HealthConnectPermissions.HISTORY
-                HcAvailabilityProbe.resolve(status, granted.any { it in readPermissions })
+                HcAvailabilityProbe.resolve(
+                    status,
+                    granted.any { it in HealthConnectPermissions.typeReadPermissions },
+                )
             }
         } catch (e: Exception) {
             HcAvailability.NO_PROVIDER

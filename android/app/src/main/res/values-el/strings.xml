@@ -174,6 +174,7 @@
     <string name="settings_data_source">Πηγή δεδομένων</string>
     <string name="settings_health_connect">Health Connect</string>
     <string name="settings_source_connected">Συνδεδεμένο · %1$d τύποι ενεργοί</string>
+    <string name="settings_source_partial">Συνδεδεμένο · %1$d τύποι · %2$d χρειάζονται άδεια</string>
     <string name="settings_source_off">Ανενεργό</string>
     <string name="settings_source_no_provider">Το Health Connect δεν είναι εγκατεστημένο ή διαθέσιμο σε αυτή τη συσκευή</string>
     <string name="settings_source_update_required">Ενημερώστε το Health Connect από το κατάστημα εφαρμογών της συσκευής ή τις ρυθμίσεις συστήματος</string>
@@ -200,6 +201,18 @@
     <string name="settings_group_cycle">Κύκλος</string>
     <string name="settings_synced_count">%1$d συγχρονισμένα</string>
     <string name="settings_none_dash">—</string>
+    <string name="settings_type_permission_denied">Χωρίς άδεια</string>
+    <string name="settings_permissions_title">Ορισμένοι τύποι δεν συγχρονίζονται</string>
+    <string name="settings_permissions_summary">%1$s εντάξει · %2$s χωρίς άδεια</string>
+    <string name="settings_permissions_denied_only">%1$s χωρίς άδεια</string>
+    <string name="settings_permissions_help">Η επιδιόρθωση ζητά μόνο τις άδειες που λείπουν· οι υπόλοιποι τύποι συνεχίζουν να συγχρονίζονται.</string>
+    <string name="settings_permissions_repair">Επιδιόρθωση αδειών</string>
+    <string name="settings_background_reads">Ανάγνωση στο παρασκήνιο</string>
+    <string name="settings_background_reads_on">Επιτρέπεται — το Health Connect διαβάζεται και όταν η εφαρμογή είναι στο παρασκήνιο.</string>
+    <string name="settings_background_reads_off">Ανενεργό — δεν διαβάζεται τίποτα από το Health Connect στο παρασκήνιο.</string>
+    <string name="settings_background_reads_missing">Η πρόσβαση παρασκηνίου δεν έχει χορηγηθεί — επιτρέψτε την για να συνεχιστεί ο συγχρονισμός στο παρασκήνιο.</string>
+    <string name="settings_background_reads_grant">Να επιτραπεί η πρόσβαση παρασκηνίου</string>
+    <string name="settings_background_reads_help">Το Android 15+ χρειάζεται αυτή την άδεια για αναγνώσεις στο παρασκήνιο. Σε Xiaomi, Huawei και ορισμένες άλλες συσκευές, επιτρέψτε επίσης την αυτόματη εκκίνηση και ορίστε τη χρήση μπαταρίας σε «χωρίς περιορισμούς».</string>
     <string name="settings_battery_whitelist">Εξαίρεση από βελτιστοποίηση μπαταρίας</string>
     <string name="settings_battery_whitelisted_on">Επιτρέπεται — το σύστημα μπορεί να διατηρεί τον συγχρονισμό στο παρασκήνιο.</string>
     <string name="settings_battery_whitelisted_off">Δεν επιτρέπεται — πατήστε για να το ζητήσετε από το σύστημα ή ανοίξτε τις ρυθμίσεις μπαταρίας.</string>

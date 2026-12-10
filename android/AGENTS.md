@@ -210,6 +210,35 @@ Adding a new HC type: add the enum entry + manifest permission + HealthConnectSo
 read branch + HealthConnectPermissions mapping + HcIcon icon. The Settings toggle +
 Home/Insights/Today pick it up automatically.
 
+## Health Connect permissions (W1.3)
+
+The manifest declares exactly the per-type read permissions plus two separate
+grants, asserted equal to the requested set by `HealthConnectPermissionsTest`:
+
+- `READ_HEALTH_DATA_HISTORY` — one-time history import (Android 14+); never
+  bundled into a per-type toggle.
+- `READ_HEALTH_DATA_IN_BACKGROUND` — Android 15+ background reads, requested on
+  its own from Sync settings. `SyncWorker` consults `BackgroundReadPolicy`:
+  `isForeground || !permissionRequired || (backgroundReadsEnabled && granted)`,
+  so the persisted "Background reads" setting really stops background reads
+  (it is not write-only). The Advanced card pairs it with the existing OEM
+  battery/autostart guidance rather than a new screen.
+
+Partial grants surface per type ("Steps ok · Sleep denied") with a repair action
+that re-requests only the missing permissions. `HcTypeHealth.permissionGranted`
+reports permission per type (persisted by `SyncMonitorRepository`), the source
+shows "Connected · N need permission" instead of a fully-connected claim, and a
+denied type keeps its cursor without stopping the other enabled types.
+
+**Device-only acceptance (W1.3):** on one aggressive OEM (Xiaomi/MIUI or
+Huawei/EMUI), enable "Background reads", grant the permission, set a 15-minute
+interval, close the app, and leave the phone unplugged for 24 h; the Sync screen
+must show fresh runs and the server must receive readings without reopening the
+app. Repeat with battery optimization/autostart *not* whitelisted to confirm the
+OEM guidance is the remaining variable. Also revoke one type's permission while
+another stays granted: the granted type must keep syncing, and Sync settings
+must show "… ok · … denied" with a repair that asks only for the revoked type.
+
 ## Incremental reads + history backfill (W1.2)
 
 Record types read incrementally through `HealthConnectClient.getChanges` and

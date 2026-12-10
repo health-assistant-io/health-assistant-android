@@ -266,6 +266,7 @@ class SyncMonitorRepository(
                     prefs.remove(errorAtKey(desc.id, type))
                     prefs.remove(successAtKey(desc.id, type))
                     prefs.remove(successCursorKey(desc.id, type))
+                    prefs.remove(permissionKey(desc.id, type))
                 }
                 prefs.remove(lastSyncKey(desc.id))
             }
@@ -305,10 +306,18 @@ class SyncMonitorRepository(
                         val errorAt = prefs[errorAtKey(desc.id, type)]
                         val successAt = prefs[successAtKey(desc.id, type)]
                         val successCursor = prefs[successCursorKey(desc.id, type)]
-                        if (errorClass == null && errorAt == null && successAt == null && successCursor == null) {
+                        val permission = prefs[permissionKey(desc.id, type)]
+                        if (errorClass == null && errorAt == null && successAt == null && successCursor == null && permission == null) {
                             null
                         } else {
-                            type to HcTypeHealth(errorClass, errorAt, successAt, successCursor)
+                            type to
+                                HcTypeHealth(
+                                    lastErrorClass = errorClass,
+                                    lastErrorAtMs = errorAt,
+                                    lastSuccessAtMs = successAt,
+                                    lastSuccessCursorMs = successCursor,
+                                    permissionGranted = permission,
+                                )
                         }
                     }.toMap(),
         )
@@ -343,6 +352,12 @@ class SyncMonitorRepository(
                     }
                     health.lastSuccessAtMs?.let { ed[successAtKey(source.sourceId, type)] = it }
                     health.lastSuccessCursorMs?.let { ed[successCursorKey(source.sourceId, type)] = it }
+                    val permission = health.permissionGranted
+                    if (permission == null) {
+                        ed.remove(permissionKey(source.sourceId, type))
+                    } else {
+                        ed[permissionKey(source.sourceId, type)] = permission
+                    }
                 }
             }
         }
@@ -382,6 +397,11 @@ class SyncMonitorRepository(
         sourceId: String,
         type: HcType,
     ) = longPreferencesKey("hc_success_cursor_${sourceId}_${type.name}")
+
+    private fun permissionKey(
+        sourceId: String,
+        type: HcType,
+    ) = booleanPreferencesKey("hc_permission_${sourceId}_${type.name}")
 
     private companion object {
         const val DEAD_PREVIEW_LIMIT = 100

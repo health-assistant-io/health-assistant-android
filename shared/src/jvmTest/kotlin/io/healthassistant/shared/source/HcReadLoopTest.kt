@@ -355,6 +355,44 @@ class HcReadLoopTest {
     }
 
     @Test
+    fun `a denied type does not stop the granted types and is reported per type`() = runBlocking {
+        val steps = sample(HcType.STEPS)
+        val reader =
+            object : HcReader {
+                override suspend fun readWindow(
+                    type: HcType,
+                    sinceMs: Long,
+                    untilMs: Long,
+                ): List<RawSample> {
+                    if (type == HcType.SLEEP_DURATION) throw HcPermissionException("sleep revoked")
+                    return listOf(steps)
+                }
+
+                override suspend fun readChanges(
+                    type: HcType,
+                    token: String,
+                ): HcChangesPage = HcChangesPage(emptyList(), token)
+
+                override suspend fun initialToken(type: HcType): String = "init"
+            }
+        val cursors =
+            mapOf(
+                HcType.STEPS to HcCursorState.window(1_000L, untilMs = nowMs),
+                HcType.SLEEP_DURATION to HcCursorState.window(1_000L, untilMs = nowMs),
+            )
+
+        val result = HcReadLoop(reader, clock).read(setOf(HcType.STEPS, HcType.SLEEP_DURATION), cursors)
+
+        assertTrue("the granted type still yields its samples", result.samples.isNotEmpty())
+        assertTrue(result.samples.all { it.hcType == HcType.STEPS })
+        assertEquals(true, result.health[HcType.STEPS]?.permissionGranted)
+        assertEquals(false, result.health[HcType.SLEEP_DURATION]?.permissionGranted)
+        assertEquals(HcErrorClass.PERMISSION, result.health[HcType.SLEEP_DURATION]?.lastErrorClass)
+        assertNull("a denied type keeps its cursor", result.newCursors[HcType.SLEEP_DURATION])
+        assertTrue(result.newCursors.containsKey(HcType.STEPS))
+    }
+
+    @Test
     fun `classifies the shared error types without exposing health values`() {
         assertEquals(HcErrorClass.PERMISSION, HcReadLoop.classify(HcPermissionException()))
         assertEquals(HcErrorClass.AUTH, HcReadLoop.classify(HcAuthException()))
@@ -366,8 +404,15 @@ class HcReadLoopTest {
     fun `a success after a failure clears the stored error`() {
         val failed =
             HcTypeHealth()
-                .afterRead(HcTypeHealth(lastErrorClass = HcErrorClass.PERMISSION, lastErrorAtMs = 1_000L))
+                .afterRead(
+                    HcTypeHealth(
+                        lastErrorClass = HcErrorClass.PERMISSION,
+                        lastErrorAtMs = 1_000L,
+                        permissionGranted = false,
+                    ),
+                )
         assertEquals(HcErrorClass.PERMISSION, failed.lastErrorClass)
+        assertEquals(false, failed.permissionGranted)
 
         val recovered =
             failed.afterRead(HcTypeHealth(lastSuccessAtMs = 2_000L, lastSuccessCursorMs = 2_000L))
@@ -376,6 +421,7 @@ class HcReadLoopTest {
         assertNull(recovered.lastErrorAtMs)
         assertEquals(2_000L, recovered.lastSuccessAtMs)
         assertEquals(2_000L, recovered.lastSuccessCursorMs)
+        assertEquals(true, recovered.permissionGranted)
     }
 
     /** Mirrors Health Connect's `InvalidChangesTokenException` simple name. */
