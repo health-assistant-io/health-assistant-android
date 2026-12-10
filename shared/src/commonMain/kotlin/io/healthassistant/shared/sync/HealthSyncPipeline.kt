@@ -3,6 +3,7 @@ package io.healthassistant.shared.sync
 import io.healthassistant.shared.healthconnect.HealthConnectMapper
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
+import io.healthassistant.shared.source.HcCursorState
 import io.healthassistant.shared.source.HcTypeHealth
 import io.healthassistant.shared.source.HealthDataSource
 
@@ -26,23 +27,27 @@ class HealthSyncPipeline(
     data class Result(
         val enqueued: Int,
         val perTypeCounts: Map<HcType, Int>,
-        val newCursors: Map<HcType, Long>,
+        val newCursors: Map<HcType, HcCursorState>,
         /** The most recent sample observed per type this pass (for the UI). */
         val latestByType: Map<HcType, RawSample> = emptyMap(),
         /** Per-type read health; a failed type has no advanced cursor. */
         val health: Map<HcType, HcTypeHealth> = emptyMap(),
+        /** True when the type reached its walk target / drained its token. */
+        val caughtUp: Map<HcType, Boolean> = emptyMap(),
     )
 
     suspend fun readAndEnqueue(
         source: HealthDataSource,
         types: Set<HcType>,
-        cursors: Map<HcType, Long>,
+        cursors: Map<HcType, HcCursorState>,
         clientVersion: String = DEFAULT_CLIENT_VERSION,
         sourceSystem: String = DEFAULT_SOURCE_SYSTEM,
     ): Result {
         if (types.isEmpty()) return Result(0, emptyMap(), emptyMap())
         val read = source.read(types, cursors)
-        if (read.samples.isEmpty()) return Result(0, emptyMap(), read.newCursors, health = read.health)
+        if (read.samples.isEmpty()) {
+            return Result(0, emptyMap(), read.newCursors, health = read.health, caughtUp = read.caughtUp)
+        }
 
         val perType = mutableMapOf<HcType, Int>()
         val latest = mutableMapOf<HcType, RawSample>()
@@ -52,7 +57,7 @@ class HealthSyncPipeline(
             perType[sample.hcType] = (perType[sample.hcType] ?: 0) + 1
             latest[sample.hcType] = latest[sample.hcType]?.takeIf { isLater(it, sample) } ?: sample
         }
-        return Result(read.samples.size, perType, read.newCursors, latest, read.health)
+        return Result(read.samples.size, perType, read.newCursors, latest, read.health, read.caughtUp)
     }
 
     private fun isLater(a: RawSample, b: RawSample): Boolean =

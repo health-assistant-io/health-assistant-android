@@ -22,7 +22,11 @@ class HealthDataSourceTest {
             ),
         )
 
-        val result = source.read(setOf(HcType.HEART_RATE), mapOf(HcType.HEART_RATE to 0L))
+        val result =
+            source.read(
+                setOf(HcType.HEART_RATE),
+                mapOf(HcType.HEART_RATE to HcCursorState.window(0L)),
+            )
 
         assertEquals(1, result.samples.size)
         assertEquals(HcType.HEART_RATE, result.samples[0].hcType)
@@ -33,11 +37,11 @@ class HealthDataSourceTest {
     @Test
     fun `fake source records read calls for verification`() = runBlocking {
         val source = FakeHealthDataSource()
-        source.read(setOf(HcType.WEIGHT), mapOf(HcType.WEIGHT to 123L))
+        source.read(setOf(HcType.WEIGHT), mapOf(HcType.WEIGHT to HcCursorState.window(123L)))
 
         assertEquals(1, source.readCalls.size)
         assertEquals(setOf(HcType.WEIGHT), source.readCalls[0].first)
-        assertEquals(123L, source.readCalls[0].second[HcType.WEIGHT])
+        assertEquals(123L, source.readCalls[0].second[HcType.WEIGHT]?.windowMs)
     }
 
     @Test
@@ -56,6 +60,6 @@ class HealthDataSourceTest {
 
         val result = source.read(setOf(HcType.WEIGHT), emptyMap())
 
-        assertEquals(1_234_567L, result.newCursors[HcType.WEIGHT])
+        assertEquals(1_234_567L, result.newCursors[HcType.WEIGHT]?.windowMs)
     }
 }

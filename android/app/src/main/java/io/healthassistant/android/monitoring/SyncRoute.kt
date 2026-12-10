@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.healthassistant.android.BuildConfig
 import io.healthassistant.android.R
+import io.healthassistant.android.settings.BackfillProgress
 import io.healthassistant.android.settings.SyncSettings
 import io.healthassistant.android.settings.SyncSettingsRepository
 import io.healthassistant.android.source.HealthConnectSource
@@ -42,6 +43,19 @@ fun SyncRoute(
     val state by vm.state.collectAsStateWithLifecycle()
     val settingsRepository: SyncSettingsRepository = koinInject()
     val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = SyncSettings())
+    val cursorStates by settingsRepository.cursorStates.collectAsStateWithLifecycle(
+        initialValue = emptyMap(),
+    )
+    val historyImportProgress =
+        settings.historyImportFromMs?.let { fromMs ->
+            val checkpoint =
+                cursorStates
+                    .filterKeys { it in settings.enabledTypes }
+                    .values
+                    .mapNotNull { it.windowMs }
+                    .minOrNull()
+            BackfillProgress.fraction(fromMs, checkpoint, System.currentTimeMillis())
+        }
     val diagnosticsEnvironment =
         remember {
             DiagnosticsEnvironment(
@@ -65,6 +79,7 @@ fun SyncRoute(
         onBack = onBack,
         historyCoverageFromMs = settings.historyCoverageFromMs,
         historyImportPending = settings.historyImportFromMs != null,
+        historyImportProgress = historyImportProgress,
     )
 }
 

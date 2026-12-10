@@ -3,6 +3,7 @@ package io.healthassistant.android.settings
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.healthassistant.shared.healthconnect.HcType
+import io.healthassistant.shared.source.HcCursorState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -87,16 +88,21 @@ class SyncSettingsRepositoryTest {
     @Test
     fun cursors_round_trip_and_reset() =
         runBlocking {
-            repo.setCursor(HcType.HEART_RATE, 1_000L)
-            repo.setCursors(mapOf(HcType.STEPS to 2_000L, HcType.WEIGHT to 3_000L))
+            repo.setCursorState(HcType.HEART_RATE, HcCursorState.window(1_000L))
+            repo.setCursorStates(
+                mapOf(
+                    HcType.STEPS to HcCursorState.window(2_000L),
+                    HcType.WEIGHT to HcCursorState.token("t1", confirmedMs = 3_000L),
+                ),
+            )
 
-            val cursors = repo.cursors.first()
-            assertEquals(1_000L, cursors[HcType.HEART_RATE])
-            assertEquals(2_000L, cursors[HcType.STEPS])
-            assertEquals(3_000L, cursors[HcType.WEIGHT])
+            val cursors = repo.cursorStates.first()
+            assertEquals(HcCursorState.window(1_000L), cursors[HcType.HEART_RATE])
+            assertEquals(HcCursorState.window(2_000L), cursors[HcType.STEPS])
+            assertEquals(HcCursorState.token("t1", confirmedMs = 3_000L), cursors[HcType.WEIGHT])
 
             repo.resetCursors()
-            val cleared = repo.cursors.first()
+            val cleared = repo.cursorStates.first()
             assertTrue(cleared.isEmpty())
         }
 }

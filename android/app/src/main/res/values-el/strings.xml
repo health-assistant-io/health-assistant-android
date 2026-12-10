@@ -208,7 +208,7 @@
     <string name="settings_reread_history_body">Ο επόμενος συγχρονισμός θα ξαναδιαβάσει όλους τους ενεργούς τύπους από την αρχή αντί να συνεχίσει από το τελευταίο σημείο. Χρησιμοποιήστε το μετά από επαναφορά διακομιστή.</string>
     <string name="settings_reset">Επαναφορά</string>
     <string name="settings_history_import_title">Εισαγωγή ιστορικού</string>
-    <string name="settings_history_import_help">Το Health Connect μοιράζεται μόνο τις τελευταίες 30 ημέρες, εκτός αν παραχωρήσετε πρόσβαση στο ιστορικό. Το επιλεγμένο διάστημα διαβάζεται σε μικρά τμήματα· η πρόοδος εμφανίζεται στην οθόνη Συγχρονισμού.</string>
+    <string name="settings_history_import_help">Το Health Connect δίνει τις τελευταίες 30 ημέρες εκτός αν παραχωρήσετε πρόσβαση στο ιστορικό· με αυτήν, η εισαγωγή διαβάζει τις τελευταίες 90 ημέρες. Στο Android 12/13 η πρόσβαση ιστορικού δεν υπάρχει, οπότε το πραγματικό όριο είναι ~30 ημέρες. Η πρόοδος εμφανίζεται στην οθόνη Συγχρονισμού.</string>
     <string name="settings_history_importing">Εισαγωγή ιστορικού…</string>
     <string name="settings_history_coverage_from">Ιστορικό από %1$s</string>
     <string name="settings_history_install_only">Μόνο από την εγκατάσταση — δεν περιλαμβάνονται μετρήσεις παλαιότερες από 30 ημέρες.</string>

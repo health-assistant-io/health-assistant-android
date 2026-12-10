@@ -56,6 +56,7 @@ fun SyncScreen(
     onBack: () -> Unit,
     historyCoverageFromMs: Long? = null,
     historyImportPending: Boolean = false,
+    historyImportProgress: Float? = null,
 ) {
     var showDetails by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -148,6 +149,19 @@ fun SyncScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline,
             )
+            if (historyImportPending && historyImportProgress != null) {
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { historyImportProgress },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${(historyImportProgress * 100).toInt()}%",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+            }
 
             Spacer(Modifier.height(16.dp))
             FlowRow(

@@ -46,7 +46,7 @@ A port supplies a concrete implementation; the domain code is unchanged.
 | `Clock` / `SystemClock` | `commonMain/.../time/Clock.kt` | `nowMs(): Long` — epoch milliseconds. Injected into `SyncCoordinator`, `PullSyncCoordinator`, `HealthDataSource` (default `SystemClock`). | `SystemClock` uses `kotlin.time.Clock.System`; no Android code needed. |
 | Identifier generation | No named type yet: `idGenerator: () -> String` on `MutationQueue`; `Uuid.random()` in `SyncItems`/`Outbox` defaults | Returns a client-generated UUID string. The same id must survive retries and be the outbox primary key / server idempotency key. | `UUID.randomUUID().toString()` supplied by `MutationQueueProvider`; `kotlin.uuid` for default paths. |
 | `SyncSender` | `commonMain/.../sync/SyncSender.kt` | `suspend send(method, path, body): SendResult`. Classify 2xx → `Success`, 429/5xx/network → `Transient`, other 4xx → `Permanent`. | `BridgeSyncSender` wraps `BridgeClient.statusOf` and catches `IOException`. |
-| `HealthDataSource` | `commonMain/.../source/HealthDataSource.kt` | `id`, `clock`, `displayName`, `availableTypes`, `isAvailable()`, `availability()` (named `HcAvailability` states), `read(types, since): ReadResult`. On failure the cursor must **not** advance; `ReadResult.health` carries per-type status. | `HealthConnectSource` reads the 36 HC types. |
+| `HealthDataSource` | `commonMain/.../source/HealthDataSource.kt` | `id`, `clock`, `displayName`, `availableTypes`, `isAvailable()`, `availability()` (named `HcAvailability` states), `read(types, cursors): ReadResult` where `cursors` is a `Map<HcType, HcCursorState>` (an opaque `getChanges` token for record types, a bounded-window watermark for aggregates). On failure the cursor must **not** advance; an invalid change token resumes from the last confirmed watermark, never from "now"; `ReadResult.health` carries per-type status and `ReadResult.caughtUp` reports backfill progress. | `HealthConnectSource` reads the 36 HC types (record types via `getChanges`, steps/distance/calories via `aggregatePerSource`). |
 | `ConnectivityProvider` | `jvmMain/.../data/repository/ConnectivityProvider.kt` | `isOnline(): Boolean`. Lets a repository skip a network refresh when the device is known offline (returns `OFFLINE`, not an error). | `ConnectivityRepository` (ConnectivityManager-backed), bound in Koin. |
 
 **Storage seams** (also real and implemented per platform): `OutboxStore`
@@ -81,7 +81,9 @@ These pin the behavior a port must reproduce. All are green today.
 | `SigningParityTest` | HMAC-SHA256 canonical signature is byte-identical to the Python SDK (ASCII / empty / non-ASCII / GET vectors). | `kotlin-sdk` `jvmTest` |
 | `SyncPayloadGoldenTest` | The persisted outbox `SyncPayload` JSON shape and ISO-8601 **string** timestamps round-trip unchanged. | `shared` `jvmTest` |
 | `MutationQueueReplayTest`, `OutboxReviveTest` | Outbox replay: exactly-once delivery via the client UUID, kill/restart recovery, dead-letter revive. | `shared` `jvmTest` |
-| `HcReadLoopTest`, `HealthDataSourceTest` | Cursor advances only on a clean read; a throwing source leaves the cursor unchanged and retries the same window (BUG-001). | `shared` `jvmTest` |
+| `HcReadLoopTest`, `HealthDataSourceTest` | Cursor advances only on a clean read; a throwing source leaves the cursor unchanged and retries the same window (BUG-001). W1.2 adds: a change token advances without skipping a late-arriving sample; an invalid token (including a wrapped one) resumes from the last confirmed watermark; a killed 90-day backfill resumes from its per-type checkpoint; the three aggregate types walk **one-day** windows and never request a change token; a pass stops at its wall-clock budget. | `shared` `jvmTest` |
+| `HcCursorCodecTest` | Store migration: a pre-W1.2 epoch-ms cursor becomes "resume the walk from this time"; token, walk and in-flight-backfill encodings round-trip (a missing watermark stays null); a new-format state wins over a stale legacy value. | `shared` `jvmTest` |
+| `SyncSettingsRepositoryMigrationTest` | Real DataStore: legacy timestamps merge into cursor states, a new-format state wins, and writing a cursor removes the legacy key. | `app` `testDebugUnitTest` |
 | `PullSyncCoordinatorTest` | `/changes` cursor pull semantics. | `shared` `jvmTest` |
 | `OnboardingTest` | QR / deep-link / manual connection-code parsers. | `shared` `jvmTest` |
 | `check-shared-purity.py --self-test` | A planted `java.*`/`androidx.*`/`BridgeClient`/`Signing` import is refused; a clean model import passes. | `scripts/` |
@@ -100,8 +102,11 @@ Minimum checklist to reuse `shared/commonMain` unchanged:
    platform also needs a **signer** producing the same HMAC-SHA256 canonical
    signature as `Signing` (validated against the Python golden vectors); the
    current signer is JVM-only.
-4. **HealthDataSource** — read the platform's health store, honor the
-   cursor-on-success-only rule, and report per-type health.
+4. **HealthDataSource** — read the platform's health store into `HcCursorState`
+   per type: an opaque change token for record types (falling back to the last
+   confirmed watermark on invalidation) and a bounded window walk for
+   aggregate/backfill reads. Advance the cursor on success only, report per-type
+   health, and resume an interrupted import from its checkpoint.
 5. **ConnectivityProvider** — online/offline probe.
 6. **Storage** — `OutboxStore` and the cache interfaces on encrypted local
    storage, preserving the state machine and client-UUID idempotency.

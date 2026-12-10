@@ -6,6 +6,14 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+### Added
+
+- **A 90-day Health Connect history import that actually finishes.** With `READ_HEALTH_DATA_HISTORY` (Android 14+) the one-time import reads 90 days; Android 12/13 keeps the honest ~30-day cap and says so. The import is a resumable, checkpointed walk with a determinate progress bar, so a killed or interrupted run resumes where it stopped instead of restarting.
+
+### Changed
+
+- **Incremental Health Connect reads use change tokens.** Record types now read through `HealthConnectClient.getChanges` with an opaque per-type token instead of a wall-clock cursor; deletions are ignored and an expired token resumes from the last confirmed watermark (never "now"). Steps, distance and calories keep the bounded daily aggregate walk. The cursor store migrates the old epoch-ms values once, so upgrading loses no data.
+
 ## [v1.3.0-rc.2] - 2026-12-10
 
 ### Fixed

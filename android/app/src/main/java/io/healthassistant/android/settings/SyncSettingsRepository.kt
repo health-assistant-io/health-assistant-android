@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.healthassistant.shared.healthconnect.HcType
+import io.healthassistant.shared.source.HcCursorCodec
+import io.healthassistant.shared.source.HcCursorState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -20,25 +22,32 @@ private val Context.syncSettingsDataStore: DataStore<Preferences> by preferences
 /**
  * DataStore Preferences-backed persistence for [SyncSettings] + the per-type
  * read cursors (Phase B of the health-connect-sync plan). Exposes a reactive
- * [Flow] for Compose and a small write API. The cursors (last successful read
- * epoch-ms per [HcType]) are runtime state owned by the future enhanced
- * [io.healthassistant.android.work.SyncWorker] (Phase D); the Settings UI's
+ * [Flow] for Compose and a small write API.
+ *
+ * Since W1.2 the cursor store holds an [HcCursorState] per type (an opaque
+ * Health Connect change token for record types, a bounded-window watermark for
+ * aggregates). The pre-W1.2 `Map<HcType, Long>` timestamps are migrated once,
+ * lazily: an old value means "resume the walk from this time". The Settings UI's
  * "Reset cursors" button clears them here.
  */
 class SyncSettingsRepository(
     context: Context,
+    private val store: DataStore<Preferences> = context.applicationContext.syncSettingsDataStore,
 ) {
-    private val store = context.applicationContext.syncSettingsDataStore
-
     val settings: Flow<SyncSettings> =
         store.data.map { it.toSettings() }
 
-    val cursors: Flow<Map<HcType, Long>> =
+    val cursorStates: Flow<Map<HcType, HcCursorState>> =
         store.data.map { prefs ->
-            HcType.entries
-                .mapNotNull { type ->
-                    prefs[cursorKey(type)]?.let { type to it }
-                }.toMap()
+            val legacy =
+                HcType.entries
+                    .mapNotNull { type -> prefs[legacyCursorKey(type)]?.let { type to it } }
+                    .toMap()
+            val current =
+                HcType.entries
+                    .mapNotNull { type -> HcCursorCodec.decode(prefs[cursorStateKey(type)])?.let { type to it } }
+                    .toMap()
+            HcCursorCodec.migrateLegacy(legacy, current)
         }
 
     suspend fun current(): SyncSettings = settings.first()
@@ -95,25 +104,36 @@ class SyncSettingsRepository(
         }
     }
 
-    /** Update the per-type cursor (= last successful read epoch-ms). */
-    suspend fun setCursor(
+    /** Update one type's persisted cursor state. */
+    suspend fun setCursorState(
         type: HcType,
-        epochMs: Long,
+        state: HcCursorState,
     ) {
-        store.edit { prefs -> prefs[cursorKey(type)] = epochMs }
-    }
-
-    /** Bulk-update cursors after a successful source read. */
-    suspend fun setCursors(update: Map<HcType, Long>) {
         store.edit { prefs ->
-            update.forEach { (type, ms) -> prefs[cursorKey(type)] = ms }
+            prefs[cursorStateKey(type)] = HcCursorCodec.encode(state)
+            prefs.remove(legacyCursorKey(type))
         }
     }
 
-    /** Clear all per-type cursors — next sync re-reads from epoch (the Settings
+    /** Bulk-update cursor states after a successful source read (also completes the legacy migration). */
+    suspend fun setCursorStates(update: Map<HcType, HcCursorState>) {
+        store.edit { prefs ->
+            update.forEach { (type, state) ->
+                prefs[cursorStateKey(type)] = HcCursorCodec.encode(state)
+                prefs.remove(legacyCursorKey(type))
+            }
+        }
+    }
+
+    /** Clear all per-type cursors — the next sync re-reads from the history floor (the Settings
      *  "Reset cursors" action). */
     suspend fun resetCursors() {
-        store.edit { prefs -> HcType.entries.forEach { prefs.remove(cursorKey(it)) } }
+        store.edit { prefs ->
+            HcType.entries.forEach {
+                prefs.remove(cursorStateKey(it))
+                prefs.remove(legacyCursorKey(it))
+            }
+        }
     }
 
     private fun Preferences.toSettings(): SyncSettings {
@@ -142,7 +162,9 @@ class SyncSettingsRepository(
         )
     }
 
-    private fun cursorKey(type: HcType) = longPreferencesKey("cursor_${type.name}")
+    private fun cursorStateKey(type: HcType) = stringPreferencesKey("cursor_state_${type.name}")
+
+    private fun legacyCursorKey(type: HcType) = longPreferencesKey("cursor_${type.name}")
 
     private fun sourceEnabledKey(id: String) = booleanPreferencesKey("source_enabled_$id")
 

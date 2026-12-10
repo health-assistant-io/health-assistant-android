@@ -3,6 +3,7 @@ package io.healthassistant.android.source
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.aggregate.AggregateMetric
+import androidx.health.connect.client.changes.UpsertionChange
 import androidx.health.connect.client.feature.ExperimentalMindfulnessSessionApi
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.BasalMetabolicRateRecord
@@ -29,6 +30,7 @@ import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.WheelchairPushesRecord
 import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.request.ChangesTokenRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import io.healthassistant.android.settings.HealthConnectPermissions
@@ -38,12 +40,18 @@ import io.healthassistant.shared.source.DailyAggregation
 import io.healthassistant.shared.source.DailyTotal
 import io.healthassistant.shared.source.HcAvailability
 import io.healthassistant.shared.source.HcAvailabilityProbe
+import io.healthassistant.shared.source.HcChangesPage
+import io.healthassistant.shared.source.HcCursorState
+import io.healthassistant.shared.source.HcInvalidTokenException
+import io.healthassistant.shared.source.HcPage
 import io.healthassistant.shared.source.HcPermissionException
 import io.healthassistant.shared.source.HcReadLoop
 import io.healthassistant.shared.source.HcReader
 import io.healthassistant.shared.source.HcTransientException
 import io.healthassistant.shared.source.HealthDataSource
 import io.healthassistant.shared.source.ReadResult
+import io.healthassistant.shared.source.isInvalidChangesToken
+import io.healthassistant.shared.source.readAllPages
 import io.healthassistant.shared.time.Clock
 import io.healthassistant.shared.time.SystemClock
 import kotlinx.coroutines.CancellationException
@@ -95,27 +103,177 @@ class HealthConnectSource(
 
     override suspend fun read(
         types: Set<HcType>,
-        since: Map<HcType, Long>,
+        cursors: Map<HcType, HcCursorState>,
     ): ReadResult {
         val client = HealthConnectClient.getOrCreate(context)
         val reader =
-            HcReader { type, sinceMs, untilMs ->
-                try {
-                    readType(client, type, sinceMs, untilMs).also {
-                        android.util.Log.i(TAG, "readType $type: ${it.size} samples")
+            object : HcReader {
+                override suspend fun readWindow(
+                    type: HcType,
+                    sinceMs: Long,
+                    untilMs: Long,
+                ): List<RawSample> =
+                    guarded {
+                        readType(client, type, sinceMs, untilMs).also {
+                            android.util.Log.i(TAG, "readType $type: ${it.size} samples")
+                        }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: SecurityException) {
-                    throw HcPermissionException(cause = e)
-                } catch (e: IOException) {
-                    throw HcTransientException(cause = e)
-                } catch (e: TimeoutException) {
-                    throw HcTransientException(cause = e)
-                }
+
+                override suspend fun readChanges(
+                    type: HcType,
+                    token: String,
+                ): HcChangesPage =
+                    guarded {
+                        val response =
+                            try {
+                                client.getChanges(token)
+                            } catch (e: Exception) {
+                                if (e.isInvalidChangesToken()) {
+                                    throw HcInvalidTokenException(cause = e)
+                                }
+                                throw e
+                            }
+                        if (response.changesTokenExpired) throw HcInvalidTokenException()
+                        // Ignore deletions; only upserted records carry data we can send.
+                        val spans =
+                            response.changes.mapNotNull { change ->
+                                (change as? UpsertionChange)?.record?.let(::recordSpan)
+                            }
+                        val samples =
+                            if (spans.isEmpty()) {
+                                emptyList()
+                            } else {
+                                readType(client, type, spans.minOf { it.first }, spans.maxOf { it.second })
+                            }
+                        HcChangesPage(samples, response.nextChangesToken, response.hasMore)
+                    }
+
+                override suspend fun initialToken(type: HcType): String =
+                    guarded {
+                        client.getChangesToken(ChangesTokenRequest(recordTypes = setOf(recordClass(type))))
+                    }
             }
-        return HcReadLoop(reader, clock).read(types, since)
+        return HcReadLoop(reader, clock).read(types, cursors)
     }
+
+    private suspend fun <T> guarded(block: suspend () -> T): T =
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HcInvalidTokenException) {
+            throw e
+        } catch (e: SecurityException) {
+            throw HcPermissionException(cause = e)
+        } catch (e: IOException) {
+            throw HcTransientException(cause = e)
+        } catch (e: TimeoutException) {
+            throw HcTransientException(cause = e)
+        }
+
+    private fun instantSpan(time: Instant): Pair<Long, Long> = time.toEpochMilli() to time.toEpochMilli() + 1L
+
+    private fun intervalSpan(
+        start: Instant,
+        end: Instant,
+    ): Pair<Long, Long> = start.toEpochMilli() to end.toEpochMilli() + 1L
+
+    @OptIn(ExperimentalMindfulnessSessionApi::class)
+    private fun recordSpan(record: Record): Pair<Long, Long>? =
+        when (record) {
+            is HeartRateRecord -> intervalSpan(record.startTime, record.endTime)
+            is StepsRecord -> intervalSpan(record.startTime, record.endTime)
+            is WeightRecord -> instantSpan(record.time)
+            is OxygenSaturationRecord -> instantSpan(record.time)
+            is SleepSessionRecord -> intervalSpan(record.startTime, record.endTime)
+            is androidx.health.connect.client.records.BloodPressureRecord -> instantSpan(record.time)
+            is androidx.health.connect.client.records.BloodGlucoseRecord -> instantSpan(record.time)
+            is androidx.health.connect.client.records.BodyTemperatureRecord -> instantSpan(record.time)
+            is androidx.health.connect.client.records.RespiratoryRateRecord -> instantSpan(record.time)
+            is androidx.health.connect.client.records.HeightRecord -> instantSpan(record.time)
+            is androidx.health.connect.client.records.DistanceRecord -> intervalSpan(record.startTime, record.endTime)
+            is androidx.health.connect.client.records.TotalCaloriesBurnedRecord -> intervalSpan(record.startTime, record.endTime)
+            is RestingHeartRateRecord -> instantSpan(record.time)
+            is HeartRateVariabilityRmssdRecord -> instantSpan(record.time)
+            is Vo2MaxRecord -> instantSpan(record.time)
+            is ExerciseSessionRecord -> intervalSpan(record.startTime, record.endTime)
+            is ActiveCaloriesBurnedRecord -> intervalSpan(record.startTime, record.endTime)
+            is SpeedRecord -> intervalSpan(record.startTime, record.endTime)
+            is PowerRecord -> intervalSpan(record.startTime, record.endTime)
+            is FloorsClimbedRecord -> intervalSpan(record.startTime, record.endTime)
+            is WheelchairPushesRecord -> intervalSpan(record.startTime, record.endTime)
+            is BodyFatRecord -> instantSpan(record.time)
+            is LeanBodyMassRecord -> instantSpan(record.time)
+            is BoneMassRecord -> instantSpan(record.time)
+            is BasalMetabolicRateRecord -> instantSpan(record.time)
+            is NutritionRecord -> intervalSpan(record.startTime, record.endTime)
+            is HydrationRecord -> intervalSpan(record.startTime, record.endTime)
+            is MindfulnessSessionRecord -> intervalSpan(record.startTime, record.endTime)
+            is MenstruationFlowRecord -> instantSpan(record.time)
+            is MenstruationPeriodRecord -> intervalSpan(record.startTime, record.endTime)
+            else -> null
+        }
+
+    @OptIn(ExperimentalMindfulnessSessionApi::class)
+    private fun recordClass(type: HcType): KClass<out Record> =
+        when (type) {
+            HcType.HEART_RATE -> HeartRateRecord::class
+            HcType.STEPS -> StepsRecord::class
+            HcType.WEIGHT -> WeightRecord::class
+            HcType.OXYGEN_SATURATION -> OxygenSaturationRecord::class
+            HcType.SLEEP_DURATION, HcType.SLEEP_STAGE -> SleepSessionRecord::class
+            HcType.BLOOD_PRESSURE_SYS, HcType.BLOOD_PRESSURE_DIA ->
+                androidx.health.connect.client.records.BloodPressureRecord::class
+            HcType.BLOOD_GLUCOSE -> androidx.health.connect.client.records.BloodGlucoseRecord::class
+            HcType.BODY_TEMPERATURE -> androidx.health.connect.client.records.BodyTemperatureRecord::class
+            HcType.RESPIRATION_RATE -> androidx.health.connect.client.records.RespiratoryRateRecord::class
+            HcType.HEIGHT -> androidx.health.connect.client.records.HeightRecord::class
+            HcType.DISTANCE -> androidx.health.connect.client.records.DistanceRecord::class
+            HcType.CALORIES -> androidx.health.connect.client.records.TotalCaloriesBurnedRecord::class
+            HcType.RESTING_HEART_RATE -> RestingHeartRateRecord::class
+            HcType.HRV_RMSSD -> HeartRateVariabilityRmssdRecord::class
+            HcType.VO2_MAX -> Vo2MaxRecord::class
+            HcType.EXERCISE_SESSION, HcType.EXERCISE_DURATION -> ExerciseSessionRecord::class
+            HcType.EXERCISE_ENERGY -> ActiveCaloriesBurnedRecord::class
+            HcType.SPEED -> SpeedRecord::class
+            HcType.POWER -> PowerRecord::class
+            HcType.FLOORS_CLIMBED -> FloorsClimbedRecord::class
+            HcType.WHEELCHAIR_PUSHES -> WheelchairPushesRecord::class
+            HcType.BODY_FAT -> BodyFatRecord::class
+            HcType.LEAN_MASS -> LeanBodyMassRecord::class
+            HcType.BONE_MASS -> BoneMassRecord::class
+            HcType.BASAL_METABOLIC_RATE -> BasalMetabolicRateRecord::class
+            HcType.NUTRITION_ENERGY, HcType.NUTRITION_PROTEIN, HcType.NUTRITION_CARBS, HcType.NUTRITION_FAT ->
+                NutritionRecord::class
+            HcType.HYDRATION -> HydrationRecord::class
+            HcType.MINDFULNESS -> MindfulnessSessionRecord::class
+            HcType.MENSTRUAL_FLOW -> MenstruationFlowRecord::class
+            HcType.MENSTRUAL_PERIOD -> MenstruationPeriodRecord::class
+        }
+
+    /**
+     * Reads every page of [recordType] in [filter]. A bounded read that keeps
+     * only the first page silently truncates a wide window while its cursor
+     * still advances, so [readAllPages] follows `pageToken` to the end and
+     * throws [io.healthassistant.shared.source.HcPageLimitException] rather
+     * than returning a partial set.
+     */
+    private suspend fun <T : Record> readAllRecords(
+        client: HealthConnectClient,
+        recordType: KClass<T>,
+        filter: TimeRangeFilter,
+    ): List<T> =
+        readAllPages(MAX_READ_PAGES) { pageToken ->
+            val response =
+                client.readRecords(
+                    ReadRecordsRequest(
+                        recordType = recordType,
+                        timeRangeFilter = filter,
+                        pageToken = pageToken,
+                    ),
+                )
+            HcPage(response.records, response.pageToken)
+        }
 
     private suspend fun readType(
         client: HealthConnectClient,
@@ -175,8 +333,8 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> {
-        val response = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, filter))
-        return response.records.flatMap { record ->
+        val records = readAllRecords(client, HeartRateRecord::class, filter)
+        return records.flatMap { record ->
             record.samples.map { sample ->
                 RawSample(
                     hcType = type,
@@ -216,8 +374,8 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> {
-        val response = client.readRecords(ReadRecordsRequest(WeightRecord::class, filter))
-        return response.records.map { record ->
+        val records = readAllRecords(client, WeightRecord::class, filter)
+        return records.map { record ->
             RawSample(
                 hcType = type,
                 value = record.weight.inKilograms,
@@ -235,8 +393,8 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> {
-        val response = client.readRecords(ReadRecordsRequest(OxygenSaturationRecord::class, filter))
-        return response.records.map { record ->
+        val records = readAllRecords(client, OxygenSaturationRecord::class, filter)
+        return records.map { record ->
             RawSample(
                 hcType = type,
                 value = record.percentage.value,
@@ -254,8 +412,8 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> {
-        val response = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, filter))
-        return response.records.map { record ->
+        val records = readAllRecords(client, SleepSessionRecord::class, filter)
+        return records.map { record ->
             RawSample(
                 hcType = type,
                 value = Duration.between(record.startTime, record.endTime).toMinutes().toDouble(),
@@ -277,15 +435,14 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): Pair<List<RawSample>, List<RawSample>> {
-        val response =
-            client.readRecords(
-                ReadRecordsRequest(
-                    androidx.health.connect.client.records.BloodPressureRecord::class,
-                    filter,
-                ),
+        val records =
+            readAllRecords(
+                client,
+                androidx.health.connect.client.records.BloodPressureRecord::class,
+                filter,
             )
         val sys =
-            response.records.map { record ->
+            records.map { record ->
                 RawSample(
                     hcType = HcType.BLOOD_PRESSURE_SYS,
                     value = record.systolic.inMillimetersOfMercury,
@@ -297,7 +454,7 @@ class HealthConnectSource(
                 )
             }
         val dia =
-            response.records.map { record ->
+            records.map { record ->
                 RawSample(
                     hcType = HcType.BLOOD_PRESSURE_DIA,
                     value = record.diastolic.inMillimetersOfMercury,
@@ -316,14 +473,13 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> {
-        val response =
-            client.readRecords(
-                ReadRecordsRequest(
-                    androidx.health.connect.client.records.BloodGlucoseRecord::class,
-                    filter,
-                ),
+        val records =
+            readAllRecords(
+                client,
+                androidx.health.connect.client.records.BloodGlucoseRecord::class,
+                filter,
             )
-        return response.records.map { record ->
+        return records.map { record ->
             RawSample(
                 hcType = type,
                 value = record.level.inMillimolesPerLiter,
@@ -341,14 +497,13 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> {
-        val response =
-            client.readRecords(
-                ReadRecordsRequest(
-                    androidx.health.connect.client.records.BodyTemperatureRecord::class,
-                    filter,
-                ),
+        val records =
+            readAllRecords(
+                client,
+                androidx.health.connect.client.records.BodyTemperatureRecord::class,
+                filter,
             )
-        return response.records.map { record ->
+        return records.map { record ->
             RawSample(
                 hcType = type,
                 value = record.temperature.inCelsius,
@@ -366,14 +521,13 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> {
-        val response =
-            client.readRecords(
-                ReadRecordsRequest(
-                    androidx.health.connect.client.records.RespiratoryRateRecord::class,
-                    filter,
-                ),
+        val records =
+            readAllRecords(
+                client,
+                androidx.health.connect.client.records.RespiratoryRateRecord::class,
+                filter,
             )
-        return response.records.map { record ->
+        return records.map { record ->
             RawSample(
                 hcType = type,
                 value = record.rate,
@@ -391,14 +545,13 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> {
-        val response =
-            client.readRecords(
-                ReadRecordsRequest(
-                    androidx.health.connect.client.records.HeightRecord::class,
-                    filter,
-                ),
+        val records =
+            readAllRecords(
+                client,
+                androidx.health.connect.client.records.HeightRecord::class,
+                filter,
             )
-        return response.records.map { record ->
+        return records.map { record ->
             RawSample(
                 hcType = type,
                 value = record.height.inMeters,
@@ -462,9 +615,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(RestingHeartRateRecord::class, filter))
-            .records
+        readAllRecords(client, RestingHeartRateRecord::class, filter)
             .map { record ->
                 record.sample(
                     type = type,
@@ -480,9 +631,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(HeartRateVariabilityRmssdRecord::class, filter))
-            .records
+        readAllRecords(client, HeartRateVariabilityRmssdRecord::class, filter)
             .map { record ->
                 record.sample(
                     type = type,
@@ -498,9 +647,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(Vo2MaxRecord::class, filter))
-            .records
+        readAllRecords(client, Vo2MaxRecord::class, filter)
             .map { record ->
                 record.sample(
                     type = type,
@@ -516,9 +663,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(SleepSessionRecord::class, filter))
-            .records
+        readAllRecords(client, SleepSessionRecord::class, filter)
             .flatMap { record ->
                 record.stages.mapNotNull { stage ->
                     val code = sleepStageCode(stage.stage) ?: return@mapNotNull null
@@ -538,9 +683,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, filter))
-            .records
+        readAllRecords(client, ExerciseSessionRecord::class, filter)
             .map { record ->
                 RawSample(
                     hcType = type,
@@ -557,9 +700,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, filter))
-            .records
+        readAllRecords(client, ExerciseSessionRecord::class, filter)
             .map { record ->
                 record.sample(
                     type = type,
@@ -575,9 +716,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(ActiveCaloriesBurnedRecord::class, filter))
-            .records
+        readAllRecords(client, ActiveCaloriesBurnedRecord::class, filter)
             .map { record ->
                 record.sample(
                     type = type,
@@ -593,9 +732,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(SpeedRecord::class, filter))
-            .records
+        readAllRecords(client, SpeedRecord::class, filter)
             .flatMap { record ->
                 record.samples.map { sample ->
                     RawSample(
@@ -615,9 +752,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(PowerRecord::class, filter))
-            .records
+        readAllRecords(client, PowerRecord::class, filter)
             .flatMap { record ->
                 record.samples.map { sample ->
                     RawSample(
@@ -637,9 +772,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(FloorsClimbedRecord::class, filter))
-            .records
+        readAllRecords(client, FloorsClimbedRecord::class, filter)
             .map { record ->
                 record.sample(
                     type = type,
@@ -655,9 +788,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(WheelchairPushesRecord::class, filter))
-            .records
+        readAllRecords(client, WheelchairPushesRecord::class, filter)
             .map { record ->
                 record.sample(
                     type = type,
@@ -673,9 +804,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(BodyFatRecord::class, filter))
-            .records
+        readAllRecords(client, BodyFatRecord::class, filter)
             .map { record ->
                 record.sample(
                     type = type,
@@ -691,9 +820,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(LeanBodyMassRecord::class, filter))
-            .records
+        readAllRecords(client, LeanBodyMassRecord::class, filter)
             .map { record ->
                 record.sample(
                     type = type,
@@ -709,9 +836,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(BoneMassRecord::class, filter))
-            .records
+        readAllRecords(client, BoneMassRecord::class, filter)
             .map { record ->
                 record.sample(
                     type = type,
@@ -727,9 +852,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(BasalMetabolicRateRecord::class, filter))
-            .records
+        readAllRecords(client, BasalMetabolicRateRecord::class, filter)
             .map { record ->
                 record.sample(
                     type = type,
@@ -746,9 +869,7 @@ class HealthConnectSource(
         filter: TimeRangeFilter,
         field: NutritionField,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(NutritionRecord::class, filter))
-            .records
+        readAllRecords(client, NutritionRecord::class, filter)
             .mapNotNull { record ->
                 val value =
                     when (field) {
@@ -771,9 +892,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(HydrationRecord::class, filter))
-            .records
+        readAllRecords(client, HydrationRecord::class, filter)
             .map { record ->
                 record.sample(
                     type = type,
@@ -790,9 +909,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(MindfulnessSessionRecord::class, filter))
-            .records
+        readAllRecords(client, MindfulnessSessionRecord::class, filter)
             .map { record ->
                 record.sample(
                     type = type,
@@ -808,9 +925,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(MenstruationFlowRecord::class, filter))
-            .records
+        readAllRecords(client, MenstruationFlowRecord::class, filter)
             .mapNotNull { record ->
                 val code = flowCode(record.flow) ?: return@mapNotNull null
                 RawSample(
@@ -828,9 +943,7 @@ class HealthConnectSource(
         type: HcType,
         filter: TimeRangeFilter,
     ): List<RawSample> =
-        client
-            .readRecords(ReadRecordsRequest(MenstruationPeriodRecord::class, filter))
-            .records
+        readAllRecords(client, MenstruationPeriodRecord::class, filter)
             .map { record ->
                 record.sample(
                     type = type,
@@ -865,9 +978,7 @@ class HealthConnectSource(
                 Instant.ofEpochMilli(untilMs),
             )
         val origins =
-            client
-                .readRecords(ReadRecordsRequest(recordType, filter))
-                .records
+            readAllRecords(client, recordType, filter)
                 .mapNotNull { it.metadata.dataOrigin }
                 .distinct()
         return origins.mapNotNull { origin ->
@@ -976,5 +1087,8 @@ class HealthConnectSource(
         const val TAG = "HAHealthSource"
         const val HEALTH_CONNECT_AVAILABLE = 3
         const val MINUTES_PER_DAY = 24.0 * 60.0
+
+        /** 10 × the default 1,000-record page; a hard stop against a bad token. */
+        const val MAX_READ_PAGES = 10
     }
 }
