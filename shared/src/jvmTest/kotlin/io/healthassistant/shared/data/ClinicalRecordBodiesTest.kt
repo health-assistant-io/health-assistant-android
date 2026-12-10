@@ -109,4 +109,47 @@ class ClinicalRecordBodiesTest {
         val body = parse(ClinicalRecordBodies.medicationCreateBody("Tylenol \"PM\" \\ Extra", null))
         assertEquals("Tylenol \"PM\" \\ Extra", (body["code"] as JsonObject)["text"]?.jsonPrimitive?.content)
     }
+
+    @Test
+    fun `schedule update body carries only the frequency block`() {
+        val body =
+            parse(
+                ClinicalRecordBodies.medicationScheduleUpdateBody(
+                    times = listOf(io.healthassistant.shared.reminders.DoseTime(20, 0), io.healthassistant.shared.reminders.DoseTime(8, 0)),
+                    daysOfWeek = setOf(5, 1, 3),
+                    asNeeded = false,
+                ),
+            )
+        assertEquals(setOf("frequency"), body.keys)
+        val frequency = body["frequency"] as JsonObject
+        assertEquals("specific_days", frequency["type"]?.jsonPrimitive?.content)
+        assertEquals("day", frequency["period_unit"]?.jsonPrimitive?.content)
+        assertEquals("false", frequency["as_needed"]?.jsonPrimitive?.content)
+        assertEquals(
+            "the server vocabulary is lowercase three-letter weekdays, sorted",
+            listOf("mon", "wed", "fri"),
+            (frequency["days_of_week"] as kotlinx.serialization.json.JsonArray).map { it.jsonPrimitive.content },
+        )
+        assertEquals(
+            "times are sorted and in HH:MM form",
+            listOf("08:00", "20:00"),
+            (frequency["time_of_day"] as kotlinx.serialization.json.JsonArray).map { it.jsonPrimitive.content },
+        )
+    }
+
+    @Test
+    fun `schedule update body marks as-needed and drops the times`() {
+        val frequency =
+            parse(
+                ClinicalRecordBodies.medicationScheduleUpdateBody(
+                    times = listOf(io.healthassistant.shared.reminders.DoseTime(8, 0)),
+                    daysOfWeek = emptySet(),
+                    asNeeded = true,
+                ),
+            )["frequency"] as JsonObject
+
+        assertEquals("true", frequency["as_needed"]?.jsonPrimitive?.content)
+        assertEquals("daily", frequency["type"]?.jsonPrimitive?.content)
+        assertTrue((frequency["time_of_day"] as kotlinx.serialization.json.JsonArray).isEmpty())
+    }
 }

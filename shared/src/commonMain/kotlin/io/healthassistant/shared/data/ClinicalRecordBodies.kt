@@ -1,7 +1,10 @@
 package io.healthassistant.shared.data
 
+import io.healthassistant.shared.reminders.DoseTime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -37,6 +40,46 @@ object ClinicalRecordBodies {
                 put("status", "ACTIVE")
             },
         )
+
+    /**
+     * `PUT /medications/{id}` body for a schedule edit — only the `frequency`
+     * block, so the record's name/dosage/dates are untouched. The server rebuilds
+     * its reminder triggers from this timing (W2.1: the record is the one
+     * schedule source; the app never posts a trigger). Fields are the bridge's
+     * `MedicationTiming` snake_case vocabulary; `as_needed` makes the server and
+     * the device agree that a PRN medication has no schedule.
+     */
+    fun medicationScheduleUpdateBody(
+        times: List<DoseTime>,
+        daysOfWeek: Set<Int>,
+        asNeeded: Boolean,
+    ): ByteArray {
+        val days = daysOfWeek.sorted().mapNotNull(::weekdayCode)
+        return encode(
+            buildJsonObject {
+                put(
+                    "frequency",
+                    buildJsonObject {
+                        put("type", if (days.isEmpty()) "daily" else "specific_days")
+                        put("frequency", 1)
+                        put("period", 1)
+                        put("period_unit", "day")
+                        put(
+                            "days_of_week",
+                            buildJsonArray { days.forEach { add(JsonPrimitive(it)) } },
+                        )
+                        put(
+                            "time_of_day",
+                            buildJsonArray {
+                                if (!asNeeded) times.distinct().sorted().forEach { add(JsonPrimitive(it.wire)) }
+                            },
+                        )
+                        put("as_needed", asNeeded)
+                    },
+                )
+            },
+        )
+    }
 
     /** `POST /allergies` body: `{id?, code: {text}, clinical_status: ACTIVE, criticality?}`. */
     fun allergyCreateBody(
@@ -79,6 +122,18 @@ object ClinicalRecordBodies {
     private fun normalizeCriticality(raw: String): String? =
         when (raw.trim().uppercase().replace(' ', '_')) {
             "LOW", "HIGH", "UNABLE_TO_ASSESS" -> raw.trim().uppercase().replace(' ', '_')
+            else -> null
+        }
+
+    private fun weekdayCode(isoDay: Int): String? =
+        when (isoDay) {
+            1 -> "mon"
+            2 -> "tue"
+            3 -> "wed"
+            4 -> "thu"
+            5 -> "fri"
+            6 -> "sat"
+            7 -> "sun"
             else -> null
         }
 

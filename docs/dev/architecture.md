@@ -290,23 +290,35 @@ Create bodies are built by `shared/data/ClinicalRecordBodies` (uppercase enum
 values — see `android/AGENTS.md`); display names via
 `shared/data/ClinicalRecordDisplays`.
 
-### Medication reminders (Phase I.6)
+### Medication reminders (W2.1 — one reminder model, timezone-correct)
 
-Profile › Notifications has a toggle + hour picker (default 09:00). The
-`MedicationReminderScheduler` arms a **one-time, time-bound** `MedicationReminderWorker`
-at the next reminder hour (not a polling periodic worker — one wake per day +
-the worker re-arms itself, and WorkManager persists the schedule across
-reboots). The worker fetches active medications (offline fallback to the cached
-names in `MedicationReminderRepository`) and asks the pure, JVM-tested
-`MedicationReminderPlanner` whether to fire: reminder hour ± a 6h catch-up
-window (so a Doze-delayed run still fires) AND the persisted `lastNotifiedDay`
-guard ≠ today (at most one fire per calendar day — advanced only after a
-successful post). Each active medication gets a notification on the
-high-importance `ha_medication` channel with **Snooze 15 min** (re-arms a
-snooze worker) + **Mark as taken** (dismiss) actions, delivered to the
-manifest-registered `MedicationReminderReceiver`. Deviation from plan I.6: the
-bridge `frequency` field is free-text/null, so v2 is a daily reminder rather
-than per-dose 15-min-before.
+The medication **record is the schedule**: the app never creates a bridge trigger
+and keeps no local copy of the server's trigger. `MedicationSchedules`
+(`shared/reminders`) derives each medication's local times from the record's FHIR
+`frequency` (`{"repeat": {timeOfDay, dayOfWeek, frequency, period, periodUnit,
+asNeeded}}`): `timeOfDay` → the dose times, `dayOfWeek` → the ISO weekdays
+(empty = every day), `frequency`/`period`/`periodUnit` → an every-N-days interval
+anchored on the start date; a per-day count > 1 is carried by the times; an
+`asNeeded` record (PRN) has no schedule and never fires; a month/hour period
+yields no schedule rather than a wrong daily one. The zone is resolved once
+(user → tenant → device; the bridge serves no user/tenant zone yet, so the device
+zone wins).
+
+`MedicationReminderResync` reads the active medications (offline fallback to the
+cached derivation in `MedicationReminderRepository`), derives, caches and hands
+the result to `MedicationReminderScheduler`, which arms one time-bound
+`MedicationReminderWorker` per medication at the **next dose instant** (absolute,
+so a DST transition produces exactly one reminder per day; the notification id is
+stable per medication+dose). The worker posts an action-free notification on the
+high-importance `ha_medication` channel and re-arms. The resync runs on app
+launch, after the master toggle changes, and after a schedule edit drains.
+
+Profile › Notifications keeps only the master toggle. Medications › a medication
+shows the next dose and its schedule; the schedule editor writes `PUT
+/medications/{id}` with only the `frequency` block through the durable outbox
+(attempt now, queue on a transient failure, "saving" until it drains, a clear
+conflict/rejection message otherwise), so the server rebuilds its triggers from
+the same record. Snooze/taken are W2.2 (they need a synced dose event).
 
 ### App-lock gate (Phase B.4)
 

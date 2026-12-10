@@ -11,6 +11,7 @@ import io.healthassistant.android.data.AppLockManager
 import io.healthassistant.android.data.DatabaseMigrator
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.di.appModule
+import io.healthassistant.android.work.MedicationReminderResync
 import io.healthassistant.android.work.SyncNotifications
 import io.healthassistant.android.work.SyncScheduler
 import kotlinx.coroutines.runBlocking
@@ -74,6 +75,9 @@ class HAApplication : Application() {
         SyncScheduler.schedulePullPeriodic(this)
         SyncScheduler.scheduleDocumentEvictor(this)
         SyncScheduler.scheduleWidgetRefresh(this)
+        // W2.1 — re-derive the medication reminder schedule from the records
+        // (cached when offline) so a dose tick survives a reboot/reschedule.
+        MedicationReminderResync.request(this)
         SyncNotifications.createChannel(this)
         AlertNotifications.createChannel(this)
         createNotificationChannels()

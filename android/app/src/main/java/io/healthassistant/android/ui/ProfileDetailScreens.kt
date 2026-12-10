@@ -40,10 +40,7 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +64,7 @@ import io.healthassistant.android.settings.UiPreferences
 import io.healthassistant.android.settings.UiPreferencesRepository
 import io.healthassistant.android.settings.rememberSyncSettingsController
 import io.healthassistant.android.ui.components.rememberActionHaptic
-import io.healthassistant.android.work.MedicationReminderScheduler
+import io.healthassistant.android.work.MedicationReminderResync
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -206,7 +203,7 @@ fun DeviceNotificationsRoute(onBack: () -> Unit) {
     fun update(mutate: suspend () -> Unit) {
         scope.launch {
             mutate()
-            MedicationReminderScheduler.schedule(context, repo.currentPrefs())
+            MedicationReminderResync.request(context)
         }
     }
 
@@ -232,9 +229,7 @@ fun DeviceNotificationsRoute(onBack: () -> Unit) {
         Spacer(Modifier.size(12.dp))
         MedicationReminderSection(
             enabled = prefs.enabled,
-            hour = prefs.hour,
             onSetEnabled = { enabled -> update { repo.setEnabled(enabled) } },
-            onSetHour = { hour -> update { repo.setHour(hour) } },
         )
     }
 }
@@ -535,15 +530,13 @@ private fun ToggleRow(
     }
 }
 
-/** Phase I (medication reminders) — enable toggle + reminder-time row with a
- *  Material3 [TimePickerDialog]. Pure state + lambdas. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** W2.1 (medication reminders) — the master toggle. The reminder times are the
+ *  medication record's schedule, edited in Medications › detail, so there is no
+ *  separate "reminder time" here. Pure state + lambdas. */
 @Composable
 private fun MedicationReminderSection(
     enabled: Boolean,
-    hour: Int,
     onSetEnabled: (Boolean) -> Unit,
-    onSetHour: (Int) -> Unit,
 ) {
     Column {
         Text(
@@ -557,46 +550,11 @@ private fun MedicationReminderSection(
             onCheckedChange = onSetEnabled,
         )
         if (enabled) {
-            var showTimePicker by remember { mutableStateOf(false) }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { showTimePicker = true }
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(stringResource(R.string.profile_med_reminders_time), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    "%02d:%02d".format(hour.coerceIn(0, 23), 0),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            if (showTimePicker) {
-                val timeState = rememberTimePickerState(initialHour = hour.coerceIn(0, 23), initialMinute = 0, is24Hour = true)
-                TimePickerDialog(
-                    onDismissRequest = { showTimePicker = false },
-                    title = { Text(stringResource(R.string.profile_med_reminders_time)) },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                onSetHour(timeState.hour)
-                                showTimePicker = false
-                            },
-                        ) {
-                            Text(stringResource(R.string.med_reminder_ok))
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showTimePicker = false }) {
-                            Text(stringResource(R.string.action_cancel))
-                        }
-                    },
-                ) {
-                    TimePicker(state = timeState)
-                }
-            }
+            Text(
+                stringResource(R.string.profile_med_reminders_schedule_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -1,10 +1,15 @@
 package io.healthassistant.android.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,6 +21,7 @@ import androidx.compose.material.icons.outlined.Medication
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -23,6 +29,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -48,6 +55,7 @@ import io.healthassistant.android.data.repository.BridgeClinicalRecordGateway
 import io.healthassistant.android.ui.components.DetailRow
 import io.healthassistant.android.ui.components.RecordDetailSheet
 import io.healthassistant.android.ui.components.StaleChipSlot
+import io.healthassistant.android.work.MedicationReminderResync
 import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.bridge.Medication
@@ -55,12 +63,20 @@ import io.healthassistant.shared.data.cache.CacheDomain
 import io.healthassistant.shared.data.displayName
 import io.healthassistant.shared.data.repository.ClinicalRecordRepository
 import io.healthassistant.shared.data.repository.ConnectivityProvider
+import io.healthassistant.shared.reminders.DoseTime
+import io.healthassistant.shared.reminders.MedicationSchedule
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.koinInject
+import kotlin.time.Clock
 
 /**
- * Phase H — the Medications screen: a list of the patient's medications with a
- * FAB to add and a long-press / delete affordance. Pure state + lambdas; the
- * owning route ([MedicationsRoute]) builds the VM.
+ * Phase H + W2.1 — the Medications screen: a list of the patient's medications
+ * with a FAB to add, a delete affordance, and a detail sheet that shows the next
+ * dose and edits the reminder schedule. Pure state + lambdas; the owning route
+ * ([MedicationsRoute]) builds the VM.
  */
 @Composable
 fun MedicationsRoute(
@@ -79,7 +95,16 @@ fun MedicationsRoute(
             ClinicalRecordRepository(caches.records, BridgeClinicalRecordGateway(client), connectivity, caches.meta)
         }
     val vm: MedicationsViewModel =
-        viewModel(factory = MedicationsViewModel.factory(queue, repo, { SyncScheduler.syncNow(context) }, pullSync))
+        viewModel(
+            factory =
+                MedicationsViewModel.factory(
+                    queue,
+                    repo,
+                    { SyncScheduler.syncNow(context) },
+                    pullSync,
+                    { MedicationReminderResync.request(context) },
+                ),
+        )
     val state by vm.state.collectAsStateWithLifecycle()
     val staleMeta by caches.meta.observe(CacheDomain.MEDICATIONS).collectAsStateWithLifecycle(initialValue = null)
     val online = rememberConnectivity() == Connectivity.Online
@@ -91,6 +116,7 @@ fun MedicationsRoute(
         onBack = onBack,
         onAdd = { name, dosage -> vm.add(name, dosage) },
         onDelete = { vm.delete(it) },
+        onEditSchedule = { id, times, days, asNeeded -> vm.editSchedule(id, times, days, asNeeded) },
     )
 }
 
@@ -104,10 +130,12 @@ fun MedicationsScreen(
     onBack: () -> Unit,
     onAdd: (name: String, dosage: String?) -> Unit,
     onDelete: (id: String) -> Unit,
+    onEditSchedule: (id: String, times: List<DoseTime>, days: Set<Int>, asNeeded: Boolean) -> Unit = { _, _, _, _ -> },
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Medication?>(null) }
     var selected by remember { mutableStateOf<Medication?>(null) }
+    var editingSchedule by remember { mutableStateOf<Medication?>(null) }
     val mutationMessage = state.mutationIssue?.let { stringResource(it.messageRes()) }
 
     Scaffold(
@@ -173,7 +201,15 @@ fun MedicationsScreen(
                                     Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 },
                                 supportingContent = {
-                                    med.dosage?.takeIf { it.isNotBlank() }?.let { Text(it, maxLines = 2) }
+                                    Column {
+                                        med.dosage?.takeIf { it.isNotBlank() }?.let { Text(it, maxLines = 2) }
+                                        if (med.id in state.pendingSchedules) {
+                                            Text(
+                                                stringResource(R.string.medications_schedule_saving),
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
+                                        }
+                                    }
                                 },
                                 trailingContent = {
                                     IconButton(
@@ -246,10 +282,37 @@ fun MedicationsScreen(
     }
 
     selected?.let { med ->
+        val schedule = state.schedules[med.id]
+        val saving = med.id in state.pendingSchedules
+        val nextDose = state.nextDoses[med.id]
+        val today =
+            Clock.System
+                .now()
+                .toLocalDateTime(TimeZone.currentSystemDefault())
+                .date
+        val nextDoseLabel =
+            nextDose?.let { next ->
+                val time = next.dose.wire
+                when (next.date) {
+                    today -> stringResource(R.string.medications_next_dose_today, time)
+                    today.plus(1, DateTimeUnit.DAY) -> stringResource(R.string.medications_next_dose_tomorrow, time)
+                    else -> stringResource(R.string.medications_next_dose_on, next.date.toString(), time)
+                }
+            }
+        val scheduleLabel =
+            when {
+                saving -> stringResource(R.string.medications_schedule_saving)
+                schedule == null -> null
+                schedule.asNeeded -> stringResource(R.string.medications_repeat_as_needed)
+                !schedule.hasSchedule -> null
+                else -> schedule.times.joinToString(", ") { it.wire }
+            }
         RecordDetailSheet(
             title = med.displayName ?: med.id,
             rows =
                 listOf(
+                    DetailRow(stringResource(R.string.medications_next_dose), nextDoseLabel),
+                    DetailRow(stringResource(R.string.medications_schedule), scheduleLabel),
                     DetailRow(stringResource(R.string.detail_dosage), med.dosage),
                     DetailRow(stringResource(R.string.detail_reason), med.reason),
                     DetailRow(stringResource(R.string.detail_note), med.note),
@@ -258,9 +321,49 @@ fun MedicationsScreen(
                     DetailRow(stringResource(R.string.detail_end), med.endDate?.take(10)),
                 ),
             onDismiss = { selected = null },
+            extraContent = {
+                if (!saving) {
+                    TextButton(onClick = { editingSchedule = med }) {
+                        Text(stringResource(R.string.medications_schedule_edit))
+                    }
+                }
+            },
+        )
+    }
+
+    editingSchedule?.let { med ->
+        MedicationScheduleDialog(
+            title = stringResource(R.string.medications_schedule_edit),
+            timesLabel = stringResource(R.string.medications_schedule_times),
+            timesHint = stringResource(R.string.medications_schedule_times_hint),
+            invalidTimesLabel = stringResource(R.string.medications_schedule_times_invalid),
+            daysLabel = stringResource(R.string.medications_schedule_days),
+            dayLabels = weekdayLabels(),
+            asNeededLabel = stringResource(R.string.medications_schedule_as_needed),
+            cancelLabel = stringResource(R.string.action_cancel),
+            saveLabel = stringResource(R.string.medications_schedule_save),
+            initial = state.schedules[med.id],
+            onDismiss = { editingSchedule = null },
+            onSave = { times, days, asNeeded ->
+                editingSchedule = null
+                onEditSchedule(med.id, times, days, asNeeded)
+            },
         )
     }
 }
+
+/** Weekday labels Mon…Sun in ISO order, for the schedule-day chips. */
+@Composable
+private fun weekdayLabels(): List<String> =
+    listOf(
+        R.string.medications_day_mon,
+        R.string.medications_day_tue,
+        R.string.medications_day_wed,
+        R.string.medications_day_thu,
+        R.string.medications_day_fri,
+        R.string.medications_day_sat,
+        R.string.medications_day_sun,
+    ).map { stringResource(it) }
 
 /** Phase H — a simple two-field add dialog (name required, dosage optional). */
 @Composable
@@ -305,6 +408,111 @@ fun MedicationAddDialog(
                 onClick = { onSubmit(name.trim(), dosage.trim().takeIf { it.isNotEmpty() }) },
             ) {
                 Text(addLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(cancelLabel) }
+        },
+    )
+}
+
+/**
+ * W2.1 — the schedule editor. Times are a comma-separated 24-hour list (the
+ * record's `timeOfDay`), the days are optional chips (empty = every day), and
+ * "no reminder" is the PRN switch: saving writes the whole thing through `PUT
+ * /medications/{id}`, so the server rebuilds its triggers from the same record.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MedicationScheduleDialog(
+    title: String,
+    timesLabel: String,
+    timesHint: String,
+    invalidTimesLabel: String,
+    daysLabel: String,
+    dayLabels: List<String>,
+    asNeededLabel: String,
+    cancelLabel: String,
+    saveLabel: String,
+    initial: MedicationSchedule?,
+    onDismiss: () -> Unit,
+    onSave: (times: List<DoseTime>, days: Set<Int>, asNeeded: Boolean) -> Unit,
+) {
+    var timesText by remember { mutableStateOf(initial?.times?.joinToString(", ") { it.wire } ?: "") }
+    var days by remember { mutableStateOf(initial?.daysOfWeek ?: emptySet()) }
+    var asNeeded by remember { mutableStateOf(initial?.asNeeded ?: false) }
+    var invalid by remember { mutableStateOf(false) }
+
+    fun parsedTimes(): List<DoseTime> =
+        timesText
+            .split(',')
+            .map(String::trim)
+            .filter { it.isNotEmpty() }
+            .map { DoseTime.parse(it) }
+            .takeIf { list -> list.all { it != null } }
+            ?.filterNotNull()
+            ?: emptyList()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(asNeededLabel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(checked = asNeeded, onCheckedChange = { asNeeded = it })
+                }
+                if (!asNeeded) {
+                    OutlinedTextField(
+                        value = timesText,
+                        onValueChange = {
+                            timesText = it
+                            invalid = false
+                        },
+                        label = { Text(timesLabel) },
+                        placeholder = { Text(timesHint) },
+                        isError = invalid,
+                        supportingText =
+                            if (invalid) {
+                                { Text(invalidTimesLabel, color = MaterialTheme.colorScheme.error) }
+                            } else {
+                                null
+                            },
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Text(daysLabel, style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        dayLabels.forEachIndexed { index, label ->
+                            val isoDay = index + 1
+                            FilterChip(
+                                selected = isoDay in days,
+                                onClick = {
+                                    days = if (isoDay in days) days - isoDay else days + isoDay
+                                },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val times = parsedTimes()
+                    when {
+                        asNeeded -> onSave(emptyList(), days, true)
+                        times.isNotEmpty() -> onSave(times, days, false)
+                        else -> invalid = true
+                    }
+                },
+            ) {
+                Text(saveLabel)
             }
         },
         dismissButton = {

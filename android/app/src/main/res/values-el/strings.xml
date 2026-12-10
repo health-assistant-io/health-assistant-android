@@ -14,6 +14,7 @@
     <string name="action_retry">Δοκιμή ξανά</string>
     <string name="action_remove">Αφαίρεση</string>
     <string name="action_add">Προσθήκη</string>
+    <string name="action_save">Αποθήκευση</string>
     <string name="action_advanced">Για προχωρημένους</string>
 
     <string name="chart_range_1w">Τελευταία εβδομάδα</string>
@@ -420,6 +421,29 @@
     <string name="medications_add_failed">Δεν ήταν δυνατή η προσθήκη του φαρμάκου.</string>
     <string name="medications_delete_confirm">Διαγραφή %1$s;</string>
     <string name="medications_delete_failed">Δεν ήταν δυνατή η διαγραφή του φαρμάκου.</string>
+    <string name="medications_next_dose">Επόμενη δόση</string>
+    <string name="medications_next_dose_today">Σήμερα στις %1$s</string>
+    <string name="medications_next_dose_tomorrow">Αύριο στις %1$s</string>
+    <string name="medications_next_dose_on">%1$s στις %2$s</string>
+    <string name="medications_schedule">Πρόγραμμα υπενθύμισης</string>
+    <string name="medications_repeat_as_needed">Μόνο όταν χρειάζεται</string>
+    <string name="medications_schedule_edit">Επεξεργασία προγράμματος</string>
+    <string name="medications_schedule_saving">Αποθήκευση προγράμματος…</string>
+    <string name="medications_schedule_times">Ώρες (24ωρο)</string>
+    <string name="medications_schedule_times_hint">08:00, 20:00</string>
+    <string name="medications_schedule_times_invalid">Εισαγάγετε ώρες ως ΩΩ:ΛΛ</string>
+    <string name="medications_schedule_days">Ημέρες</string>
+    <string name="medications_schedule_as_needed">Χωρίς υπενθύμιση — μόνο όταν χρειάζεται</string>
+    <string name="medications_schedule_save">Αποθήκευση</string>
+    <string name="medications_day_mon">Δευ</string>
+    <string name="medications_day_tue">Τρι</string>
+    <string name="medications_day_wed">Τετ</string>
+    <string name="medications_day_thu">Πέμ</string>
+    <string name="medications_day_fri">Παρ</string>
+    <string name="medications_day_sat">Σάβ</string>
+    <string name="medications_day_sun">Κυρ</string>
+    <string name="medication_reminder_title">Ώρα για %1$s</string>
+    <string name="medication_reminder_body">Θυμηθείτε να πάρετε %1$s</string>
 
     <string name="allergies_title">Αλλεργίες</string>
     <string name="allergies_empty">Καμία καταγεγραμμένη αλλεργία.</string>
@@ -492,11 +516,8 @@
     <string name="exam_extracting_progress">Εξαγωγή αποτελεσμάτων… %1$d%%</string>
 
     <string name="profile_med_reminders">Υπενθυμίσεις φαρμάκων</string>
-    <string name="profile_med_reminders_body">Καθημερινή υπενθύμιση για τα ενεργά φάρμακά σας. Η υπενθύμιση ενεργοποιείται σε αυτό το τηλέφωνο, οπότε λειτουργεί και χωρίς internet.</string>
-    <string name="profile_med_reminders_time">Ώρα υπενθύμισης</string>
-    <string name="med_reminder_ok">Εντάξει</string>
-    <string name="med_reminder_snooze">Αναβολή 15 λεπτά</string>
-    <string name="med_reminder_mark_taken">Σημείωση ως ληφθέν</string>
+    <string name="profile_med_reminders_body">Οι υπενθυμίσεις ακολουθούν το πρόγραμμα κάθε φαρμάκου. Ενεργοποιούνται σε αυτό το τηλέφωνο, οπότε λειτουργούν και χωρίς internet.</string>
+    <string name="profile_med_reminders_schedule_hint">Αλλάξτε μια υπενθύμιση από τα Φάρμακα: ανοίξτε ένα φάρμακο και επεξεργαστείτε το πρόγραμμά του.</string>
     <!-- App mode (Simple / Advanced, K-simple-mode) -->
     <string name="mode_title">Πώς θέλετε να χρησιμοποιείτε την εφαρμογή;</string>
     <string name="app_mode_title">Λειτουργία εφαρμογής</string>

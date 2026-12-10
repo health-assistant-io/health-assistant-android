@@ -185,15 +185,6 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!--
-          Phase I (medication reminders): handles the "Mark as taken" / "Snooze
-          15 min" notification actions. Internal-only (exported=false) — the
-          app never accepts these broadcasts from other apps.
-        -->
-        <receiver
-            android:name=".work.MedicationReminderReceiver"
-            android:exported="false" />
-
         <receiver
             android:name=".widget.LatestVitalsWidgetReceiver"
             android:exported="false"

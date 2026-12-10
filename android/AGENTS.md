@@ -26,7 +26,7 @@ app/shared/  (Kotlin Multiplatform: jvm() + linuxX64(); group io.healthassistant
 │   ├── healthconnect/ HcType (36 types) + RawSample + HealthConnectMapper
 │   ├── source/        HealthDataSource/Clock + cursor read loop + ManualEntrySource
 │   ├── onboarding/    ConnectionCredential + QR/deep-link/manual parsers
-│   ├── reminders/     MedicationReminderPlanner
+│   ├── reminders/     MedicationSchedule (FHIR derivation + next dose) + ReminderCache
 │   ├── richtext/      HtmlToMarkdown + TextFormat
 │   ├── time/          Clock / SystemClock
 │   └── data/          BridgeModels (pure DTOs) + cache rows + Normalization/Stats/Chart*
@@ -51,12 +51,13 @@ app/android/app/  (Jetpack Compose, io.healthassistant.android)
 │                         DocumentOpener (FileProvider + remembered viewer),
 │                         AppLockManager (biometric + PIN + 60s grace),
 │                         PullSyncRepository (Phase G — /changes cursor + lastPullEpochMs signal),
-│                         MedicationReminderRepository (Phase I.6 — prefs + day-guard + med cache)
+│                         MedicationReminderRepository (W2.1 — master toggle + offline schedule cache)
 ├── source/               HealthConnectSource (36 HC types) + SourceRegistry├── settings/             SyncSettings + DataStore + SyncSettingsScreen + HealthConnectPermissions
 ├── monitoring/           SyncMonitorRepository + SyncScreen + DataQualityScreen (W1.5)
 ├── work/                 SyncWorker (push: HC → bridge) + PullSyncWorker (Phase G pull: /changes)
-│                         + MedicationReminderWorker (Phase I.6 — daily med reminder, time-bound,
-│                           snooze + mark-as-taken via MedicationReminderReceiver)
+│                         + MedicationReminderWorker (W2.1 — one time-bound dose tick per
+│                           medication, action-free) + MedicationReminderResync
+│                           (derive from the record → cache → arm)
 │                         + MobilePushReceiver (Phase I — UnifiedPush) + PushRegistration
 │                         + SyncScheduler (syncNow/pullNow + periodic) + SyncNotifications
 ├── ui/                   AppRoot (NavHost + 5-tab bottom bar) + screens (see below)
@@ -72,7 +73,8 @@ app/android/app/  (Jetpack Compose, io.healthassistant.android)
 │   ├── ExaminationDetailRoute/Screen + VM         Native doc list + upload + delete + re-extract + remembered viewer
 │   ├── DocumentPreviewRoute                       Inline Coil image preview
 │   ├── InboxRoute/Screen + InboxViewModel         Notification inbox (mark-read, mark-all-read)
-│   ├── MedicationsRoute/Screen + VM               Meds list + add + delete (Phase H, from Records)
+│   ├── MedicationsRoute/Screen + VM               Meds list + add + delete + next dose /
+│   │                                              schedule edit (Phase H, W2.1)
 │   ├── AllergiesRoute/Screen + VM                 Allergies list + add + delete (Phase H, from Records)
 │   ├── VaccinesRoute/Screen + VM                  Vaccines list (Phase H, from Records)
 │   ├── ClinicalEventsRoute/Screen + VM            Clinical events list (Phase H, from Records)

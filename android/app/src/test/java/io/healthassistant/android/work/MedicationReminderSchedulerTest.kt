@@ -1,40 +1,39 @@
 package io.healthassistant.android.work
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
-import java.time.LocalDateTime
 
-/** Phase I (medication reminders) — JVM tests for the time-bound scheduling math. */
+/**
+ * W2.1 (medication reminders) — the notification identity. A dose reminder must
+ * be replaceable per (medication, dose instant) and never collide with the next
+ * dose, so a duplicated worker run cannot stack two notifications and a
+ * missed/duplicated tick cannot silently overwrite tomorrow's reminder.
+ */
 class MedicationReminderSchedulerTest {
+    private val nineAm = 1_780_000_000_000L
+
     @Test
-    fun `delay lands later the same day when the hour is ahead`() {
-        val now = LocalDateTime.of(2026, 8, 12, 7, 30)
-        val ms = delayToNextTarget(hour = 9, now = now)
-        // 09:00 - 07:30 = 1.5 h
-        assertEquals(90 * 60 * 1000L, ms)
+    fun `the same medication and dose instant map to the same notification id`() {
+        assertEquals(
+            MedicationReminderNotifications.notificationId("med-1", nineAm),
+            MedicationReminderNotifications.notificationId("med-1", nineAm),
+        )
     }
 
     @Test
-    fun `delay lands tomorrow when the hour has already passed`() {
-        val now = LocalDateTime.of(2026, 8, 12, 11, 0)
-        val ms = delayToNextTarget(hour = 9, now = now)
-        // tomorrow 09:00 - today 11:00 = 22 h
-        assertEquals(22 * 60 * 60 * 1000L, ms)
+    fun `the next dose of the same medication gets a different id`() {
+        assertNotEquals(
+            MedicationReminderNotifications.notificationId("med-1", nineAm),
+            MedicationReminderNotifications.notificationId("med-1", nineAm + 24 * 60 * 60 * 1000L),
+        )
     }
 
     @Test
-    fun `delay is exactly the hour when it is on the hour`() {
-        val now = LocalDateTime.of(2026, 8, 12, 9, 0)
-        // Now is NOT before the target (equal), so it rolls to tomorrow.
-        val ms = delayToNextTarget(hour = 9, now = now)
-        assertEquals(24 * 60 * 60 * 1000L, ms)
-    }
-
-    @Test
-    fun `out-of-range hours are clamped before scheduling`() {
-        val now = LocalDateTime.of(2026, 8, 12, 7, 0)
-        assertTrue(delayToNextTarget(hour = -3, now = now) > 0L)
-        assertTrue(delayToNextTarget(hour = 30, now = now) > 0L)
+    fun `two medications due at the same instant get different ids`() {
+        assertNotEquals(
+            MedicationReminderNotifications.notificationId("med-1", nineAm),
+            MedicationReminderNotifications.notificationId("med-2", nineAm),
+        )
     }
 }

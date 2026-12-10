@@ -166,7 +166,14 @@ internal fun testClinicalRecordRepository(
 internal fun medicationModel(
     id: String,
     name: String,
-): Medication = Medication(id = id, status = "ACTIVE", code = mapOf("text" to JsonPrimitive(name)))
+    frequency: kotlinx.serialization.json.JsonElement? = null,
+): Medication =
+    Medication(
+        id = id,
+        status = "ACTIVE",
+        code = mapOf("text" to JsonPrimitive(name)),
+        frequency = frequency,
+    )
 
 internal fun allergyModel(
     id: String,
@@ -177,6 +184,20 @@ internal fun medicationRow(
     id: String,
     name: String,
 ): CachedMedicationRow = ClinicalRecordCacheMapper.toRow(medicationModel(id, name))
+
+internal fun medicationRow(
+    id: String,
+    name: String,
+    frequencyJson: String,
+): CachedMedicationRow =
+    ClinicalRecordCacheMapper.toRow(
+        medicationModel(
+            id,
+            name,
+            kotlinx.serialization.json.Json
+                .parseToJsonElement(frequencyJson),
+        ),
+    )
 
 internal fun allergyRow(
     id: String,
