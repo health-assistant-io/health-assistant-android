@@ -650,6 +650,7 @@ fun AppRoot(
             composable(HARoutes.NOTIFICATIONS_SETTINGS) {
                 NotificationsSettingsRoute(
                     client = client ?: return@composable,
+                    queue = queue,
                     onBack = { navController.popBackStack() },
                 )
             }

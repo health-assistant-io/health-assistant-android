@@ -3,12 +3,15 @@ package io.healthassistant.android.alerts
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.healthassistant.android.R
+import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.android.ui.components.alertFireHaptic
 import io.healthassistant.android.ui.components.formatValue
+import io.healthassistant.android.ui.navigation.HARoutes
 import io.healthassistant.shared.alerts.AlertRule
 import io.healthassistant.shared.alerts.Breach
 import io.healthassistant.shared.healthconnect.HcType
@@ -41,7 +44,20 @@ object AlertNotifications {
         title: String,
         text: String,
         ruleId: String,
+        biomarkerCode: String?,
     ) {
+        val notifId = notificationId(ruleId)
+        val contentIntent: PendingIntent? =
+            biomarkerCode
+                ?.takeIf { it.isNotBlank() }
+                ?.let { code ->
+                    PendingIntent.getActivity(
+                        context,
+                        notifId,
+                        NotificationChannels.openRouteIntent(context, HARoutes.biomarkerDetail(code)),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                }
         val notif =
             NotificationCompat
                 .Builder(context, CHANNEL_ID)
@@ -49,9 +65,10 @@ object AlertNotifications {
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .apply { contentIntent?.let { setContentIntent(it) } }
                 .setAutoCancel(true)
                 .build()
-        runCatching { NotificationManagerCompat.from(context).notify(notificationId(ruleId), notif) }
+        runCatching { NotificationManagerCompat.from(context).notify(notifId, notif) }
     }
 }
 
@@ -85,6 +102,7 @@ class AndroidAlertNotifier(
             title = context.getString(R.string.alert_notif_title),
             text = context.getString(R.string.alert_notif_body, displayName(breach, rule), conditionText, latest),
             ruleId = rule.id,
+            biomarkerCode = breach.biomarkerCode,
         )
     }
 

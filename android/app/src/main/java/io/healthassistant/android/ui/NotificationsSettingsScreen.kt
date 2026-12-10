@@ -49,78 +49,167 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.android.R
+import io.healthassistant.android.alerts.AlertRulesRepository
+import io.healthassistant.android.data.MedicationReminderRepository
+import io.healthassistant.android.notifications.DeviceNotificationRules
+import io.healthassistant.android.notifications.StoreDeviceNotificationRules
+import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.bridge.NotificationKind
 import io.healthassistant.bridge.NotificationTrigger
+import io.healthassistant.shared.notifications.NotificationRuleMerge
+import io.healthassistant.shared.notifications.RuleSource
+import io.healthassistant.shared.notifications.UnifiedNotificationRule
+import io.healthassistant.shared.sync.MutationOutcome
+import io.healthassistant.shared.sync.MutationQueue
+import io.healthassistant.shared.sync.OutboxStatus
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.koin.compose.koinInject
 
-/** UI state for the server-side notification preferences + triggers. */
+/** Reads the server preferences/triggers; writes go through [MutationQueue]. */
+interface NotificationPreferencesGateway {
+    suspend fun preferences(): List<NotificationKind>
+
+    suspend fun triggers(): List<NotificationTrigger>
+
+    suspend fun deleteTrigger(id: String)
+
+    suspend fun createTrigger(payload: JsonObject): NotificationTrigger
+}
+
+class BridgeNotificationPreferencesGateway(
+    private val client: BridgeClient,
+) : NotificationPreferencesGateway {
+    override suspend fun preferences(): List<NotificationKind> = client.getNotificationPreferences().data
+
+    override suspend fun triggers(): List<NotificationTrigger> = client.getNotificationTriggers().data
+
+    override suspend fun deleteTrigger(id: String) {
+        client.deleteNotificationTrigger(id)
+    }
+
+    override suspend fun createTrigger(payload: JsonObject): NotificationTrigger = client.createNotificationTrigger(payload)
+}
+
+/** UI state for the unified server + device notification rules and triggers. */
 data class NotificationsSettingsUiState(
     val loading: Boolean = true,
     val failed: Boolean = false,
     val preferences: List<NotificationKind> = emptyList(),
     val triggers: List<NotificationTrigger> = emptyList(),
+    val rows: List<UnifiedNotificationRule> = emptyList(),
+    val mutationIssue: MutationIssue? = null,
     val busy: Boolean = false,
 )
 
-/** R6 — server notification preferences (`source:*`, `channel:*`, integration
- *  kinds) + biomarker-threshold triggers. Network-only (no cache — small
- *  payloads, rarely changed). */
+/** W2.4 — one notification surface: server kinds and device-only rules are
+ *  merged with their source label. A server edit is a `PUT
+ *  /notifications/preferences/{kind_id}` through the durable outbox (attempted
+ *  now, queued offline, rejected visibly); a device edit only touches the local
+ *  store. A queued server edit is seeded back as pending after process death. */
 class NotificationsSettingsViewModel(
-    private val client: BridgeClient,
+    private val gateway: NotificationPreferencesGateway,
+    private val queue: MutationQueue?,
+    private val deviceRules: DeviceNotificationRules? = null,
+    private val drainAfterQueue: () -> Unit = {},
 ) : ViewModel() {
     private val _state = MutableStateFlow(NotificationsSettingsUiState())
     val state: StateFlow<NotificationsSettingsUiState> = _state
 
+    private var deviceList: List<io.healthassistant.shared.notifications.DeviceNotificationRule> = emptyList()
+    private val pendingMutations = mutableMapOf<String, String>()
+
     init {
+        viewModelScope.launch {
+            deviceRules?.observe()?.collect { rules ->
+                deviceList = rules
+                publishRows()
+            }
+        }
+        viewModelScope.launch { seedPending() }
         reload()
     }
 
     fun reload() {
-        _state.value = _state.value.copy(loading = _state.value.preferences.isEmpty() && _state.value.triggers.isEmpty(), failed = false)
+        _state.value =
+            _state.value.copy(
+                loading = _state.value.preferences.isEmpty() && _state.value.triggers.isEmpty(),
+                failed = false,
+            )
         viewModelScope.launch {
-            val prefs =
-                runCatching { client.getNotificationPreferences().data }.getOrNull()
-            val triggers =
-                runCatching { client.getNotificationTriggers().data }.getOrNull()
-            _state.value =
-                if (prefs == null && triggers == null) {
-                    NotificationsSettingsUiState(loading = false, failed = true)
-                } else {
-                    NotificationsSettingsUiState(
+            val prefs = runCatching { gateway.preferences() }.getOrNull()
+            val triggers = runCatching { gateway.triggers() }.getOrNull()
+            if (prefs == null && triggers == null) {
+                val hasSomething = _state.value.rows.isNotEmpty() || _state.value.triggers.isNotEmpty()
+                _state.value = _state.value.copy(loading = false, failed = !hasSomething)
+            } else {
+                _state.value =
+                    _state.value.copy(
                         loading = false,
-                        preferences = prefs.orEmpty(),
-                        triggers = triggers.orEmpty(),
+                        failed = false,
+                        preferences = prefs ?: _state.value.preferences,
+                        triggers = triggers ?: _state.value.triggers,
                     )
-                }
+                publishRows()
+                settlePending()
+            }
         }
     }
 
-    fun togglePreference(
-        kind: NotificationKind,
-        enabled: Boolean,
-    ) {
+    /** Toggle one rule. Server rules use [MutationQueue.update]; device rules
+     *  never leave the phone. Immutable rules are ignored. */
+    fun toggleRule(id: String) {
+        val row = _state.value.rows.firstOrNull { it.id == id } ?: return
+        if (!row.mutable || row.pending) return
+        val enabled = !row.enabled
+        if (row.source == RuleSource.DEVICE) {
+            viewModelScope.launch { deviceRules?.setEnabled(id, enabled) }
+            return
+        }
         viewModelScope.launch {
-            runCatching { client.setNotificationPreference(kind.kindId, enabled) }
-                .onSuccess {
-                    _state.value =
-                        _state.value.copy(
-                            preferences =
-                                _state.value.preferences.map {
-                                    if (it.kindId == kind.kindId) it.copy(enabled = enabled) else it
-                                },
-                        )
+            _state.value = _state.value.copy(mutationIssue = null)
+            val target =
+                queue ?: run {
+                    _state.value = _state.value.copy(mutationIssue = MutationIssue.REJECTED)
+                    return@launch
                 }
+            val body =
+                buildJsonObject { put("enabled", enabled) }
+                    .toString()
+                    .encodeToByteArray()
+            val outcome =
+                runCatching {
+                    target.update("/notifications/preferences/$id", body)
+                }.getOrNull()
+            when (outcome) {
+                is MutationOutcome.Sent -> applyServerEnabled(id, enabled)
+                is MutationOutcome.Queued -> {
+                    applyServerEnabled(id, enabled)
+                    pendingMutations[id] = outcome.mutation.id
+                    publishRows()
+                    drainAfterQueue()
+                    awaitDrained(id, outcome.mutation.id)
+                }
+                is MutationOutcome.Conflict ->
+                    _state.value = _state.value.copy(mutationIssue = MutationIssue.CONFLICT)
+                is MutationOutcome.Rejected ->
+                    _state.value = _state.value.copy(mutationIssue = MutationIssue.REJECTED)
+                is MutationOutcome.RetryLater ->
+                    _state.value = _state.value.copy(mutationIssue = MutationIssue.NEEDS_CONNECTION)
+                null -> _state.value = _state.value.copy(mutationIssue = MutationIssue.REJECTED)
+            }
         }
     }
 
     fun deleteTrigger(id: String) {
         viewModelScope.launch {
-            runCatching { client.deleteNotificationTrigger(id) }
+            runCatching { gateway.deleteTrigger(id) }
                 .onSuccess {
                     _state.value = _state.value.copy(triggers = _state.value.triggers.filter { it.id != id })
                 }
@@ -144,28 +233,139 @@ class NotificationsSettingsViewModel(
                     put("value", value)
                     severity?.takeIf { it.isNotBlank() }?.let { put("severity", it) }
                 }
-            runCatching { client.createNotificationTrigger(payload) }
+            runCatching { gateway.createTrigger(payload) }
                 .onSuccess { t ->
                     _state.value = _state.value.copy(triggers = _state.value.triggers + t, busy = false)
                 }.onFailure { _state.value = _state.value.copy(busy = false) }
         }
     }
 
-    companion object {
-        fun factory(client: BridgeClient) =
-            viewModelFactory {
-                initializer { NotificationsSettingsViewModel(client) }
+    private fun applyServerEnabled(
+        id: String,
+        enabled: Boolean,
+    ) {
+        _state.value =
+            _state.value.copy(
+                preferences =
+                    _state.value.preferences.map {
+                        if (it.kindId == id) it.copy(enabled = enabled) else it
+                    },
+            )
+        publishRows()
+    }
+
+    private fun publishRows() {
+        val pending = pendingMutations.keys
+        _state.value =
+            _state.value.copy(
+                rows =
+                    NotificationRuleMerge
+                        .merge(_state.value.preferences, deviceList)
+                        .map { it.copy(pending = it.id in pending) },
+            )
+    }
+
+    private suspend fun seedPending() {
+        val target = queue ?: return
+        target
+            .pending(PREFERENCES_PREFIX, limit = 200)
+            .forEach { preview ->
+                val kindId = preview.path.removePrefix(PREFERENCES_PREFIX).takeIf { it.isNotBlank() }
+                if (kindId != null) pendingMutations[kindId] = preview.id
             }
+        publishRows()
+    }
+
+    private suspend fun settlePending() {
+        val target = queue ?: return
+        val dead = target.deadLetters(PREFERENCES_PREFIX, limit = 200)
+        if (dead.isEmpty()) return
+        dead.forEach { preview ->
+            val kindId = preview.path.removePrefix(PREFERENCES_PREFIX).takeIf { it.isNotBlank() }
+            if (kindId != null) pendingMutations.remove(kindId)
+        }
+        _state.value =
+            _state.value.copy(
+                mutationIssue =
+                    if (dead.any { it.deadReason?.contains("(409)") == true || it.deadReason?.contains("(412)") == true }) {
+                        MutationIssue.CONFLICT
+                    } else {
+                        MutationIssue.REJECTED
+                    },
+            )
+        publishRows()
+    }
+
+    private suspend fun awaitDrained(
+        kindId: String,
+        outboxId: String,
+    ) {
+        val target = queue ?: return
+        for (attempt in 0 until DRAIN_POLL_ATTEMPTS) {
+            delay(DRAIN_POLL_INTERVAL_MS)
+            val status = target.status(outboxId)
+            when {
+                status == null -> {
+                    pendingMutations.remove(kindId)
+                    publishRows()
+                    reload()
+                    return
+                }
+                status.status == OutboxStatus.DEAD_LETTER -> {
+                    pendingMutations.remove(kindId)
+                    _state.value =
+                        _state.value.copy(
+                            mutationIssue =
+                                if (status.conflict) MutationIssue.CONFLICT else MutationIssue.REJECTED,
+                        )
+                    publishRows()
+                    reload()
+                    return
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val PREFERENCES_PREFIX = "/notifications/preferences/"
+        private const val DRAIN_POLL_ATTEMPTS = 10
+        private const val DRAIN_POLL_INTERVAL_MS = 400L
+
+        fun factory(
+            gateway: NotificationPreferencesGateway,
+            queue: MutationQueue?,
+            deviceRules: DeviceNotificationRules? = null,
+            drainAfterQueue: () -> Unit = {},
+        ) = viewModelFactory {
+            initializer { NotificationsSettingsViewModel(gateway, queue, deviceRules, drainAfterQueue) }
+        }
     }
 }
 
 @Composable
 fun NotificationsSettingsRoute(
     client: BridgeClient,
+    queue: MutationQueue?,
     onBack: () -> Unit,
 ) {
+    val alertRules: AlertRulesRepository = koinInject()
+    val reminders: MedicationReminderRepository = koinInject()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val medicationLabel = stringResource(R.string.profile_med_reminders)
+    val deviceRules =
+        remember(alertRules, reminders, medicationLabel) {
+            StoreDeviceNotificationRules(alertRules, reminders, medicationLabel)
+        }
     val vm: NotificationsSettingsViewModel =
-        viewModel(factory = NotificationsSettingsViewModel.factory(client))
+        viewModel(
+            factory =
+                NotificationsSettingsViewModel.factory(
+                    gateway = BridgeNotificationPreferencesGateway(client),
+                    queue = queue,
+                    deviceRules = deviceRules,
+                    drainAfterQueue = { SyncScheduler.syncNow(context) },
+                ),
+        )
     val state by vm.state.collectAsStateWithLifecycle()
     val db: io.healthassistant.android.data.cache.ObservationDatabase = org.koin.compose.koinInject()
     val caches =
@@ -179,7 +379,7 @@ fun NotificationsSettingsRoute(
         biomarkerNames = catalog.map { it.name to it.id },
         onBack = onBack,
         onRetry = vm::reload,
-        onTogglePreference = vm::togglePreference,
+        onToggleRule = vm::toggleRule,
         onDeleteTrigger = vm::deleteTrigger,
         onCreateTrigger = vm::createTrigger,
     )
@@ -192,7 +392,7 @@ fun NotificationsSettingsScreen(
     biomarkerNames: List<Pair<String, String>>,
     onBack: () -> Unit,
     onRetry: () -> Unit,
-    onTogglePreference: (NotificationKind, Boolean) -> Unit,
+    onToggleRule: (String) -> Unit,
     onDeleteTrigger: (String) -> Unit,
     onCreateTrigger: (ruleType: String, biomarkerId: String, operator: String, value: Double, severity: String?) -> Unit,
 ) {
@@ -240,7 +440,17 @@ fun NotificationsSettingsScreen(
                             )
                             Spacer(Modifier.height(4.dp))
                         }
-                        if (state.preferences.isEmpty()) {
+                        state.mutationIssue?.let { issue ->
+                            item {
+                                Text(
+                                    stringResource(issue.messageRes()),
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                            }
+                        }
+                        if (state.rows.isEmpty()) {
                             item {
                                 Text(
                                     stringResource(R.string.notifications_preferences_empty),
@@ -249,27 +459,53 @@ fun NotificationsSettingsScreen(
                                 )
                             }
                         }
-                        items(state.preferences, key = { it.kindId }) { kind ->
-                            if (kind.mutable) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(kind.label ?: kind.kindId, style = MaterialTheme.typography.bodyLarge)
-                                        kind.group?.let {
+                        items(state.rows, key = { it.id }) { rule ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(rule.label, style = MaterialTheme.typography.bodyLarge)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            stringResource(
+                                                if (rule.source == RuleSource.SERVER) {
+                                                    R.string.notif_source_server
+                                                } else {
+                                                    R.string.notif_source_device
+                                                },
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        rule.group?.let {
                                             Text(
                                                 it,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.outline,
                                             )
                                         }
+                                        if (rule.pending) {
+                                            Text(
+                                                stringResource(R.string.notif_rule_pending),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.tertiary,
+                                            )
+                                        }
                                     }
-                                    Switch(
-                                        checked = kind.enabled == true,
-                                        onCheckedChange = { onTogglePreference(kind, it) },
-                                    )
+                                    if (!rule.mutable) {
+                                        Text(
+                                            stringResource(R.string.notif_rule_locked),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.outline,
+                                        )
+                                    }
                                 }
+                                Switch(
+                                    checked = rule.enabled,
+                                    enabled = rule.mutable && !rule.pending,
+                                    onCheckedChange = { onToggleRule(rule.id) },
+                                )
                             }
                         }
                         item {

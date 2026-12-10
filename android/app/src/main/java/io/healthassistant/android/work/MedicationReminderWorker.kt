@@ -1,16 +1,15 @@
 package io.healthassistant.android.work
 
 import android.annotation.SuppressLint
-import android.app.PendingIntent
 import android.content.Context
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import io.healthassistant.android.HAApplication
 import io.healthassistant.android.R
 import io.healthassistant.android.data.MedicationReminderRepository
+import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.shared.doses.DoseAction
 import org.koin.core.context.GlobalContext
 
@@ -76,7 +75,7 @@ class MedicationReminderWorker(
  * (the snooze carries `snoozed_until`). The notification still opens the app.
  */
 object MedicationReminderNotifications {
-    const val CHANNEL = HAApplication.CHANNEL_MEDICATION
+    val CHANNEL: String get() = NotificationChannels.MEDICATION.id
 
     @SuppressLint("MissingPermission")
     fun postDose(
@@ -87,23 +86,18 @@ object MedicationReminderNotifications {
         atMs: Long,
         scheduledAtMs: Long = atMs,
     ) {
+        // The dose identity is the scheduled occurrence, not the fire instant.
         val notifId = notificationId(medicationId, scheduledAtMs)
-        val contentIntent =
-            PendingIntent.getActivity(
-                context,
-                notifId,
-                context.packageManager.getLaunchIntentForPackage(context.packageName),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+        val spec = NotificationChannels.MEDICATION
         val notif =
             NotificationCompat
-                .Builder(context, CHANNEL)
+                .Builder(context, spec.id)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setContentTitle(context.getString(R.string.medication_reminder_title, name))
                 .setContentText(
                     dosage?.takeIf { it.isNotBlank() }
                         ?: context.getString(R.string.medication_reminder_body, name),
-                ).setContentIntent(contentIntent)
+                ).setContentIntent(NotificationChannels.contentIntent(context, spec, notifId))
                 .addAction(doseAction(context, medicationId, scheduledAtMs, DoseAction.TAKEN, R.string.dose_action_taken))
                 .addAction(doseAction(context, medicationId, scheduledAtMs, DoseAction.SKIPPED, R.string.dose_action_skipped))
                 .addAction(doseAction(context, medicationId, scheduledAtMs, DoseAction.SNOOZED, R.string.dose_action_snooze))

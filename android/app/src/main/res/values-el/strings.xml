@@ -346,6 +346,22 @@
 
     <string name="notif_channel">Ενημερώσεις συγχρονισμού</string>
     <string name="notif_channel_desc">Ενημερώσεις για τον συγχρονισμό των μετρήσεων στον διακομιστή σας.</string>
+    <string name="notif_channel_medication">Υπενθυμίσεις φαρμάκων</string>
+    <string name="notif_channel_medication_desc">Υπενθυμίσεις για να παίρνετε τα φάρμακά σας στην ώρα τους.</string>
+    <string name="notif_channel_results">Αποτελέσματα εξετάσεων</string>
+    <string name="notif_channel_results_desc">Ενημερώσεις όταν τα αποτελέσματα των εξετάσεών σας είναι έτοιμα.</string>
+    <string name="notif_channel_security">Ειδοποιήσεις ασφαλείας και κρίσιμες</string>
+    <string name="notif_channel_security_desc">Σημαντικές ειδοποιήσεις ασφαλείας και κλινικές που δεν πρέπει να χαθούν.</string>
+    <string name="notif_channel_sync">Ενημερώσεις συγχρονισμού</string>
+    <string name="notif_channel_sync_desc">Ενημερώσεις για τον συγχρονισμό των μετρήσεών σας στον διακομιστή.</string>
+    <string name="notif_channel_anomaly">Μετρήσεις εκτός ορίων</string>
+    <string name="notif_channel_anomaly_desc">Ειδοποιήσεις όταν μια μέτρηση ξεπερνά ένα από τα όριά σας.</string>
+    <string name="notif_channel_general">Γενικά</string>
+    <string name="notif_channel_general_desc">Ειδοποιήσεις συστήματος και ανακοινώσεις.</string>
+    <string name="notif_source_server">Διακομιστής</string>
+    <string name="notif_source_device">Αυτή η συσκευή</string>
+    <string name="notif_rule_pending">Σε αναμονή συγχρονισμού</string>
+    <string name="notif_rule_locked">Πάντα ενεργό</string>
     <string name="notif_dead_title">Κάποιες μετρήσεις δεν συγχρονίστηκαν</string>
     <string name="notif_dead_body">Ανοίξτε το Health Assistant για επισκόπηση και επανάληψη.</string>
     <string name="notif_success_title">Οι μετρήσεις σας είναι ενημερωμένες</string>

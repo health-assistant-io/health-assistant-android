@@ -408,6 +408,22 @@
     <!-- ============================================================ -->
     <string name="notif_channel">Sync updates</string>
     <string name="notif_channel_desc">Updates about your readings syncing to your server.</string>
+    <string name="notif_channel_medication">Medication reminders</string>
+    <string name="notif_channel_medication_desc">Reminders to take your medications on time.</string>
+    <string name="notif_channel_results">Examination results</string>
+    <string name="notif_channel_results_desc">Updates when your exam results are ready.</string>
+    <string name="notif_channel_security">Security &amp; critical alerts</string>
+    <string name="notif_channel_security_desc">Important security and clinical alerts that must not be missed.</string>
+    <string name="notif_channel_sync">Sync updates</string>
+    <string name="notif_channel_sync_desc">Updates about your readings syncing to your server.</string>
+    <string name="notif_channel_anomaly">Readings out of range</string>
+    <string name="notif_channel_anomaly_desc">Alerts when a reading crosses one of your thresholds.</string>
+    <string name="notif_channel_general">General</string>
+    <string name="notif_channel_general_desc">System notifications and announcements.</string>
+    <string name="notif_source_server">Server</string>
+    <string name="notif_source_device">This device</string>
+    <string name="notif_rule_pending">Pending sync</string>
+    <string name="notif_rule_locked">Always on</string>
     <string name="notif_dead_title">Some readings couldn\'t sync</string>
     <string name="notif_dead_body">Open Health Assistant to review and try again.</string>
     <string name="notif_success_title">Your readings are up to date</string>
