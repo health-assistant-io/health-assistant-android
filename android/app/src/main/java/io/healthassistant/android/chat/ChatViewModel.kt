@@ -174,7 +174,7 @@ class ChatViewModel(
     /**
      * Record a read-only card's answer. This is the only HITL resolution path:
      * a write card returns immediately and is never sent over the bridge (the
-     * server refuses it with 403 `hitl_write_forbidden`, BRG-012).
+     * server refuses it with 403 `hitl_write_forbidden`).
      */
     fun resolveReadOnly(
         task: ChatTaskWire,

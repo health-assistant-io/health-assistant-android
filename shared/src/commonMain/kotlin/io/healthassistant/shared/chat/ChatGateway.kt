@@ -20,7 +20,7 @@ interface ChatGateway {
     /**
      * Record a HITL resolution. Callers must pass only read-only (`ask_user`)
      * cards: write cards are previews in the app and would answer 403 over the
-     * bridge credential (BRG-012 / ADR-0015).
+     * bridge credential.
      */
     suspend fun resolveTask(
         sessionId: String,

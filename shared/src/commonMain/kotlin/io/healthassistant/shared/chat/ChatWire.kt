@@ -46,7 +46,7 @@ data class ChatTaskWire(
 ) {
     /**
      * Only the `ask_user` card is read-only over the bridge. The server's
-     * BRG-012 guard allows just the `record_only` resolver
+     * the bridge guard allows just the `record_only` resolver
      * (`HITL_BRIDGE_READ_ONLY_RESOLVERS`); every other card is a preview and
      * must be approved in the web app.
      */
