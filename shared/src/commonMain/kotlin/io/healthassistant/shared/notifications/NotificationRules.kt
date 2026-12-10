@@ -1,7 +1,5 @@
 package io.healthassistant.shared.notifications
 
-import io.healthassistant.bridge.NotificationKind
-
 /** Where a notification rule is enforced: the server or this device only. */
 enum class RuleSource { SERVER, DEVICE }
 
@@ -45,7 +43,7 @@ object NotificationRuleMerge {
     private val IMMUTABLE_KINDS = setOf("source:SYSTEM")
 
     fun merge(
-        server: List<NotificationKind>,
+        server: List<ServerNotificationPreference>,
         device: List<DeviceNotificationRule>,
     ): List<UnifiedNotificationRule> =
         server.map { kind ->

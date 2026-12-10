@@ -1,9 +1,9 @@
 package io.healthassistant.android.ui
 
 import io.healthassistant.android.notifications.DeviceNotificationRules
-import io.healthassistant.bridge.NotificationKind
 import io.healthassistant.bridge.NotificationTrigger
 import io.healthassistant.shared.notifications.DeviceNotificationRule
+import io.healthassistant.shared.notifications.ServerNotificationPreference
 import io.healthassistant.shared.sync.InMemoryOutboxStore
 import io.healthassistant.shared.sync.MutationQueue
 import io.healthassistant.shared.sync.OutboxItem
@@ -286,8 +286,8 @@ class NotificationsSettingsViewModelTest {
         id: String,
         enabled: Boolean,
         mutable: Boolean = true,
-    ): NotificationKind =
-        NotificationKind(
+    ): ServerNotificationPreference =
+        ServerNotificationPreference(
             kindId = id,
             label = id,
             group = "source",
@@ -313,9 +313,9 @@ private class NotificationRecordingSender(
 }
 
 private class FakeGateway(
-    private val kinds: List<NotificationKind>,
+    private val kinds: List<ServerNotificationPreference>,
 ) : NotificationPreferencesGateway {
-    override suspend fun preferences(): List<NotificationKind> = kinds
+    override suspend fun preferences(): List<ServerNotificationPreference> = kinds
 
     override suspend fun triggers(): List<NotificationTrigger> = emptyList()
 

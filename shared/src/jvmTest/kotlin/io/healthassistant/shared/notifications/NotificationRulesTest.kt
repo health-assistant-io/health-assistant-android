@@ -1,6 +1,7 @@
 package io.healthassistant.shared.notifications
 
-import io.healthassistant.bridge.NotificationKind
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -106,17 +107,44 @@ class NotificationRulesTest {
         id: String,
     ): UnifiedNotificationRule = rows.first { it.id == id }
 
+    @Test
+    fun `the preference wire keys are pinned to the server contract`() {
+        val dto = kind("source:RULE", label = "Rules", enabled = false, defaultEnabled = true)
+        val encoded =
+            Json { encodeDefaults = true }
+                .encodeToJsonElement(ServerNotificationPreference.serializer(), dto)
+                .jsonObject
+
+        assertEquals(
+            setOf("kind_id", "label", "group", "manage_url", "mutable", "default_enabled", "enabled"),
+            encoded.keys,
+        )
+
+        val decoded =
+            Json { ignoreUnknownKeys = true }
+                .decodeFromString(
+                    ServerNotificationPreference.serializer(),
+                    """
+                    {"kind_id":"source:RULE","label":"Rules","group":"source",
+                     "manage_url":"/notifications/settings","mutable":true,
+                     "default_enabled":true,"enabled":false,"unknown":"ignored"}
+                    """.trimIndent(),
+                )
+        assertEquals(dto, decoded)
+    }
+
     private fun kind(
         id: String,
         label: String? = id,
         enabled: Boolean? = true,
         mutable: Boolean = true,
         defaultEnabled: Boolean = false,
-    ): NotificationKind =
-        NotificationKind(
+    ): ServerNotificationPreference =
+        ServerNotificationPreference(
             kindId = id,
             label = label,
             group = "source",
+            manageUrl = "/notifications/settings",
             mutable = mutable,
             defaultEnabled = defaultEnabled,
             enabled = enabled,

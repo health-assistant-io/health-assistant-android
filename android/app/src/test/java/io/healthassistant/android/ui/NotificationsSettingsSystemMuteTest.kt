@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 /** W2.4 — an OS-level channel mute must be visible on the matching in-app row,
  *  not left looking enabled. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [35])
 class NotificationsSettingsSystemMuteTest {
     @get:Rule
     val composeRule = createComposeRule()

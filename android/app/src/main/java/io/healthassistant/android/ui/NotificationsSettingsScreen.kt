@@ -60,10 +60,11 @@ import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.android.notifications.StoreDeviceNotificationRules
 import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.bridge.BridgeClient
-import io.healthassistant.bridge.NotificationKind
 import io.healthassistant.bridge.NotificationTrigger
 import io.healthassistant.shared.notifications.NotificationRuleMerge
 import io.healthassistant.shared.notifications.RuleSource
+import io.healthassistant.shared.notifications.ServerNotificationPreference
+import io.healthassistant.shared.notifications.ServerNotificationPreferencesEnvelope
 import io.healthassistant.shared.notifications.UnifiedNotificationRule
 import io.healthassistant.shared.sync.MutationOutcome
 import io.healthassistant.shared.sync.MutationQueue
@@ -72,6 +73,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -79,7 +81,7 @@ import org.koin.compose.koinInject
 
 /** Reads the server preferences/triggers; writes go through [MutationQueue]. */
 interface NotificationPreferencesGateway {
-    suspend fun preferences(): List<NotificationKind>
+    suspend fun preferences(): List<ServerNotificationPreference>
 
     suspend fun triggers(): List<NotificationTrigger>
 
@@ -91,7 +93,14 @@ interface NotificationPreferencesGateway {
 class BridgeNotificationPreferencesGateway(
     private val client: BridgeClient,
 ) : NotificationPreferencesGateway {
-    override suspend fun preferences(): List<NotificationKind> = client.getNotificationPreferences().data
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override suspend fun preferences(): List<ServerNotificationPreference> =
+        json
+            .decodeFromString(
+                ServerNotificationPreferencesEnvelope.serializer(),
+                client.requestText("GET", "/notifications/preferences"),
+            ).data
 
     override suspend fun triggers(): List<NotificationTrigger> = client.getNotificationTriggers().data
 
@@ -106,7 +115,7 @@ class BridgeNotificationPreferencesGateway(
 data class NotificationsSettingsUiState(
     val loading: Boolean = true,
     val failed: Boolean = false,
-    val preferences: List<NotificationKind> = emptyList(),
+    val preferences: List<ServerNotificationPreference> = emptyList(),
     val triggers: List<NotificationTrigger> = emptyList(),
     val rows: List<UnifiedNotificationRule> = emptyList(),
     val mutationIssue: MutationIssue? = null,

@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 /** W2.4 — one channel per kind, with its importance and deep link, and the
  *  server-enum → channel mapping used when a notification is posted. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [35])
 class NotificationChannelsTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
