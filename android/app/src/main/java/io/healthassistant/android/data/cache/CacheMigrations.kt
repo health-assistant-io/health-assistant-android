@@ -267,6 +267,44 @@ object CacheMigrations {
             }
         }
 
+    /**
+     * W2.2 — v9 → v10 adds the local dose ledger `dose_event` (the mirror of a
+     * server `medication_dose_event`). Additive only: every existing table and
+     * row is untouched. Keyed by `(connectionId, clientUuid)` so the outbox id is
+     * the row identity.
+     */
+    val MIGRATION_9_10: Migration =
+        object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `dose_event` (
+                        `connectionId` TEXT NOT NULL,
+                        `clientUuid` TEXT NOT NULL,
+                        `medicationId` TEXT NOT NULL,
+                        `scheduledAtMs` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `takenAtMs` INTEGER,
+                        `skippedAtMs` INTEGER,
+                        `snoozedUntilMs` INTEGER,
+                        `actor` TEXT,
+                        `source` TEXT NOT NULL,
+                        `note` TEXT,
+                        `syncState` TEXT NOT NULL,
+                        `deadReason` TEXT,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`connectionId`, `clientUuid`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_dose_event_connectionId_syncState` " +
+                        " ON `dose_event` (`connectionId`, `syncState`)",
+                )
+            }
+        }
+
     private fun rebuild(
         db: SupportSQLiteDatabase,
         conn: String,
@@ -742,5 +780,6 @@ object CacheMigrations {
             MIGRATION_5_6,
             MIGRATION_6_7,
             MIGRATION_7_8,
+            MIGRATION_9_10,
         )
 }

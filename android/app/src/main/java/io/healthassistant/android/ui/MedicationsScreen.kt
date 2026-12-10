@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.healthassistant.android.R
+import io.healthassistant.android.data.DoseActionService
 import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.data.PullSyncRepository
 import io.healthassistant.android.data.cache.ObservationDatabase
@@ -63,8 +65,10 @@ import io.healthassistant.shared.data.cache.CacheDomain
 import io.healthassistant.shared.data.displayName
 import io.healthassistant.shared.data.repository.ClinicalRecordRepository
 import io.healthassistant.shared.data.repository.ConnectivityProvider
+import io.healthassistant.shared.doses.DoseAction
 import io.healthassistant.shared.reminders.DoseTime
 import io.healthassistant.shared.reminders.MedicationSchedule
+import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
@@ -90,6 +94,8 @@ fun MedicationsRoute(
     val context = LocalContext.current
     val queue = remember(client) { queueProvider.forClient(client) }
     val caches = remember(client) { RoomCaches(db, client.integrationId) }
+    val doseActions = remember(client) { DoseActionService.forConnection(queue, db.doseEventDao(), client.integrationId) }
+    val scope = rememberCoroutineScope()
     val repo =
         remember(client) {
             ClinicalRecordRepository(caches.records, BridgeClinicalRecordGateway(client), connectivity, caches.meta)
@@ -119,6 +125,12 @@ fun MedicationsRoute(
         onEditSchedule = { id, times, days, asNeeded, everyNDays ->
             vm.editSchedule(id, times, days, asNeeded, everyNDays)
         },
+        onDoseAction = { id, scheduledAtMs, action ->
+            scope.launch {
+                doseActions.record(id, scheduledAtMs, action)
+                SyncScheduler.syncNow(context)
+            }
+        },
     )
 }
 
@@ -134,6 +146,7 @@ fun MedicationsScreen(
     onDelete: (id: String) -> Unit,
     onEditSchedule: (id: String, times: List<DoseTime>, days: Set<Int>, asNeeded: Boolean, everyNDays: Int?) -> Unit =
         { _, _, _, _, _ -> },
+    onDoseAction: (id: String, scheduledAtMs: Long, action: DoseAction) -> Unit = { _, _, _ -> },
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Medication?>(null) }
@@ -334,8 +347,26 @@ fun MedicationsScreen(
             onDismiss = { selected = null },
             extraContent = {
                 if (!saving) {
-                    TextButton(onClick = { editingSchedule = med }) {
-                        Text(stringResource(R.string.medications_schedule_edit))
+                    Column {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = { editingSchedule = med }) {
+                                Text(stringResource(R.string.medications_schedule_edit))
+                            }
+                        }
+                        nextDose?.let { next ->
+                            val atMs = next.time.toEpochMilliseconds()
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { onDoseAction(med.id, atMs, DoseAction.TAKEN) }) {
+                                    Text(stringResource(R.string.dose_action_taken))
+                                }
+                                TextButton(onClick = { onDoseAction(med.id, atMs, DoseAction.SKIPPED) }) {
+                                    Text(stringResource(R.string.dose_action_skipped))
+                                }
+                                TextButton(onClick = { onDoseAction(med.id, atMs, DoseAction.SNOOZED) }) {
+                                    Text(stringResource(R.string.dose_action_snooze))
+                                }
+                            }
+                        }
                     }
                 }
             },

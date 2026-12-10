@@ -449,6 +449,9 @@
     <string name="medications_day_sun">Κυρ</string>
     <string name="medication_reminder_title">Ώρα για %1$s</string>
     <string name="medication_reminder_body">Θυμηθείτε να πάρετε %1$s</string>
+    <string name="dose_action_taken">Ελήφθη</string>
+    <string name="dose_action_skipped">Παραλείφθηκε</string>
+    <string name="dose_action_snooze">Αναβολή</string>
 
     <string name="allergies_title">Αλλεργίες</string>
     <string name="allergies_empty">Καμία καταγεγραμμένη αλλεργία.</string>

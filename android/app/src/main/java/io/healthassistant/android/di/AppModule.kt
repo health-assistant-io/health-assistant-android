@@ -109,6 +109,7 @@ val appModule: Module =
         single { get<ObservationDatabase>().clinicalRecordDao() }
         single { get<ObservationDatabase>().notificationDao() }
         single { get<ObservationDatabase>().cacheMetaDao() }
+        single { get<ObservationDatabase>().doseEventDao() }
 
         // Offline-first M4 — the document byte store (files under
         // filesDir/ha_docs, LRU-evicted by DocumentCacheEvictor). The byte
