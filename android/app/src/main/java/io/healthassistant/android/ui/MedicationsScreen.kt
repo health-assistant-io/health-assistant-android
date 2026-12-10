@@ -1,5 +1,6 @@
 package io.healthassistant.android.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +67,8 @@ import io.healthassistant.shared.data.displayName
 import io.healthassistant.shared.data.repository.ClinicalRecordRepository
 import io.healthassistant.shared.data.repository.ConnectivityProvider
 import io.healthassistant.shared.doses.DoseAction
+import io.healthassistant.shared.doses.DoseSyncState
+import io.healthassistant.shared.doses.doseClientUuid
 import io.healthassistant.shared.reminders.DoseTime
 import io.healthassistant.shared.reminders.MedicationSchedule
 import kotlinx.coroutines.launch
@@ -95,6 +98,7 @@ fun MedicationsRoute(
     val queue = remember(client) { queueProvider.forClient(client) }
     val caches = remember(client) { RoomCaches(db, client.integrationId) }
     val doseActions = remember(client) { DoseActionService.forConnection(queue, db.doseEventDao(), client.integrationId) }
+    val zone = remember { MedicationReminderResync.reminderZone() }
     val scope = rememberCoroutineScope()
     val repo =
         remember(client) {
@@ -109,6 +113,7 @@ fun MedicationsRoute(
                     { SyncScheduler.syncNow(context) },
                     pullSync,
                     { MedicationReminderResync.request(context) },
+                    zone = zone,
                 ),
         )
     val state by vm.state.collectAsStateWithLifecycle()
@@ -127,10 +132,14 @@ fun MedicationsRoute(
         },
         onDoseAction = { id, scheduledAtMs, action ->
             scope.launch {
-                doseActions.record(id, scheduledAtMs, action)
+                val row = doseActions.record(id, scheduledAtMs, action, clientUuid = doseClientUuid(id, scheduledAtMs))
+                if (row.syncState == DoseSyncState.DEAD_LETTER) {
+                    Toast.makeText(context, R.string.dose_action_failed_body, Toast.LENGTH_LONG).show()
+                }
                 SyncScheduler.syncNow(context)
             }
         },
+        zone = zone,
     )
 }
 
@@ -147,6 +156,7 @@ fun MedicationsScreen(
     onEditSchedule: (id: String, times: List<DoseTime>, days: Set<Int>, asNeeded: Boolean, everyNDays: Int?) -> Unit =
         { _, _, _, _, _ -> },
     onDoseAction: (id: String, scheduledAtMs: Long, action: DoseAction) -> Unit = { _, _, _ -> },
+    zone: TimeZone = TimeZone.currentSystemDefault(),
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Medication?>(null) }
@@ -301,10 +311,11 @@ fun MedicationsScreen(
         val schedule = state.schedules[med.id]
         val saving = med.id in state.pendingSchedules
         val nextDose = state.nextDoses[med.id]
+        val dueDose = state.dueDoses[med.id]
         val today =
             Clock.System
                 .now()
-                .toLocalDateTime(TimeZone.currentSystemDefault())
+                .toLocalDateTime(zone)
                 .date
         val nextDoseLabel =
             nextDose?.let { next ->
@@ -353,8 +364,8 @@ fun MedicationsScreen(
                                 Text(stringResource(R.string.medications_schedule_edit))
                             }
                         }
-                        nextDose?.let { next ->
-                            val atMs = next.time.toEpochMilliseconds()
+                        dueDose?.let { due ->
+                            val atMs = due.time.toEpochMilliseconds()
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 TextButton(onClick = { onDoseAction(med.id, atMs, DoseAction.TAKEN) }) {
                                     Text(stringResource(R.string.dose_action_taken))

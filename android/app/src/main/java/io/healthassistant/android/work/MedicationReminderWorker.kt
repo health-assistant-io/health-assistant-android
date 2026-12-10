@@ -43,12 +43,13 @@ class MedicationReminderWorker(
         val dosage = inputData.getString(EXTRA_DOSAGE)
         val atMs = inputData.getLong(EXTRA_AT_MS, 0L)
         if (atMs <= 0L) return Result.success()
+        val scheduledAtMs = inputData.getLong(EXTRA_SCHEDULED_AT_MS, atMs)
 
         // WorkManager may run early in edge cases; never fire a dose ahead of time.
         if (System.currentTimeMillis() < atMs - EARLY_TOLERANCE_MS) return Result.retry()
 
         Log.i(TAG, "posting one scheduled medication reminder")
-        MedicationReminderNotifications.postDose(applicationContext, medicationId, name, dosage, atMs)
+        MedicationReminderNotifications.postDose(applicationContext, medicationId, name, dosage, atMs, scheduledAtMs)
         MedicationReminderResync.refreshAndSchedule(applicationContext, repo)
         return Result.success()
     }
@@ -58,6 +59,11 @@ class MedicationReminderWorker(
         const val EXTRA_NAME = "name"
         const val EXTRA_DOSAGE = "dosage"
         const val EXTRA_AT_MS = "at_ms"
+
+        /** The occurrence the actions target. Defaults to [EXTRA_AT_MS] for a
+         *  regular dose; a snooze re-fire fires at `snoozed_until` but keeps the
+         *  original occurrence so the dose row/`client_uuid` stay the same. */
+        const val EXTRA_SCHEDULED_AT_MS = "scheduled_at_ms"
 
         private const val TAG = "HAMedReminder"
         private const val EARLY_TOLERANCE_MS = 60_000L
@@ -79,8 +85,9 @@ object MedicationReminderNotifications {
         name: String,
         dosage: String?,
         atMs: Long,
+        scheduledAtMs: Long = atMs,
     ) {
-        val notifId = notificationId(medicationId, atMs)
+        val notifId = notificationId(medicationId, scheduledAtMs)
         val contentIntent =
             PendingIntent.getActivity(
                 context,
@@ -97,9 +104,9 @@ object MedicationReminderNotifications {
                     dosage?.takeIf { it.isNotBlank() }
                         ?: context.getString(R.string.medication_reminder_body, name),
                 ).setContentIntent(contentIntent)
-                .addAction(doseAction(context, medicationId, atMs, DoseAction.TAKEN, R.string.dose_action_taken))
-                .addAction(doseAction(context, medicationId, atMs, DoseAction.SKIPPED, R.string.dose_action_skipped))
-                .addAction(doseAction(context, medicationId, atMs, DoseAction.SNOOZED, R.string.dose_action_snooze))
+                .addAction(doseAction(context, medicationId, scheduledAtMs, DoseAction.TAKEN, R.string.dose_action_taken))
+                .addAction(doseAction(context, medicationId, scheduledAtMs, DoseAction.SKIPPED, R.string.dose_action_skipped))
+                .addAction(doseAction(context, medicationId, scheduledAtMs, DoseAction.SNOOZED, R.string.dose_action_snooze))
                 .setAutoCancel(true)
                 .build()
         runCatching { NotificationManagerCompat.from(context).notify(notifId, notif) }
@@ -110,14 +117,14 @@ object MedicationReminderNotifications {
     private fun doseAction(
         context: Context,
         medicationId: String,
-        atMs: Long,
+        scheduledAtMs: Long,
         action: DoseAction,
         label: Int,
     ): NotificationCompat.Action =
         NotificationCompat.Action(
             actionIcon(action),
             context.getString(label),
-            DoseActionIntents.pendingIntent(context, medicationId, atMs, action),
+            DoseActionIntents.pendingIntent(context, medicationId, scheduledAtMs, action),
         )
 
     private fun actionIcon(action: DoseAction): Int =

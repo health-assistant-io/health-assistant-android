@@ -57,6 +57,7 @@ data class MedicationsUiState(
     val submitting: Boolean = false,
     val schedules: Map<String, MedicationSchedule> = emptyMap(),
     val nextDoses: Map<String, NextDose> = emptyMap(),
+    val dueDoses: Map<String, NextDose> = emptyMap(),
     val pendingSchedules: Set<String> = emptySet(),
 )
 
@@ -119,10 +120,16 @@ class MedicationsViewModel(
                     .mapNotNull { (id, schedule) ->
                         MedicationSchedules.nextDose(now, zone, schedule)?.let { id to it }
                     }.toMap()
+            val dueDoses =
+                schedules
+                    .mapNotNull { (id, schedule) ->
+                        MedicationSchedules.mostRecentDose(now, zone, schedule)?.let { id to it }
+                    }.toMap()
             val derived =
                 DerivedState(
                     schedules = schedules,
                     nextDoses = nextDoses,
+                    dueDoses = dueDoses,
                     pendingSchedules = panelState.edits.map { it.medicationId }.toSet(),
                 )
             when {
@@ -136,6 +143,7 @@ class MedicationsViewModel(
                         submitting = submittingFlag,
                         schedules = derived.schedules,
                         nextDoses = derived.nextDoses,
+                        dueDoses = derived.dueDoses,
                         pendingSchedules = derived.pendingSchedules,
                     )
                 outcome == null ->
@@ -143,6 +151,7 @@ class MedicationsViewModel(
                         loading = true,
                         mutationIssue = panelState.issue,
                         submitting = submittingFlag,
+                        dueDoses = derived.dueDoses,
                         pendingSchedules = derived.pendingSchedules,
                     )
                 outcome == RefreshOutcome.REFRESHED ->
@@ -150,6 +159,7 @@ class MedicationsViewModel(
                         loading = false,
                         mutationIssue = panelState.issue,
                         submitting = submittingFlag,
+                        dueDoses = derived.dueDoses,
                         pendingSchedules = derived.pendingSchedules,
                     )
                 else ->
@@ -158,6 +168,7 @@ class MedicationsViewModel(
                         error = "load failed",
                         mutationIssue = panelState.issue,
                         submitting = submittingFlag,
+                        dueDoses = derived.dueDoses,
                         pendingSchedules = derived.pendingSchedules,
                     )
             }
@@ -425,6 +436,7 @@ class MedicationsViewModel(
     private data class DerivedState(
         val schedules: Map<String, MedicationSchedule>,
         val nextDoses: Map<String, NextDose>,
+        val dueDoses: Map<String, NextDose>,
         val pendingSchedules: Set<String>,
     )
 
@@ -438,8 +450,9 @@ class MedicationsViewModel(
             drainAfterQueue: () -> Unit = {},
             pullSync: PullSyncRepository? = null,
             reschedule: () -> Unit = {},
+            zone: TimeZone = TimeZone.currentSystemDefault(),
         ) = viewModelFactory {
-            initializer { MedicationsViewModel(queue, repo, drainAfterQueue, pullSync, reschedule) }
+            initializer { MedicationsViewModel(queue, repo, drainAfterQueue, pullSync, reschedule, zone) }
         }
     }
 }

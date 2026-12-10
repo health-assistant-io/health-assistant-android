@@ -12,8 +12,36 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.healthassistant.android.data.DoseActionService
+import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.shared.doses.DoseAction
-import io.healthassistant.shared.doses.notificationDoseId
+import io.healthassistant.shared.doses.DoseSyncState
+import io.healthassistant.shared.doses.doseClientUuid
+
+/**
+ * W2.2 fix 1 — the pure snooze policy: a Snoozed action with a future
+ * `snoozed_until` arms a reminder at that instant while keeping the original
+ * occurrence as `scheduled_at`; Taken/Skipped cancel any pending snooze. Pure so
+ * it is JVM-tested without WorkManager.
+ */
+object DoseReminderPolicy {
+    data class SnoozeArm(
+        val fireAtMs: Long,
+        val scheduledAtMs: Long,
+    )
+
+    fun snoozeArm(
+        action: DoseAction,
+        scheduledAtMs: Long,
+        snoozedUntilMs: Long?,
+    ): SnoozeArm? =
+        if (action == DoseAction.SNOOZED && snoozedUntilMs != null && snoozedUntilMs > scheduledAtMs) {
+            SnoozeArm(fireAtMs = snoozedUntilMs, scheduledAtMs = scheduledAtMs)
+        } else {
+            null
+        }
+
+    fun cancelsSnooze(action: DoseAction): Boolean = action != DoseAction.SNOOZED
+}
 
 /**
  * W2.2.2 — the notification-action vocabulary shared by the reminder
@@ -35,8 +63,7 @@ object DoseActionIntents {
     fun clientUuid(
         medicationId: String,
         scheduledAtMs: Long,
-        action: DoseAction,
-    ): String = notificationDoseId(medicationId, scheduledAtMs, action)
+    ): String = doseClientUuid(medicationId, scheduledAtMs)
 
     fun pendingIntent(
         context: Context,
@@ -49,7 +76,7 @@ object DoseActionIntents {
                 .putExtra(EXTRA_MEDICATION_ID, medicationId)
                 .putExtra(EXTRA_SCHEDULED_AT_MS, scheduledAtMs)
                 .putExtra(EXTRA_ACTION, action.name)
-                .putExtra(EXTRA_CLIENT_UUID, clientUuid(medicationId, scheduledAtMs, action))
+                .putExtra(EXTRA_CLIENT_UUID, clientUuid(medicationId, scheduledAtMs))
         val requestCode = "$medicationId@$scheduledAtMs#${action.name}".hashCode()
         return PendingIntent.getBroadcast(
             context,
@@ -123,9 +150,49 @@ class DoseActionWorker(
                 ?.let { runCatching { DoseAction.valueOf(it) }.getOrNull() }
                 ?: return Result.success()
         val clientUuid = inputData.getString(DoseActionIntents.EXTRA_CLIENT_UUID)
-        val service = DoseActionService.fromContext(applicationContext) ?: return Result.success()
-        service.record(medicationId, scheduledAtMs, action, clientUuid)
+        val service = DoseActionService.fromContext(applicationContext)
+        if (service == null) {
+            // Never a silent drop: no credential / DI means the tap is reported.
+            SyncNotifications.postDoseActionFailed(applicationContext)
+            return Result.success()
+        }
+        val row = service.record(medicationId, scheduledAtMs, action, clientUuid)
+        if (row.syncState == DoseSyncState.DEAD_LETTER) {
+            SyncNotifications.postDoseActionFailed(applicationContext)
+        } else {
+            applyReminderPolicy(medicationId, scheduledAtMs, action, row.snoozedUntilMs)
+        }
         SyncScheduler.syncNow(applicationContext)
         return Result.success()
+    }
+
+    /** W2.2 fix 1 — a snooze re-arms at `snoozed_until`; Taken/Skipped cancels it. */
+    private suspend fun applyReminderPolicy(
+        medicationId: String,
+        scheduledAtMs: Long,
+        action: DoseAction,
+        snoozedUntilMs: Long?,
+    ) {
+        val arm = DoseReminderPolicy.snoozeArm(action, scheduledAtMs, snoozedUntilMs)
+        if (arm != null) {
+            val dose =
+                MedicationReminderRepository(applicationContext)
+                    .currentCachedSchedules()
+                    .firstOrNull { it.medicationId == medicationId }
+            if (dose != null) {
+                MedicationReminderScheduler.snooze(
+                    context = applicationContext,
+                    medicationId = dose.medicationId,
+                    name = dose.name,
+                    dosage = dose.dosage,
+                    arm = arm,
+                )
+            } else {
+                // No cached schedule to title the reminder: never silently drop.
+                SyncNotifications.postDoseActionFailed(applicationContext)
+            }
+        } else if (DoseReminderPolicy.cancelsSnooze(action)) {
+            MedicationReminderScheduler.cancelSnooze(applicationContext, medicationId)
+        }
     }
 }

@@ -60,6 +60,9 @@ data class DoseActionRequest(
 object DoseEventBodies {
     const val PATH = "/dose-events"
 
+    /** The server's `DoseEventCreate.note` max length. */
+    const val MAX_NOTE = 2000
+
     private val json =
         Json {
             encodeDefaults = false
@@ -88,7 +91,7 @@ object DoseEventBodies {
                         .until(request.at, request.snooze)
                         .toString()
                         .takeIf { request.action == DoseAction.SNOOZED },
-                note = request.note?.takeIf { it.isNotBlank() },
+                note = request.note?.trim()?.take(MAX_NOTE)?.takeIf { it.isNotBlank() },
                 clientUuid = clientUuid,
             )
         return json.encodeToString(DoseEventCreateRequest.serializer(), model).encodeToByteArray()
@@ -96,14 +99,14 @@ object DoseEventBodies {
 }
 
 /**
- * Deterministic outbox id for a notification action so a duplicated pending-
- * intent delivery is the same `client_uuid` and resolves to one local row.
+ * The one outbox id / `client_uuid` for a scheduled occurrence, shared by every
+ * surface that can report it (notification action and detail sheet) and stable
+ * across retries, so the server's `client_uuid` dedupe actually holds.
  */
-fun notificationDoseId(
+fun doseClientUuid(
     medicationId: String,
     scheduledAtMs: Long,
-    action: DoseAction,
-): String = "dose-$medicationId-$scheduledAtMs-${action.wire}"
+): String = "dose-$medicationId-$scheduledAtMs"
 
 /** Local sync state of a mirrored dose row (the outbox is the truth). */
 enum class DoseSyncState {
@@ -207,23 +210,25 @@ class DoseLog(
                         .toEpochMilliseconds()
                         .takeIf { request.action == DoseAction.SNOOZED },
                 source = "app",
-                note = request.note?.takeIf { it.isNotBlank() },
+                note = request.note?.trim()?.take(DoseEventBodies.MAX_NOTE)?.takeIf { it.isNotBlank() },
                 syncState = DoseSyncState.PENDING,
                 createdAtMs = now,
                 updatedAtMs = now,
             )
-        store.upsert(row)
-        runCatching {
-            queue.create(DoseEventBodies.PATH, id) { uid -> DoseEventBodies.create(uid, request) }
-        }.onFailure { error ->
-            store.markSyncState(
-                connectionId,
-                id,
-                DoseSyncState.DEAD_LETTER,
-                error.javaClass.simpleName,
-                clock(),
-            )
+        // Enqueue FIRST, then mirror. A crash between the two leaves the outbox
+        // item intact (it still syncs); the reverse order stranded a PENDING row
+        // with no outbox item that reconcile would wrongly mark SYNCED.
+        val queued =
+            runCatching {
+                queue.create(DoseEventBodies.PATH, id) { uid -> DoseEventBodies.create(uid, request) }
+            }
+        if (queued.isFailure) {
+            val reason = queued.exceptionOrNull()?.javaClass?.simpleName ?: "queue failed"
+            val dead = row.copy(syncState = DoseSyncState.DEAD_LETTER, deadReason = reason)
+            store.upsert(dead)
+            return dead
         }
+        store.upsert(row)
         return store.get(connectionId, id) ?: row
     }
 

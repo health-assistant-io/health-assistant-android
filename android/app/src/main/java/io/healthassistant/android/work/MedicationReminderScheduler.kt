@@ -28,7 +28,9 @@ import kotlin.time.Instant
  */
 object MedicationReminderScheduler {
     const val TAG = "ha_med_dose"
+    const val SNOOZE_TAG = "ha_med_snooze"
     private const val WORK_PREFIX = "ha_med_dose_"
+    private const val SNOOZE_WORK_PREFIX = "ha_med_snooze_"
 
     fun schedule(
         context: Context,
@@ -52,6 +54,7 @@ object MedicationReminderScheduler {
                             .putString(MedicationReminderWorker.EXTRA_NAME, dose.name)
                             .putString(MedicationReminderWorker.EXTRA_DOSAGE, dose.dosage)
                             .putLong(MedicationReminderWorker.EXTRA_AT_MS, atMs)
+                            .putLong(MedicationReminderWorker.EXTRA_SCHEDULED_AT_MS, atMs)
                             .build(),
                     ).addTag(TAG)
                     .build()
@@ -59,9 +62,53 @@ object MedicationReminderScheduler {
         }
     }
 
-    /** Cancel the whole schedule (reminders switched off). */
+    /**
+     * W2.2 fix 1 — arm the reminder for a snoozed occurrence at
+     * `snoozed_until`, keeping `scheduled_at` at the original occurrence so the
+     * dose row (and its `client_uuid`) stays the same one. A later snooze
+     * replaces it; Taken/Skipped cancels it ([cancelSnooze]).
+     */
+    fun snooze(
+        context: Context,
+        medicationId: String,
+        name: String,
+        dosage: String?,
+        arm: DoseReminderPolicy.SnoozeArm,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        if (name.isBlank()) return
+        val request =
+            OneTimeWorkRequestBuilder<MedicationReminderWorker>()
+                .setInitialDelay((arm.fireAtMs - nowMs).coerceAtLeast(0L), TimeUnit.MILLISECONDS)
+                .setInputData(
+                    Data
+                        .Builder()
+                        .putString(MedicationReminderWorker.EXTRA_MEDICATION_ID, medicationId)
+                        .putString(MedicationReminderWorker.EXTRA_NAME, name)
+                        .putString(MedicationReminderWorker.EXTRA_DOSAGE, dosage)
+                        .putLong(MedicationReminderWorker.EXTRA_AT_MS, arm.fireAtMs)
+                        .putLong(MedicationReminderWorker.EXTRA_SCHEDULED_AT_MS, arm.scheduledAtMs)
+                        .build(),
+                ).addTag(SNOOZE_TAG)
+                .build()
+        WorkManager
+            .getInstance(context)
+            .enqueueUniqueWork(SNOOZE_WORK_PREFIX + medicationId, ExistingWorkPolicy.REPLACE, request)
+    }
+
+    /** Cancel a pending snooze for [medicationId] (a later Taken/Skipped won). */
+    fun cancelSnooze(
+        context: Context,
+        medicationId: String,
+    ) {
+        WorkManager.getInstance(context).cancelUniqueWork(SNOOZE_WORK_PREFIX + medicationId)
+    }
+
+    /** Cancel the whole schedule (reminders switched off), snoozes included. */
     fun cancel(context: Context) {
-        WorkManager.getInstance(context).cancelAllWorkByTag(TAG)
+        val workManager = WorkManager.getInstance(context)
+        workManager.cancelAllWorkByTag(TAG)
+        workManager.cancelAllWorkByTag(SNOOZE_TAG)
     }
 }
 

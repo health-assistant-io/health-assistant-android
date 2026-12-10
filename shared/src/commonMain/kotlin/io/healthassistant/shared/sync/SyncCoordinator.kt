@@ -74,6 +74,8 @@ class SyncCoordinator(
     }
 
     suspend fun drain(now: Long = clock.nowMs()): DrainResult {
+        // Reclaim claims stranded by a process death mid-send before claiming.
+        store.reclaimInFlight(now)
         val d = drainLane(OutboxLane.DEFAULT, groupSync = true, limit = config.defaultBatchSize, now)
         if (d.rateLimitedUntil != null) return d
         val l = drainLane(OutboxLane.LARGE, groupSync = false, limit = 1, now)

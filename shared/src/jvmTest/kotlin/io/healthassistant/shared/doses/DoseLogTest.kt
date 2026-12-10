@@ -2,7 +2,7 @@ package io.healthassistant.shared.doses
 
 import io.healthassistant.bridge.models.DoseEventCreateRequest
 import io.healthassistant.bridge.models.DoseEventStatus
-import io.healthassistant.shared.doses.notificationDoseId
+import io.healthassistant.shared.doses.doseClientUuid
 import io.healthassistant.shared.sync.InMemoryOutboxStore
 import io.healthassistant.shared.sync.MutationQueue
 import io.healthassistant.shared.sync.OutboxStatus
@@ -164,18 +164,79 @@ class DoseLogTest {
         }
 
     @Test
-    fun `notification action id is deterministic per medication dose and action`() {
-        val a = "dose-med-1-1765357200000-taken"
-        assertEquals(a, notificationDoseId("med-1", 1_765_357_200_000L, DoseAction.TAKEN))
-        assertEquals(a, notificationDoseId("med-1", 1_765_357_200_000L, DoseAction.TAKEN))
-        assertTrue(
-            notificationDoseId("med-1", 1_765_357_200_000L, DoseAction.SNOOZED) != a,
-        )
+    fun `the occurrence id is the same from every surface and stable`() {
+        val a = doseClientUuid("med-1", 1_765_357_200_000L)
+        assertEquals("dose-med-1-1765357200000", a)
+        assertEquals(a, doseClientUuid("med-1", 1_765_357_200_000L))
+        assertTrue(doseClientUuid("med-1", 1_765_357_200_000L) != doseClientUuid("med-1", 1_765_357_200_001L))
     }
+
+    @Test
+    fun `notification then sheet for the same occurrence is one row`() =
+        runBlocking {
+            val outbox = InMemoryOutboxStore()
+            val queue = MutationQueue(outbox, RecordingSender(SendResult.Success()), idGenerator = { "generated" }, clock = { 1L })
+            val store = InMemoryDoseRowStore()
+            val log = DoseLog(queue, store, idGenerator = { "generated" }, clock = { 1_000L })
+            val id = doseClientUuid("med-1", scheduled.toEpochMilliseconds())
+
+            // Notification first, then the detail sheet — same occurrence, same id.
+            log.record(conn, request(DoseAction.SNOOZED), clientUuid = id)
+            log.record(conn, request(DoseAction.SNOOZED), clientUuid = id)
+
+            assertEquals(1, store.all(conn).size)
+            assertEquals(1, outbox.snapshot().size)
+        }
+
+    @Test
+    fun `the local note is truncated to the server maximum`() {
+        val body =
+            decode(
+                DoseEventBodies.create(
+                    "client-note",
+                    request(DoseAction.TAKEN).copy(note = "x".repeat(2500)),
+                ),
+            )
+        assertEquals(DoseEventBodies.MAX_NOTE, body.note!!.length)
+    }
+
+    @Test
+    fun `enqueue happens before the local upsert so a crash cannot lose the dose`() =
+        runBlocking {
+            val outbox = InMemoryOutboxStore()
+            val queue = MutationQueue(outbox, RecordingSender(SendResult.Success()), idGenerator = { "generated" }, clock = { 1L })
+            var outboxHadItemAtUpsert = false
+            val store = OrderCheckingStore { id -> outboxHadItemAtUpsert = outbox.get(id) != null }
+            val log = DoseLog(queue, store, idGenerator = { "generated" }, clock = { 1_000L })
+
+            log.record(conn, request(DoseAction.TAKEN), clientUuid = "client-order")
+
+            assertTrue("the outbox item must exist before the row is mirrored", outboxHadItemAtUpsert)
+            assertEquals(true, outbox.get("client-order") != null)
+        }
+
+    @Test
+    fun `a queue write failure dead-letters the local row instead of dropping it`() =
+        runBlocking {
+            val failing = object : io.healthassistant.shared.sync.OutboxStore by InMemoryOutboxStore() {
+                override suspend fun enqueue(item: io.healthassistant.shared.sync.OutboxItem) {
+                    error("disk full")
+                }
+            }
+            val queue = MutationQueue(failing, RecordingSender(SendResult.Success()), idGenerator = { "generated" }, clock = { 1L })
+            val store = InMemoryDoseRowStore()
+            val log = DoseLog(queue, store, idGenerator = { "generated" }, clock = { 1_000L })
+
+            val row = log.record(conn, request(DoseAction.TAKEN), clientUuid = "client-fail")
+
+            assertEquals(DoseSyncState.DEAD_LETTER, row.syncState)
+            assertTrue(row.deadReason != null)
+            assertEquals(DoseSyncState.DEAD_LETTER, store.get(conn, "client-fail")!!.syncState)
+        }
 }
 
 /** Small in-memory store so the shared log is testable without Room. */
-private class InMemoryDoseRowStore : DoseRowStore {
+private open class InMemoryDoseRowStore : DoseRowStore {
     private val rows = LinkedHashMap<Pair<String, String>, LocalDoseRow>()
 
     override suspend fun upsert(row: LocalDoseRow) {
@@ -213,4 +274,14 @@ private class RecordingSender(
         path: String,
         body: ByteArray,
     ): SendResult = result
+}
+
+/** Asserts the outbox already holds the id when the local mirror is written. */
+private class OrderCheckingStore(
+    private val onUpsert: suspend (String) -> Unit,
+) : InMemoryDoseRowStore() {
+    override suspend fun upsert(row: LocalDoseRow) {
+        onUpsert(row.clientUuid)
+        super.upsert(row)
+    }
 }

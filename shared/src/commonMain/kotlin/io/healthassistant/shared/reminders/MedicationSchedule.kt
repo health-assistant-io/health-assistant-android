@@ -7,6 +7,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atTime
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -15,6 +16,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
 /** One local clock time a dose is due ([hour] 0–23, [minute] 0–59). */
@@ -234,6 +237,40 @@ object MedicationSchedules {
             for (dose in schedule.times) {
                 val instant = date.atTime(dose.hour, dose.minute).toInstant(zone)
                 if (instant > now) return NextDose(instant, date, dose)
+            }
+        }
+        return null
+    }
+
+    /**
+     * The **most recent** scheduled dose at or before [now] in [zone] — the dose
+     * that was due and is the one a detail-sheet action must target (W2.2 fix 2).
+     * Bounded to [lookback] (default 6 h) so the action is unavailable, rather
+     * than mislabelled, when the nearest dose is from a previous cycle. Returns
+     * `null` for PRN/unsupported/inactive schedules, outside the prescription
+     * window, or when no dose falls in `[now - lookback, now]`.
+     */
+    fun mostRecentDose(
+        now: Instant,
+        zone: TimeZone,
+        schedule: MedicationSchedule,
+        lookback: Duration = 6.hours,
+        horizonDays: Int = 7,
+    ): NextDose? {
+        if (!schedule.hasSchedule) return null
+        val floor = now - lookback
+        val today = now.toLocalDateTime(zone).date
+        val anchor = schedule.anchor
+        for (offset in 0..horizonDays) {
+            val date = today.minus(offset, DateTimeUnit.DAY)
+            if (schedule.start != null && date < schedule.start) return null
+            if (schedule.end != null && date > schedule.end) continue
+            if (!matches(schedule, date, anchor)) continue
+            for (dose in schedule.times.sortedDescending()) {
+                val instant = date.atTime(dose.hour, dose.minute).toInstant(zone)
+                if (instant > now) continue
+                if (instant < floor) return null
+                return NextDose(instant, date, dose)
             }
         }
         return null

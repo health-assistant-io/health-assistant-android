@@ -452,6 +452,8 @@
     <string name="dose_action_taken">Ελήφθη</string>
     <string name="dose_action_skipped">Παραλείφθηκε</string>
     <string name="dose_action_snooze">Αναβολή</string>
+    <string name="dose_action_failed_title">Η δόση δεν αποθηκεύτηκε</string>
+    <string name="dose_action_failed_body">Η ενέργεια δόσης δεν αποθηκεύτηκε. Ανοίξτε την εφαρμογή για επανάληψη.</string>
 
     <string name="allergies_title">Αλλεργίες</string>
     <string name="allergies_empty">Καμία καταγεγραμμένη αλλεργία.</string>
