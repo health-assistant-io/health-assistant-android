@@ -84,6 +84,7 @@
     <string name="onboarding_subtitle">Σκανάρει τον κωδικό QR από την οθόνη του bridge της εγκατάστασής σας ή επικολλήστε τον κωδικό σύνδεσης.</string>
     <string name="onboarding_reassurance">Τα δεδομένα σας μένουν στον δικό σας διακομιστή — δεν αποστέλλονται πουθενά αλλού.</string>
     <string name="onboarding_scan">Σάρωση κωδικού QR</string>
+    <string name="onboarding_scan_prompt">Σαρώστε τον κωδικό QR στην οθόνη του bridge του διακομιστή σας</string>
     <string name="onboarding_connecting">Σύνδεση…</string>
     <string name="onboarding_or">Ή</string>
     <string name="onboarding_connection_code_label">Κωδικός σύνδεσης</string>

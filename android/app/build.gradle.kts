@@ -100,7 +100,7 @@ dependencies {
     implementation(libs.koin.androidx.compose)
     implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.work.runtime.ktx)
-    implementation(libs.gms.code.scanner)
+    implementation(libs.zxing.android.embedded)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.health.connect)
     implementation(libs.androidx.datastore.preferences)

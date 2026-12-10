@@ -46,7 +46,7 @@ data class OnboardingUiState(
  * the whole form — including a half-typed manual connection — survives
  * process death and config changes.
  *
- * The Android touchpoints stay outside: QR scanning (GmsBarcodeScanning,
+ * The Android touchpoints stay outside: QR scanning (ZXing ScanContract,
  * needs an Activity) is launched by the host, which feeds results back via
  * [onScanResult] / [onScanFailed]; the connect flow (probe + credential
  * store, owned by AppRoot) is injected as the [connect] callback. The

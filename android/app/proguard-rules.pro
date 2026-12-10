@@ -72,16 +72,6 @@
 -dontwarn io.noties.markwon.**
 -dontwarn org.commonmark.**
 
-# --- GMS code scanner / ML Kit barcode (QR onboarding) ---
-# The scanner boots through the Firebase-component runtime (MlKitContext ->
-# ComponentRuntime.get(SharedPrefManager.class)); with R8 on, that component
-# never registers and tapping "Scan QR code" NPEs inside
-# gms.internal.mlkit_code_scanner.zzny.<init> (getClass() on the null
-# SharedPrefManager). Keep the whole ML Kit surface.
--keep class com.google.mlkit.** { *; }
--keep class com.google.android.gms.internal.mlkit_common.** { *; }
--keep class com.google.android.gms.internal.mlkit_code_scanner.** { *; }
-
 # --- SQLCipher (Phase C — encrypted Room DBs) ---
 # libsqlcipher.so's JNI_OnLoad resolves the database classes by NAME via
 # JNI FindClass (register_android_database_*) — if R8 renames them the load
