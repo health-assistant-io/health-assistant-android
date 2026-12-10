@@ -96,6 +96,13 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.HealthAssistant">
+
+        <!-- journeyapps:zxing-android-embedded hardcodes sensorLandscape on its
+             capture activity; the scanner must follow the device. -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="unspecified"
+            tools:replace="android:screenOrientation" />
         <!-- WorkManager expedited foreground service (Android 14+ foregroundServiceType). -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
