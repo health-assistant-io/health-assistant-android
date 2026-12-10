@@ -28,10 +28,11 @@ data class SyncOutcome(
     val duplicateCount: Int get() = possibleDuplicates.sumOf { it.count }
     val isEmpty: Boolean get() = rejected.isEmpty() && mappingGaps.isEmpty() && possibleDuplicates.isEmpty()
 
-    /** Counts a metric code's rejected + unmapped rows (the "unsupported by the
-     *  server" reason on the data-quality screen). */
-    fun unsupportedFor(code: String?): Int =
-        (rejected + mappingGaps).filter { it.code == code }.sumOf { it.count }
+    /** Rows with no catalog mapping for [code] ("not recognised by the server"). */
+    fun mappingGapFor(code: String?): Int = mappingGaps.filter { it.code == code }.sumOf { it.count }
+
+    /** Rows the server rejected for [code] (a validation failure — not a catalog gap). */
+    fun rejectedFor(code: String?): Int = rejected.filter { it.code == code }.sumOf { it.count }
 
     fun duplicatesFor(code: String?): Int = possibleDuplicates.filter { it.code == code }.sumOf { it.count }
 

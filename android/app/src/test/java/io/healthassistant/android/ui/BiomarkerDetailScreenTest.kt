@@ -32,6 +32,7 @@ class BiomarkerDetailScreenTest {
         selectedRange: ChartRange = ChartRange.ONE_WEEK,
         onSelectRange: (ChartRange) -> Unit = {},
         onRetry: () -> Unit = {},
+        onOpenGlucose: (() -> Unit)? = null,
     ) {
         composeRule.setContent {
             BiomarkerDetailScreen(
@@ -43,6 +44,7 @@ class BiomarkerDetailScreenTest {
                 selectedRange = selectedRange,
                 onSelectRange = onSelectRange,
                 onRetry = onRetry,
+                onOpenGlucose = onOpenGlucose,
                 onBack = {},
             )
         }
@@ -77,6 +79,20 @@ class BiomarkerDetailScreenTest {
         composeRule.onNodeWithTag("detail_skeleton").assertIsDisplayed()
         composeRule.onNodeWithTag("chart_skeleton").assertIsDisplayed()
         composeRule.onNodeWithTag("biomarker_chart").assertDoesNotExist()
+    }
+
+    @Test
+    fun glucose_entry_is_only_shown_when_the_route_offers_it() {
+        screen(InsightsUiState.Loading)
+        composeRule.onNodeWithText("Open daily glucose curve").assertDoesNotExist()
+    }
+
+    @Test
+    fun glucose_entry_opens_the_cgm_view_when_present() {
+        var opened = false
+        screen(InsightsUiState.Loading, onOpenGlucose = { opened = true })
+        composeRule.onNodeWithText("Open daily glucose curve").performClick()
+        assertTrue(opened)
     }
 
     @Test

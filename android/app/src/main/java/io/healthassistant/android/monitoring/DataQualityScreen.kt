@@ -100,10 +100,14 @@ private fun SourceQualityCard(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(source.displayName, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    availabilityLabel(source.availability),
+                    if (source.kind == SourceKind.HEALTH_CONNECT) {
+                        availabilityLabel(source.availability)
+                    } else {
+                        stringResource(R.string.data_quality_local_source)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color =
-                        if (source.availability == HcAvailability.AVAILABLE) {
+                        if (source.kind != SourceKind.HEALTH_CONNECT || source.availability == HcAvailability.AVAILABLE) {
                             MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.error
@@ -111,8 +115,10 @@ private fun SourceQualityCard(
                 )
             }
             Spacer(Modifier.height(6.dp))
-            CoverageLine(source)
-            Spacer(Modifier.height(4.dp))
+            if (source.kind == SourceKind.HEALTH_CONNECT) {
+                CoverageLine(source)
+                Spacer(Modifier.height(4.dp))
+            }
             Text(
                 source.lastSampleAtMs?.let { stringResource(R.string.data_quality_last_sample, relativeTimeMillis(it)) }
                     ?: stringResource(R.string.data_quality_no_sample_yet),
@@ -122,6 +128,14 @@ private fun SourceQualityCard(
 
             Spacer(Modifier.height(12.dp))
             CountersRow(source, nowMs)
+            if (source.metrics.isEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.data_quality_source_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+            }
             if (source.rejected > 0 || source.mappingGaps > 0 || source.possibleDuplicates > 0) {
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider()
@@ -133,12 +147,15 @@ private fun SourceQualityCard(
                     modifier = Modifier.semantics { heading() },
                 )
                 Spacer(Modifier.height(4.dp))
-                if (source.rejected > 0 || source.mappingGaps > 0) {
+                if (source.mappingGaps > 0) {
                     Text(
-                        stringResource(
-                            R.string.data_quality_server_unsupported,
-                            source.rejected + source.mappingGaps,
-                        ),
+                        stringResource(R.string.data_quality_server_unsupported, source.mappingGaps),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                if (source.rejected > 0) {
+                    Text(
+                        stringResource(R.string.data_quality_server_rejected, source.rejected),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }

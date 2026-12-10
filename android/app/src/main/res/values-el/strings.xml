@@ -288,7 +288,9 @@
     <!-- ============================================================ -->
     <string name="sync_outcome_heading">Αναφορά διακομιστή</string>
     <string name="sync_outcome_duplicates">%1$d μετρήσεις μπορεί να αντιγράφουν υπάρχον αποτέλεσμα. Δεν απορρίφθηκαν.</string>
-    <string name="sync_outcome_unsupported">%1$d μετρήσεις δεν αποθηκεύτηκαν επειδή ο διακομιστής δεν αναγνωρίζει ακόμη τη μέτρηση.</string>
+    <string name="sync_outcome_mapping_gaps">%1$d μετρήσεις δεν αποθηκεύτηκαν επειδή ο διακομιστής δεν αναγνωρίζει τη μέτρηση.</string>
+    <string name="sync_outcome_rejected">%1$d μετρήσεις δεν αποθηκεύτηκαν — ο διακομιστής τις απέρριψε κατά την επικύρωση.</string>
+    <string name="sync_outcome_dismiss">Απόκρυψη</string>
 
     <string name="data_quality_title">Ποιότητα δεδομένων</string>
     <string name="data_quality_intro">Τι έφτασε, τι λείπει και γιατί. Μόνο μετρητές — δεν εμφανίζονται τιμές υγείας ή ονόματα.</string>
@@ -301,13 +303,16 @@
     <string name="data_quality_coverage_install">Ιστορικό μόνο από την εγκατάσταση (όριο 30 ημερών του Health Connect)</string>
     <string name="data_quality_counters">%1$d μετρήσεις με δεδομένα · %2$d σε αναμονή · %3$d κενά</string>
     <string name="data_quality_server_heading">Αναφορά διακομιστή</string>
-    <string name="data_quality_server_unsupported">%1$d μετρήσεις δεν αποθηκεύτηκαν — ο διακομιστής δεν αναγνωρίζει ακόμη αυτή τη μέτρηση.</string>
+    <string name="data_quality_server_unsupported">%1$d μετρήσεις δεν αποθηκεύτηκαν επειδή ο διακομιστής δεν αναγνωρίζει τη μέτρηση.</string>
+    <string name="data_quality_server_rejected">%1$d μετρήσεις δεν αποθηκεύτηκαν — ο διακομιστής τις απέρριψε κατά την επικύρωση.</string>
     <string name="data_quality_server_duplicates">%1$d μετρήσεις μπορεί να αντιγράφουν υπάρχον αποτέλεσμα. Καμία δεν απορρίφθηκε.</string>
     <string name="data_quality_why_heading">Γιατί μια μέτρηση είναι κενή</string>
     <string name="data_quality_gaps_heading">Κενά</string>
     <string name="data_quality_gap_no_sample">%1$s — δεν καταγράφηκε δείγμα</string>
     <string name="data_quality_gap_days">%1$s — τελευταίο δείγμα %2$s</string>
     <string name="data_quality_no_gaps">Δεν υπάρχουν κενά στις μετρήσεις που εμφανίζονται.</string>
+    <string name="data_quality_local_source">Σε αυτή τη συσκευή</string>
+    <string name="data_quality_source_empty">Δεν υπάρχουν μετρήσεις από αυτή την πηγή ακόμη.</string>
     <string name="data_quality_reason_no_provider_title">Καμία πηγή</string>
     <string name="data_quality_reason_no_provider_body">Το Health Connect δεν είναι εγκατεστημένο ή διαθέσιμο σε αυτή τη συσκευή.</string>
     <string name="data_quality_reason_update_required_title">Απαιτείται ενημέρωση</string>
@@ -320,6 +325,8 @@
     <string name="data_quality_reason_backfill_body">Η εισαγωγή ιστορικού δεν έχει φτάσει ακόμη σε αυτή την περίοδο.</string>
     <string name="data_quality_reason_server_title">Μη υποστηριζόμενο από τον διακομιστή</string>
     <string name="data_quality_reason_server_body">Ο διακομιστής ανέφερε ότι δεν υπάρχει αντιστοίχιση καταλόγου για αυτή τη μέτρηση. Παραμένει εκτός του φακέλου σας μέχρι να υποστηριχθεί.</string>
+    <string name="data_quality_reason_rejected_title">Απορρίφθηκε από τον διακομιστή</string>
+    <string name="data_quality_reason_rejected_body">Ο διακομιστής απέρριψε αυτές τις μετρήσεις κατά την επικύρωση. Ελέγξτε τα δεδομένα της πηγής ή τα αρχεία του διακομιστή.</string>
     <string name="data_quality_reason_no_readings_title">Καμία μέτρηση</string>
     <string name="data_quality_reason_no_readings_body">Δεν έχει φτάσει τίποτα για αυτή τη μέτρηση ακόμη. Θα εμφανιστεί μετά τον επόμενο συγχρονισμό.</string>
 

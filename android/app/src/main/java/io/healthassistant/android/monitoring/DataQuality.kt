@@ -8,6 +8,25 @@ import io.healthassistant.shared.source.HcErrorClass
 import io.healthassistant.shared.source.HcTypeHealth
 import io.healthassistant.shared.sync.SyncOutcome
 
+/** The kind of registered source; the Health Connect availability matrix only
+ *  applies to [HEALTH_CONNECT]. Manual entry is on-device and never has a
+ *  provider/permission/backfill state. */
+enum class SourceKind {
+    HEALTH_CONNECT,
+    MANUAL,
+    OTHER,
+    ;
+
+    companion object {
+        fun fromId(sourceId: String): SourceKind =
+            when (sourceId) {
+                "health_connect" -> HEALTH_CONNECT
+                "manual" -> MANUAL
+                else -> OTHER
+            }
+    }
+}
+
 /** Why a metric has no readings. The first three come from the W1.1
  *  availability states; the rest reuse W1.2/W1.3 settings and the W1.0a
  *  `/sync` counters — this is not a second availability model. */
@@ -18,6 +37,7 @@ enum class EmptyReason {
     SOURCE_OFF,
     BACKFILL_PENDING,
     SERVER_UNSUPPORTED,
+    SERVER_REJECTED,
     NO_READINGS,
 }
 
@@ -42,6 +62,8 @@ fun emptyReasonCopy(reason: EmptyReason): ReasonCopy =
             ReasonCopy(R.string.data_quality_reason_backfill_title, R.string.data_quality_reason_backfill_body)
         EmptyReason.SERVER_UNSUPPORTED ->
             ReasonCopy(R.string.data_quality_reason_server_title, R.string.data_quality_reason_server_body)
+        EmptyReason.SERVER_REJECTED ->
+            ReasonCopy(R.string.data_quality_reason_rejected_title, R.string.data_quality_reason_rejected_body)
         EmptyReason.NO_READINGS ->
             ReasonCopy(R.string.data_quality_reason_no_readings_title, R.string.data_quality_reason_no_readings_body)
     }
@@ -53,7 +75,8 @@ data class MetricQuality(
     val totalSynced: Int?,
     val lastSampleAtMs: Long?,
     val emptyReason: EmptyReason?,
-    val serverUnsupported: Int,
+    val mappingGaps: Int,
+    val rejected: Int,
     val possibleDuplicates: Int,
 )
 
@@ -61,6 +84,7 @@ data class MetricQuality(
 data class SourceQuality(
     val sourceId: String,
     val displayName: String,
+    val kind: SourceKind,
     val availability: HcAvailability,
     val sourceEnabled: Boolean,
     val coverageFromMs: Long?,
@@ -83,33 +107,39 @@ data class DataQualityState(
 
 private const val GAP_THRESHOLD_MS = 2L * 24 * 60 * 60 * 1000
 
-/** A metric that has synced before but whose newest sample is old (or was never
- *  stamped) is a visible gap rather than a silent quiet period. */
+/** A metric that has synced before and whose newest sample is old is a visible
+ *  gap. A null last sample means "unknown" (data written before samples were
+ *  stamped), never a gap. */
 fun MetricQuality.isGap(nowMs: Long = System.currentTimeMillis()): Boolean {
     if (!enabled) return false
     val total = totalSynced ?: return false
     if (total <= 0) return false
-    val last = lastSampleAtMs ?: return true
+    val last = lastSampleAtMs ?: return false
     return nowMs - last > GAP_THRESHOLD_MS
 }
 
-/** Pure reason selection: source availability first, then the per-type grant,
- *  then settings/backfill, then the server's unmapped/rejected counters. A
+/** Pure reason selection. Manual/other sources never inherit the Health Connect
+ *  availability, permission or backfill state; they are simply "no readings"
+ *  until data arrives. For Health Connect the order is: availability → source/
+ *  type off → permission → catalog gap → validation rejection → backfill. A
  *  metric with data (a positive synced count or a last sample) is not empty;
  *  an unknown total (`null`) is treated like zero, never like data. */
 fun emptyReasonFor(
+    kind: SourceKind,
     availability: HcAvailability,
     sourceEnabled: Boolean,
     typeEnabled: Boolean,
     permissionGranted: Boolean?,
     lastErrorClass: HcErrorClass?,
     backfillPending: Boolean,
-    serverUnsupported: Int,
+    mappingGaps: Int,
+    rejected: Int,
     totalSynced: Int?,
     lastSampleAtMs: Long?,
 ): EmptyReason? {
     val hasData = (totalSynced ?: 0) > 0 || lastSampleAtMs != null
     if (hasData) return null
+    if (kind != SourceKind.HEALTH_CONNECT) return EmptyReason.NO_READINGS
     return when {
         availability == HcAvailability.NO_PROVIDER -> EmptyReason.NO_PROVIDER
         availability == HcAvailability.UPDATE_REQUIRED -> EmptyReason.UPDATE_REQUIRED
@@ -117,14 +147,16 @@ fun emptyReasonFor(
         availability == HcAvailability.PERMISSION_DENIED ||
             permissionGranted == false ||
             lastErrorClass == HcErrorClass.PERMISSION -> EmptyReason.PERMISSION_DENIED
-        serverUnsupported > 0 -> EmptyReason.SERVER_UNSUPPORTED
+        mappingGaps > 0 -> EmptyReason.SERVER_UNSUPPORTED
+        rejected > 0 -> EmptyReason.SERVER_REJECTED
         backfillPending -> EmptyReason.BACKFILL_PENDING
         else -> EmptyReason.NO_READINGS
     }
 }
 
 /** Build the data-quality screen state from the sync snapshot + settings. Pure,
- *  so a JVM test covers the selection with 0/unknown totals. */
+ *  so a JVM test covers the selection with 0/unknown totals and multiple
+ *  sources. */
 fun buildDataQuality(
     monitor: SyncMonitor,
     settings: SyncSettings,
@@ -133,16 +165,22 @@ fun buildDataQuality(
     val outcome = monitor.lastOutcome ?: SyncOutcome()
     val sources =
         monitor.sources.map { source ->
-            val backfillPending = settings.historyImportFromMs != null
+            val kind = SourceKind.fromId(source.sourceId)
+            val backfillPending = kind == SourceKind.HEALTH_CONNECT && settings.historyImportFromMs != null
             val metrics =
                 HcType.entries
                     .filter { type ->
-                        type in settings.enabledTypes ||
-                            (source.totalSyncedPerType[type] ?: 0) > 0 ||
-                            source.lastSampleAt[type] != null
+                        if (kind == SourceKind.HEALTH_CONNECT) {
+                            type in settings.enabledTypes ||
+                                (source.totalSyncedPerType[type] ?: 0) > 0 ||
+                                source.lastSampleAt[type] != null
+                        } else {
+                            (source.totalSyncedPerType[type] ?: 0) > 0 || source.lastSampleAt[type] != null
+                        }
                     }.map { type ->
                         val health: HcTypeHealth? = source.typeHealth[type]
-                        val unsupported = outcome.unsupportedFor(type.code)
+                        val mappingGaps = outcome.mappingGapFor(type.code)
+                        val rejected = outcome.rejectedFor(type.code)
                         MetricQuality(
                             type = type,
                             enabled = type in settings.enabledTypes,
@@ -150,27 +188,31 @@ fun buildDataQuality(
                             lastSampleAtMs = source.lastSampleAt[type],
                             emptyReason =
                                 emptyReasonFor(
+                                    kind = kind,
                                     availability = source.availability,
                                     sourceEnabled = settings.sourceEnabled[source.sourceId] != false,
                                     typeEnabled = type in settings.enabledTypes,
                                     permissionGranted = health?.permissionGranted,
                                     lastErrorClass = health?.lastErrorClass,
                                     backfillPending = backfillPending,
-                                    serverUnsupported = unsupported,
+                                    mappingGaps = mappingGaps,
+                                    rejected = rejected,
                                     totalSynced = source.totalSyncedPerType[type],
                                     lastSampleAtMs = source.lastSampleAt[type],
                                 ),
-                            serverUnsupported = unsupported,
+                            mappingGaps = mappingGaps,
+                            rejected = rejected,
                             possibleDuplicates = outcome.duplicatesFor(type.code),
                         )
                     }
             SourceQuality(
                 sourceId = source.sourceId,
                 displayName = source.displayName,
+                kind = kind,
                 availability = source.availability,
                 sourceEnabled = settings.sourceEnabled[source.sourceId] != false,
-                coverageFromMs = settings.historyCoverageFromMs,
-                coveragePendingFromMs = settings.historyImportFromMs,
+                coverageFromMs = settings.historyCoverageFromMs.takeIf { kind == SourceKind.HEALTH_CONNECT },
+                coveragePendingFromMs = settings.historyImportFromMs.takeIf { kind == SourceKind.HEALTH_CONNECT },
                 metrics = metrics,
                 rejected = outcome.rejectedCount,
                 mappingGaps = outcome.mappingGapCount,
@@ -186,12 +228,14 @@ fun buildDataQuality(
 fun syncWarning(outcome: SyncOutcome?): SyncWarning? {
     if (outcome == null) return null
     val duplicates = outcome.duplicateCount
-    val unsupported = outcome.rejectedCount + outcome.mappingGapCount
-    if (duplicates == 0 && unsupported == 0) return null
-    return SyncWarning(duplicates = duplicates, unsupported = unsupported)
+    val mappingGaps = outcome.mappingGapCount
+    val rejected = outcome.rejectedCount
+    if (duplicates == 0 && mappingGaps == 0 && rejected == 0) return null
+    return SyncWarning(duplicates = duplicates, mappingGaps = mappingGaps, rejected = rejected)
 }
 
 data class SyncWarning(
     val duplicates: Int,
-    val unsupported: Int,
+    val mappingGaps: Int,
+    val rejected: Int,
 )

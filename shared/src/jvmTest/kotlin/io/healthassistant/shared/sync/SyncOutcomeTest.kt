@@ -23,8 +23,9 @@ class SyncOutcomeTest {
         assertEquals(2, outcome.rejectedCount)
         assertEquals(1, outcome.mappingGapCount)
         assertEquals(4, outcome.duplicateCount)
-        assertEquals(2, outcome.unsupportedFor("8867-4"))
-        assertEquals(1, outcome.unsupportedFor("ha-exam"))
+        assertEquals(2, outcome.rejectedFor("8867-4"))
+        assertEquals(1, outcome.mappingGapFor("ha-exam"))
+        assertEquals(0, outcome.mappingGapFor("8867-4"))
         assertEquals(4, outcome.duplicatesFor(null))
     }
 

@@ -2,6 +2,7 @@ package io.healthassistant.android.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import io.healthassistant.shared.data.ObservationPoint
@@ -61,6 +62,11 @@ class GlucoseScreenTest {
         composeRule.onNodeWithTag("glucose_chart").assertIsDisplayed()
         composeRule.onNodeWithTag("cgm_tir_notice").assertIsDisplayed()
         composeRule.onNodeWithText("Time in range needs server analytics").assertIsDisplayed()
+        assertEquals(
+            "the CGM view must not render a percentage-in-range value",
+            0,
+            composeRule.onAllNodesWithText("%", substring = true).fetchSemanticsNodes().size,
+        )
     }
 
     @Test

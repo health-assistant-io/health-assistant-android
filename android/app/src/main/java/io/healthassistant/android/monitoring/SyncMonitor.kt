@@ -97,8 +97,11 @@ data class SyncMonitor(
     val latestReadings: Map<HcType, RawSample> = emptyMap(),
     /** Human-readable label of the date range currently being read, or null. */
     val readingWindow: String? = null,
-    /** Counters from the most recent `/sync` pass (cleared when a new pass starts). */
+    /** Counters from the most recent non-zero `/sync` pass, persisted until the
+     *  user acknowledges them or a newer non-zero outcome replaces them. */
     val lastOutcome: SyncOutcome? = null,
+    /** When [lastOutcome] was recorded (epoch ms), or null. */
+    val lastOutcomeAtMs: Long? = null,
 )
 
 /**

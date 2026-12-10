@@ -264,23 +264,29 @@ budget). The `HealthDataSource` contract is documented in
 ## Data quality and CGM (W1.5)
 
 `SyncMonitorRepository` persists the newest sample instant per type, the source's
-named `HcAvailability`, and the last `/sync` ingest counters. The `/sync` outcome
-is decoded in `BridgeSyncSender` (via `BridgeClient.requestText`) into
-`SyncOutcome`; the coordinator hands each batch to `onSyncOutcome`, and the
-repository merges the `rejected` / `mapping_gaps` / `possible_duplicates`
-counters. An old core without the fields decodes to an empty outcome.
+named `HcAvailability`, and the last non-zero `/sync` ingest counters (with a
+timestamp). The `/sync` outcome is decoded in `BridgeSyncSender` (via
+`BridgeClient.requestText`) into `SyncOutcome`; the coordinator hands each batch
+to `onSyncOutcome`, and the repository merges the batches of one pass while a
+newer non-zero pass replaces the previous warning. An old core without the
+fields decodes to an empty outcome.
 
 Sync › **Data quality** renders per-source coverage, last sample, gaps, and the
 empty reason for each enabled metric. `emptyReasonFor` is the single reason
 selector, in priority order: `HcAvailability` (no provider / update required) →
-source/type off → per-type permission (W1.3) → server `mapping_gaps`/`rejected`
-→ history backfill pending → no readings. It never invents a fifth availability
-state, and it treats an unknown total like zero, never like data. The screen is
-counters only: no values and no server-supplied names.
+source/type off → per-type permission (W1.3) → `mapping_gaps` (not recognised by
+the server) → `rejected` (failed validation) → history backfill pending → no
+readings. Manual Entry is a separate `SourceKind`: it never inherits Health
+Connect availability, permission or backfill state and is simply "no readings"
+until data arrives; the import window applies only to Health Connect. It never
+invents a fifth availability state, it treats an unknown total like zero (never
+like data), and a null last-sample stamp means "unknown", not a gap. The screen
+is counters only: no values and no server-supplied names.
 
-`possible_duplicates` is a visible warning on the Sync result ("this may
-duplicate an existing result") and a count on Data quality; it is never a silent
-drop.
+`possible_duplicates` is a persisted warning on the Sync result ("this may
+duplicate an existing result") with a Dismiss action and a count on Data quality;
+it is never a silent drop. `rejected` and `mapping_gaps` are shown separately —
+a rejection is a validation failure, not a catalog gap.
 
 **CGM stays read-only (H5/H12).** The glucose biomarker detail links to
 `GlucoseScreen`, which plots one day of stored readings through the existing

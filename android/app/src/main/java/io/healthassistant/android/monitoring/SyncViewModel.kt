@@ -91,6 +91,10 @@ class SyncViewModel(
         viewModelScope.launch { repository.clearOutbox() }
     }
 
+    fun dismissOutcome() {
+        viewModelScope.launch { repository.acknowledgeOutcome() }
+    }
+
     companion object {
         fun factory(
             repository: SyncMonitorRepository,

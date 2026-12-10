@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.Json
 
 private val Context.syncMonitorDataStore: DataStore<Preferences> by preferencesDataStore(name = "ha_sync_monitor")
 
@@ -44,6 +45,10 @@ class SyncMonitorRepository(
     private val store = context.applicationContext.syncMonitorDataStore
     private val _monitor = MutableStateFlow(SyncMonitor())
     val monitor: StateFlow<SyncMonitor> = _monitor.asStateFlow()
+
+    /** True until the first non-zero outcome of the current pass; the first one
+     *  replaces the previous pass's warning, later batches merge into it. */
+    private var outcomePassStarted = true
 
     init {
         _monitor.value =
@@ -76,7 +81,24 @@ class SyncMonitorRepository(
                     reason = it.deadReason,
                 )
             }
-        update { it.copy(outboxPending = pending, outboxDeadLettered = deadCount, deadLetters = deadSummaries) }
+        val prefs = store.data.first()
+        val persistedOutcome =
+            if (_monitor.value.lastOutcome == null) {
+                prefs[lastOutcomeKey]?.let { text ->
+                    runCatching { json.decodeFromString(SyncOutcome.serializer(), text) }.getOrNull()
+                }
+            } else {
+                _monitor.value.lastOutcome
+            }
+        update {
+            it.copy(
+                outboxPending = pending,
+                outboxDeadLettered = deadCount,
+                deadLetters = deadSummaries,
+                lastOutcome = persistedOutcome,
+                lastOutcomeAtMs = if (it.lastOutcome == null) prefs[lastOutcomeAtKey] else it.lastOutcomeAtMs,
+            )
+        }
     }
 
     /**
@@ -109,20 +131,34 @@ class SyncMonitorRepository(
                 }
             }
         persistCounts(sources, prefs)
-        update {
-            it.copy(
-                sources = sources,
-                lastOutcome = if (status is SyncStatus.Reading || status is SyncStatus.Syncing) null else it.lastOutcome,
-            )
-        }
+        if (status is SyncStatus.Reading || status is SyncStatus.Syncing) outcomePassStarted = true
+        update { it.copy(sources = sources) }
     }
 
-    /** Record the server's `/sync` ingest counters for the current pass. A pass
-     *  can send several batches, so counters merge. */
-    fun recordSyncOutcome(outcome: SyncOutcome) {
-        update { monitor ->
-            monitor.copy(lastOutcome = monitor.lastOutcome?.plus(outcome) ?: outcome)
+    /** Persist the server's non-zero `/sync` ingest counters. A pass can send
+     *  several batches, so its batches merge; the first non-zero outcome of a
+     *  newer pass replaces the stored warning. An all-zero outcome never erases
+     *  a warning the user has not acknowledged yet. */
+    suspend fun recordSyncOutcome(outcome: SyncOutcome) {
+        if (outcome.isEmpty) return
+        val now = System.currentTimeMillis()
+        val previous = _monitor.value.lastOutcome
+        val merged = if (outcomePassStarted || previous == null) outcome else previous.plus(outcome)
+        outcomePassStarted = false
+        store.edit { prefs ->
+            prefs[lastOutcomeKey] = json.encodeToString(SyncOutcome.serializer(), merged)
+            prefs[lastOutcomeAtKey] = now
         }
+        update { it.copy(lastOutcome = merged, lastOutcomeAtMs = now) }
+    }
+
+    /** The user acknowledged the server report: stop showing it. */
+    suspend fun acknowledgeOutcome() {
+        store.edit { prefs ->
+            prefs.remove(lastOutcomeKey)
+            prefs.remove(lastOutcomeAtKey)
+        }
+        update { it.copy(lastOutcome = null, lastOutcomeAtMs = null) }
     }
 
     /** Persist the per-type read health from one read pass, merging with the
@@ -492,6 +528,9 @@ class SyncMonitorRepository(
 
     private companion object {
         const val DEAD_PREVIEW_LIMIT = 100
+        val lastOutcomeKey = stringPreferencesKey("last_sync_outcome")
+        val lastOutcomeAtKey = longPreferencesKey("last_sync_outcome_at")
+        val json = Json { ignoreUnknownKeys = true }
     }
 }
 

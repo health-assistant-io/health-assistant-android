@@ -86,6 +86,7 @@ fun SyncRoute(
         onBuildDiagnostics = { DiagnosticsBundleBuilder.build(diagnosticsEnvironment, state.monitor) },
         onShareDiagnostics = { shareDiagnostics(context, it) },
         onOpenDataQuality = onOpenDataQuality,
+        onDismissOutcome = vm::dismissOutcome,
         onBack = onBack,
         historyCoverageFromMs = settings.historyCoverageFromMs,
         historyImportPending = settings.historyImportFromMs != null,

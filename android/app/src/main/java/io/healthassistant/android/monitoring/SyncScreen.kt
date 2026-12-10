@@ -55,6 +55,7 @@ fun SyncScreen(
     onBuildDiagnostics: (() -> String)? = null,
     onShareDiagnostics: (String) -> Unit = {},
     onOpenDataQuality: (() -> Unit)? = null,
+    onDismissOutcome: (() -> Unit)? = null,
     onBack: () -> Unit,
     historyCoverageFromMs: Long? = null,
     historyImportPending: Boolean = false,
@@ -142,7 +143,7 @@ fun SyncScreen(
 
             syncWarning(monitor.lastOutcome)?.let { warning ->
                 Spacer(Modifier.height(12.dp))
-                SyncOutcomeWarning(warning)
+                SyncOutcomeWarning(warning, onDismissOutcome)
             }
 
             Spacer(Modifier.height(8.dp))
@@ -223,7 +224,10 @@ fun SyncScreen(
 }
 
 @Composable
-private fun SyncOutcomeWarning(warning: SyncWarning) {
+private fun SyncOutcomeWarning(
+    warning: SyncWarning,
+    onDismiss: (() -> Unit)?,
+) {
     Card(Modifier.fillMaxWidth().testTag("sync_outcome_warning")) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text(
@@ -239,12 +243,22 @@ private fun SyncOutcomeWarning(warning: SyncWarning) {
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            if (warning.unsupported > 0) {
+            if (warning.mappingGaps > 0) {
                 Text(
-                    stringResource(R.string.sync_outcome_unsupported, warning.unsupported),
+                    stringResource(R.string.sync_outcome_mapping_gaps, warning.mappingGaps),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
+            }
+            if (warning.rejected > 0) {
+                Text(
+                    stringResource(R.string.sync_outcome_rejected, warning.rejected),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            onDismiss?.let { dismiss ->
+                TextButton(onClick = dismiss) { Text(stringResource(R.string.sync_outcome_dismiss)) }
             }
         }
     }

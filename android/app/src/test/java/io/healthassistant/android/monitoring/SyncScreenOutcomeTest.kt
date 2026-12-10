@@ -23,6 +23,7 @@ class SyncScreenOutcomeTest {
     private fun screen(
         outcome: SyncOutcome?,
         onOpenDataQuality: (() -> Unit)? = null,
+        onDismissOutcome: (() -> Unit)? = null,
     ) {
         composeRule.setContent {
             SyncScreen(
@@ -30,6 +31,7 @@ class SyncScreenOutcomeTest {
                 onSyncNow = {},
                 onViewFailed = {},
                 onOpenDataQuality = onOpenDataQuality,
+                onDismissOutcome = onDismissOutcome,
                 onBack = {},
             )
         }
@@ -49,9 +51,24 @@ class SyncScreenOutcomeTest {
     }
 
     @Test
-    fun `an unmapped metric is reported as not stored`() {
+    fun `an unmapped metric is reported as not recognised`() {
         screen(SyncOutcome(mappingGaps = listOf(OutcomeCount("ha-power", 3))))
-        composeRule.onNodeWithText("were not stored", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("doesn't recognise the metric", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a validation rejection is reported separately`() {
+        screen(SyncOutcome(rejected = listOf(OutcomeCount("8867-4", 2))))
+        composeRule.onNodeWithText("rejected them during validation", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("doesn't recognise", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the warning can be acknowledged`() {
+        var dismissed = false
+        screen(SyncOutcome(possibleDuplicates = listOf(OutcomeCount(null, 1))), onDismissOutcome = { dismissed = true })
+        composeRule.onNodeWithText("Dismiss").performClick()
+        assertTrue(dismissed)
     }
 
     @Test

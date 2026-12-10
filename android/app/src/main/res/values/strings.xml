@@ -347,7 +347,9 @@
     <!-- ============================================================ -->
     <string name="sync_outcome_heading">Server report</string>
     <string name="sync_outcome_duplicates">%1$d readings may duplicate an existing result. They were not dropped.</string>
-    <string name="sync_outcome_unsupported">%1$d readings were not stored because the server doesn\'t recognise the metric yet.</string>
+    <string name="sync_outcome_mapping_gaps">%1$d readings were not stored because the server doesn\'t recognise the metric.</string>
+    <string name="sync_outcome_rejected">%1$d readings were not stored — the server rejected them during validation.</string>
+    <string name="sync_outcome_dismiss">Dismiss</string>
 
     <string name="data_quality_title">Data quality</string>
     <string name="data_quality_intro">What arrived, what is missing and why. Counters only — no health values or names are shown here.</string>
@@ -360,13 +362,16 @@
     <string name="data_quality_coverage_install">History from install only (Health Connect 30-day limit)</string>
     <string name="data_quality_counters">%1$d metrics with readings · %2$d waiting · %3$d gaps</string>
     <string name="data_quality_server_heading">Server report</string>
-    <string name="data_quality_server_unsupported">%1$d readings were not stored — the server doesn\'t recognise this metric yet.</string>
+    <string name="data_quality_server_unsupported">%1$d readings were not stored because the server doesn\'t recognise the metric.</string>
+    <string name="data_quality_server_rejected">%1$d readings were not stored — the server rejected them during validation.</string>
     <string name="data_quality_server_duplicates">%1$d readings may duplicate an existing result. Nothing was dropped.</string>
     <string name="data_quality_why_heading">Why a metric is empty</string>
     <string name="data_quality_gaps_heading">Gaps</string>
     <string name="data_quality_gap_no_sample">%1$s — no sample recorded</string>
     <string name="data_quality_gap_days">%1$s — last sample %2$s</string>
     <string name="data_quality_no_gaps">No gaps in the metrics shown.</string>
+    <string name="data_quality_local_source">On this device</string>
+    <string name="data_quality_source_empty">No readings from this source yet.</string>
     <string name="data_quality_reason_no_provider_title">No source</string>
     <string name="data_quality_reason_no_provider_body">Health Connect isn\'t installed or available on this device.</string>
     <string name="data_quality_reason_update_required_title">Update required</string>
@@ -379,6 +384,8 @@
     <string name="data_quality_reason_backfill_body">The one-time history import hasn\'t reached this period yet.</string>
     <string name="data_quality_reason_server_title">Unsupported by the server</string>
     <string name="data_quality_reason_server_body">The server reported no catalog mapping for this metric. It stays out of your records until it is supported.</string>
+    <string name="data_quality_reason_rejected_title">Rejected by the server</string>
+    <string name="data_quality_reason_rejected_body">The server rejected these readings during validation. Check the source data or the server logs.</string>
     <string name="data_quality_reason_no_readings_title">No readings</string>
     <string name="data_quality_reason_no_readings_body">Nothing has arrived for this metric yet. It will appear after the next sync.</string>
 
