@@ -4,9 +4,9 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import io.healthassistant.android.HAApplication
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.PullSyncRepository
+import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.data.repository.ClinicalRecordRepository
 import io.healthassistant.shared.data.repository.ConnectivityProvider
@@ -202,7 +202,7 @@ private object PullSyncNotifications {
         if (exams > 0) {
             SyncNotifications.postChangeResult(
                 context = context,
-                channelId = HAApplication.CHANNEL_EXAMINATION,
+                channelId = NotificationChannels.RESULTS.id,
                 title = "New examination results",
                 text = "$exams new result${if (exams > 1) "s" else ""} available",
                 notificationId = NOTIF_ID_EXAMS,

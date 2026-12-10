@@ -6,6 +6,7 @@ import io.healthassistant.android.alerts.AlertEngineHost
 import io.healthassistant.android.alerts.AlertRulesRepository
 import io.healthassistant.android.alerts.AndroidAlertNotifier
 import io.healthassistant.android.data.AppLockManager
+import io.healthassistant.android.data.CapabilitySyncState
 import io.healthassistant.android.data.ConnectionRepository
 import io.healthassistant.android.data.ConnectivityRepository
 import io.healthassistant.android.data.CredentialStore
@@ -75,6 +76,8 @@ val appModule: Module =
         // Phase I (medication reminders) — DataStore-backed reminder prefs +
         // the one-fire-per-day guard + the offline fallback med-name cache.
         single { MedicationReminderRepository(get()) }
+        // W2.4 — the last push-capability refresh failure (surfaced in settings).
+        single { CapabilitySyncState(get()) }
 
         // M5 (local alerts) — DataStore-backed rules + the per-connection
         // engine host (foreground cache subscription; workers get one-shot

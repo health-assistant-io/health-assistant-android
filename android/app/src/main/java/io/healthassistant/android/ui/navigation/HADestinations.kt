@@ -54,7 +54,6 @@ object HARoutes {
     // Profile detail pages (hub → page, replacing the expandable cards).
     const val SYNC_SETTINGS = "sync_settings"
     const val DATA_STORAGE = "data_storage"
-    const val DEVICE_NOTIFICATIONS = "device_notifications"
     const val ACCESSIBILITY = "accessibility"
     const val PRIVACY = "privacy"
     const val ABOUT = "about"

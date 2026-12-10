@@ -1,18 +1,14 @@
 package io.healthassistant.android
 
 import android.app.Application
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.content.Context
 import android.os.StrictMode
 import io.healthassistant.android.BuildConfig
-import io.healthassistant.android.alerts.AlertNotifications
 import io.healthassistant.android.data.AppLockManager
 import io.healthassistant.android.data.DatabaseMigrator
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.di.appModule
+import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.android.work.MedicationReminderResync
-import io.healthassistant.android.work.SyncNotifications
 import io.healthassistant.android.work.SyncScheduler
 import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.android.get
@@ -78,55 +74,6 @@ class HAApplication : Application() {
         // W2.1 — re-derive the medication reminder schedule from the records
         // (cached when offline) so a dose tick survives a reboot/reschedule.
         MedicationReminderResync.request(this)
-        SyncNotifications.createChannel(this)
-        AlertNotifications.createChannel(this)
-        createNotificationChannels()
-    }
-
-    /** Phase I — create the 5 additional notification channels (sync already
-     *  has one via [SyncNotifications]). Each channel is user-tunable in the
-     *  system notification settings, giving the user per-category control
-     *  without us building it. */
-    private fun createNotificationChannels() {
-        val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channels =
-            listOf(
-                NotificationChannel(
-                    CHANNEL_MEDICATION,
-                    "Medication reminders",
-                    NotificationManager.IMPORTANCE_HIGH,
-                ).apply { description = "Reminders to take your medications" },
-                NotificationChannel(
-                    CHANNEL_EXAMINATION,
-                    "Examination results",
-                    NotificationManager.IMPORTANCE_DEFAULT,
-                ).apply { description = "Updates when your exam results are ready" },
-                NotificationChannel(
-                    CHANNEL_CLINICAL_ALERT,
-                    "Clinical alerts",
-                    NotificationManager.IMPORTANCE_HIGH,
-                ).apply { description = "Important clinical notifications" },
-                NotificationChannel(
-                    CHANNEL_ANOMALY,
-                    "Anomaly alerts",
-                    NotificationManager.IMPORTANCE_HIGH,
-                ).apply { description = "Alerts when a biomarker is out of range" },
-                NotificationChannel(
-                    CHANNEL_GENERAL,
-                    "General",
-                    NotificationManager.IMPORTANCE_DEFAULT,
-                ).apply { description = "System notifications and announcements" },
-            )
-        channels.forEach { ch ->
-            if (mgr.getNotificationChannel(ch.id) == null) mgr.createNotificationChannel(ch)
-        }
-    }
-
-    companion object {
-        const val CHANNEL_MEDICATION = "ha_medication"
-        const val CHANNEL_EXAMINATION = "ha_examination"
-        const val CHANNEL_CLINICAL_ALERT = "ha_clinical_alert"
-        const val CHANNEL_ANOMALY = "ha_anomaly"
-        const val CHANNEL_GENERAL = "ha_general"
+        NotificationChannels.createAll(this)
     }
 }

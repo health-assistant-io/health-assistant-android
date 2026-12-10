@@ -2,6 +2,7 @@ package io.healthassistant.android.work
 
 import android.content.Context
 import android.util.Log
+import io.healthassistant.android.data.CapabilitySyncState
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.data.PushDeviceStore
@@ -40,13 +41,18 @@ object PushRegistration {
     /**
      * W2.1 — report the current `reminders_enabled` capability for the already
      * registered endpoint (the server may require it before suppressing its own
-     * medication reminders). A no-op when this install has no endpoint yet: the
-     * next registration carries the value.
+     * medication reminders). Returns false when the refresh could not reach the
+     * server so the caller can schedule a retry. A no-op when this install has
+     * no endpoint yet: the next registration carries the value.
      */
-    suspend fun refreshCapabilities(context: Context) {
+    suspend fun refreshCapabilities(context: Context): Boolean {
         val store = PushDeviceStore(context)
-        val endpoint = store.endpoint() ?: return
-        val credential = CredentialStore(context).load() ?: return
+        val endpoint =
+            store.endpoint() ?: run {
+                CapabilitySyncState(context).clear()
+                return true
+            }
+        val credential = CredentialStore(context).load() ?: return true
         val client =
             BridgeClient(
                 baseUrl = credential.baseUrl,
@@ -61,7 +67,14 @@ object PushRegistration {
                 appVersion = null,
                 remindersEnabled = MedicationReminderRepository(context).currentPrefs().enabled,
             )
-        runCatching { client.requestText("POST", "/notifications/register-device", body) }
-            .onFailure { Log.w(TAG, "capability refresh failed (${it.javaClass.simpleName})") }
+        val ok = runCatching { client.requestText("POST", "/notifications/register-device", body) }.isSuccess
+        val state = CapabilitySyncState(context)
+        if (ok) {
+            state.clear()
+        } else {
+            state.markFailed()
+            Log.w(TAG, "capability refresh failed; retry scheduled")
+        }
+        return ok
     }
 }

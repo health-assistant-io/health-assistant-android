@@ -67,7 +67,6 @@ class SimpleModeGatingTest {
                 onOpenSyncSettings = null,
                 onOpenDataStorage = null,
                 onOpenServerNotifications = null,
-                onOpenDeviceNotifications = null,
                 onOpenAccessibility = null,
                 onOpenPrivacy = {},
                 onOpenAbout = {},
@@ -86,7 +85,6 @@ class SimpleModeGatingTest {
         composeRule.onNodeWithText("Readings & sync").assertDoesNotExist()
         composeRule.onNodeWithText("Sync settings").assertDoesNotExist()
         composeRule.onNodeWithText("Data & storage").assertDoesNotExist()
-        composeRule.onNodeWithText("Server notifications").assertDoesNotExist()
         composeRule.onNodeWithText("Notifications").assertDoesNotExist()
         composeRule.onNodeWithText("Accessibility").assertDoesNotExist()
     }

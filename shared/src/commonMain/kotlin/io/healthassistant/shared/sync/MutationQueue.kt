@@ -185,6 +185,13 @@ class MutationQueue(
         limit: Int = 50,
     ): List<PendingPreview> = store.pendingPreviews(pathPrefix, limit)
 
+    /** Payload-free DEAD_LETTER rows on [pathPrefix] so a refusal survives a
+     *  process restart and stays visible instead of looking queued forever. */
+    suspend fun deadLetters(
+        pathPrefix: String,
+        limit: Int = 50,
+    ): List<DeadLetterPreview> = store.deadLetterPreviews(limit).filter { it.path.startsWith(pathPrefix) }
+
     private fun newItem(
         id: String,
         method: String,

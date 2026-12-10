@@ -228,4 +228,33 @@ class MutationQueueTest {
             assertTrue(status.conflict)
             assertEquals("permanent (409): conflict", status.deadReason)
         }
+
+    @Test
+    fun `dead letters on a path are listed without payloads`() =
+        runBlocking {
+            val store = InMemoryOutboxStore()
+            store.enqueue(
+                OutboxItem(
+                    id = "pref-1",
+                    method = "PUT",
+                    path = "/notifications/preferences/source:SCHEDULED",
+                    status = OutboxStatus.DEAD_LETTER,
+                    deadReason = "permanent (400)",
+                ),
+            )
+            store.enqueue(
+                OutboxItem(
+                    id = "med-1",
+                    method = "PUT",
+                    path = "/medications/1",
+                    status = OutboxStatus.DEAD_LETTER,
+                    deadReason = "permanent (400)",
+                ),
+            )
+
+            val dead = queue(store, FakeSender()).deadLetters("/notifications/preferences/")
+
+            assertEquals(listOf("pref-1"), dead.map { it.id })
+            assertEquals("/notifications/preferences/source:SCHEDULED", dead.single().path)
+        }
 }

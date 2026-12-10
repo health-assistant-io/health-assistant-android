@@ -203,7 +203,7 @@
     <string name="profile_settings_subtitle">Health Connect types, frequency, history window</string>
     <string name="profile_open_web">Open web dashboard</string>
     <string name="profile_open_web_subtitle">Full dashboard, AI assistant, and advanced tools</string>
-    <string name="profile_server_notifications_subtitle">Server-side preferences and biomarker alerts</string>
+    <string name="profile_server_notifications_subtitle">Server and device notification rules</string>
     <string name="profile_about_section">About</string>
     <string name="profile_about_version">Version %1$s</string>
     <string name="profile_about_licenses">Open-source licenses</string>
@@ -408,6 +408,25 @@
     <!-- ============================================================ -->
     <string name="notif_channel">Sync updates</string>
     <string name="notif_channel_desc">Updates about your readings syncing to your server.</string>
+    <string name="notif_channel_medication">Medication reminders</string>
+    <string name="notif_channel_medication_desc">Reminders to take your medications on time.</string>
+    <string name="notif_channel_results">Examination results</string>
+    <string name="notif_channel_results_desc">Updates when your exam results are ready.</string>
+    <string name="notif_channel_security">Security &amp; critical alerts</string>
+    <string name="notif_channel_security_desc">Important security and clinical alerts that must not be missed.</string>
+    <string name="notif_channel_sync">Sync updates</string>
+    <string name="notif_channel_sync_desc">Updates about your readings syncing to your server.</string>
+    <string name="notif_channel_anomaly">Readings out of range</string>
+    <string name="notif_channel_anomaly_desc">Alerts when a reading crosses one of your thresholds.</string>
+    <string name="notif_channel_general">General</string>
+    <string name="notif_channel_general_desc">System notifications and announcements.</string>
+    <string name="notif_source_server">Server</string>
+    <string name="notif_source_device">This device</string>
+    <string name="notif_rule_pending">Pending sync</string>
+    <string name="notif_rule_locked">Always on</string>
+    <string name="notif_capability_failed">This device\'s reminder setting could not reach the server. Retrying automatically.</string>
+    <string name="notif_rule_system_muted">Muted in system settings</string>
+    <string name="notif_rule_open_channel">Open system channel</string>
     <string name="notif_dead_title">Some readings couldn\'t sync</string>
     <string name="notif_dead_body">Open Health Assistant to review and try again.</string>
     <string name="notif_success_title">Your readings are up to date</string>
@@ -565,7 +584,7 @@
     <string name="detail_lot">Lot number</string>
     <string name="detail_manufacturer">Manufacturer</string>
     <string name="detail_location">Location</string>
-    <string name="notifications_settings_title">Server notifications</string>
+    <string name="notifications_settings_title">Notifications</string>
     <string name="notifications_settings_failed">Couldn\'t load notification settings.</string>
     <string name="notifications_preferences_section">Preferences</string>
     <string name="notifications_preferences_empty">No configurable notification kinds.</string>

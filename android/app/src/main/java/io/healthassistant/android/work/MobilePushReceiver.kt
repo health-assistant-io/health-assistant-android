@@ -5,10 +5,11 @@ import android.content.Context
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import io.healthassistant.android.HAApplication
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.data.PushDeviceStore
+import io.healthassistant.android.notifications.NotificationCategory
+import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.push.PushHandshake
 import org.unifiedpush.android.connector.MessagingReceiver
@@ -173,33 +174,26 @@ object PushNotifications {
             }
         val title = envelope.optString("title").ifBlank { "Health Assistant" }
         val body = envelope.optString("body")
-        val channel = channelFor(envelope.optString("type"))
+        val spec = NotificationChannels.forServerType(envelope.optString("type"))
+        val id = NOTIF_ID + (title.hashCode() and 0x3ff)
         val notif =
             NotificationCompat
-                .Builder(context, channel)
+                .Builder(context, spec.id)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setContentTitle(title)
                 .setContentText(body)
+                .setContentIntent(NotificationChannels.contentIntent(context, spec, id))
                 .setAutoCancel(true)
                 .setPriority(
-                    if (channel ==
-                        HAApplication.CHANNEL_ANOMALY
+                    if (spec.category == NotificationCategory.MEDICATION ||
+                        spec.category == NotificationCategory.SECURITY ||
+                        spec.category == NotificationCategory.ANOMALY
                     ) {
                         NotificationCompat.PRIORITY_HIGH
                     } else {
                         NotificationCompat.PRIORITY_DEFAULT
                     },
                 ).build()
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID + (title.hashCode() and 0x3ff), notif) }
+        runCatching { NotificationManagerCompat.from(context).notify(id, notif) }
     }
-
-    /** Map the backend notification `type` → one of the Phase I channels. */
-    private fun channelFor(type: String): String =
-        when (type.lowercase()) {
-            "medication", "medication_reminder" -> HAApplication.CHANNEL_MEDICATION
-            "examination", "exam" -> HAApplication.CHANNEL_EXAMINATION
-            "clinical_alert", "alert" -> HAApplication.CHANNEL_CLINICAL_ALERT
-            "anomaly", "biomarker_anomaly" -> HAApplication.CHANNEL_ANOMALY
-            else -> HAApplication.CHANNEL_GENERAL
-        }
 }

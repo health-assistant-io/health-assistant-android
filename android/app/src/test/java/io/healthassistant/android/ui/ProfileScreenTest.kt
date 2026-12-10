@@ -26,7 +26,6 @@ class ProfileScreenTest {
         onOpenSyncSettings: () -> Unit = {},
         onOpenAlerts: (() -> Unit)? = {},
         onOpenServerNotifications: () -> Unit = {},
-        onOpenDeviceNotifications: () -> Unit = {},
         onOpenAccessibility: () -> Unit = {},
         onOpenPrivacy: () -> Unit = {},
         onOpenAbout: () -> Unit = {},
@@ -44,7 +43,6 @@ class ProfileScreenTest {
                 onOpenDataStorage = {},
                 onOpenAlerts = onOpenAlerts,
                 onOpenServerNotifications = onOpenServerNotifications,
-                onOpenDeviceNotifications = onOpenDeviceNotifications,
                 onOpenAccessibility = onOpenAccessibility,
                 onOpenPrivacy = onOpenPrivacy,
                 onOpenAbout = onOpenAbout,
@@ -65,21 +63,18 @@ class ProfileScreenTest {
     fun every_row_fires_its_navigation_intent() {
         var syncSettings = 0
         var serverNotifications = 0
-        var deviceNotifications = 0
         var accessibility = 0
         var privacy = 0
         var about = 0
         screen(
             onOpenSyncSettings = { syncSettings++ },
             onOpenServerNotifications = { serverNotifications++ },
-            onOpenDeviceNotifications = { deviceNotifications++ },
             onOpenAccessibility = { accessibility++ },
             onOpenPrivacy = { privacy++ },
             onOpenAbout = { about++ },
         )
 
         composeRule.onNodeWithText("Sync settings").performScrollTo().performClick()
-        composeRule.onNodeWithText("Server notifications").performScrollTo().performClick()
         composeRule.onNodeWithText("Notifications").performScrollTo().performClick()
         composeRule.onNodeWithText("Accessibility").performScrollTo().performClick()
         composeRule.onNodeWithText("Privacy & data").performScrollTo().performClick()
@@ -87,7 +82,6 @@ class ProfileScreenTest {
 
         assertEquals(1, syncSettings)
         assertEquals(1, serverNotifications)
-        assertEquals(1, deviceNotifications)
         assertEquals(1, accessibility)
         assertEquals(1, privacy)
         assertEquals(1, about)
@@ -147,7 +141,6 @@ class ProfileScreenTest {
                 onOpenSyncSettings = {},
                 onOpenDataStorage = {},
                 onOpenServerNotifications = null,
-                onOpenDeviceNotifications = {},
                 onOpenAccessibility = {},
                 onOpenPrivacy = {},
                 onOpenAbout = {},
@@ -155,7 +148,7 @@ class ProfileScreenTest {
             )
         }
 
-        composeRule.onNodeWithText("Server notifications").assertDoesNotExist()
+        composeRule.onNodeWithText("Notifications").assertDoesNotExist()
     }
 
     @Test
@@ -183,7 +176,6 @@ class ProfileScreenTest {
                 onOpenSyncSettings = {},
                 onOpenDataStorage = null,
                 onOpenServerNotifications = null,
-                onOpenDeviceNotifications = {},
                 onOpenAccessibility = {},
                 onOpenPrivacy = {},
                 onOpenAbout = {},
@@ -212,7 +204,6 @@ class ProfileScreenTest {
                 onOpenSyncSettings = {},
                 onOpenDataStorage = null,
                 onOpenServerNotifications = null,
-                onOpenDeviceNotifications = {},
                 onOpenAccessibility = {},
                 onOpenPrivacy = {},
                 onOpenAbout = {},
@@ -240,7 +231,6 @@ class ProfileScreenTest {
                 onOpenSyncSettings = {},
                 onOpenDataStorage = null,
                 onOpenServerNotifications = null,
-                onOpenDeviceNotifications = {},
                 onOpenAccessibility = {},
                 onOpenPrivacy = {},
                 onOpenAbout = {},

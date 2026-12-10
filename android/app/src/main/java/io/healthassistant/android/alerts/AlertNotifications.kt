@@ -1,37 +1,26 @@
 package io.healthassistant.android.alerts
 
 import android.annotation.SuppressLint
-import android.app.NotificationChannel
-import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.healthassistant.android.R
+import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.android.ui.components.alertFireHaptic
 import io.healthassistant.android.ui.components.formatValue
+import io.healthassistant.android.ui.navigation.HARoutes
 import io.healthassistant.shared.alerts.AlertRule
 import io.healthassistant.shared.alerts.Breach
 import io.healthassistant.shared.healthconnect.HcType
 
-/** The M5 `ha_alert` channel + breach notifications, following the
- *  [io.healthassistant.android.work.SyncNotifications] pattern: POST_NOTIFICATIONS
- *  is declared in the manifest; on Android 13+ a runtime grant is needed, so
- *  posts are best-effort. One stable notification id per rule — a re-fire
- *  replaces the previous notification instead of stacking. */
+/** M5 local breach notifications. They post on the same `ha_anomaly` channel
+ *  as server biomarker alerts, so muting that alert topic mutes both. One
+ *  stable notification id per rule — a re-fire replaces the previous
+ *  notification instead of stacking. */
 object AlertNotifications {
-    const val CHANNEL_ID = "ha_alert"
     private const val NOTIF_ID_BASE = 3000
     private const val NOTIF_ID_SPREAD = 100_000
-
-    fun createChannel(context: Context) {
-        val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (mgr.getNotificationChannel(CHANNEL_ID) == null) {
-            mgr.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, context.getString(R.string.alert_channel_name), NotificationManager.IMPORTANCE_HIGH)
-                    .apply { description = context.getString(R.string.alert_channel_desc) },
-            )
-        }
-    }
 
     fun notificationId(ruleId: String): Int = NOTIF_ID_BASE + Math.floorMod(ruleId.hashCode(), NOTIF_ID_SPREAD)
 
@@ -41,17 +30,31 @@ object AlertNotifications {
         title: String,
         text: String,
         ruleId: String,
+        biomarkerCode: String?,
     ) {
+        val notifId = notificationId(ruleId)
+        val contentIntent: PendingIntent? =
+            biomarkerCode
+                ?.takeIf { it.isNotBlank() }
+                ?.let { code ->
+                    PendingIntent.getActivity(
+                        context,
+                        notifId,
+                        NotificationChannels.openRouteIntent(context, HARoutes.biomarkerDetail(code)),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                }
         val notif =
             NotificationCompat
-                .Builder(context, CHANNEL_ID)
+                .Builder(context, NotificationChannels.forLocalAlert().id)
                 .setSmallIcon(android.R.drawable.ic_dialog_alert)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .apply { contentIntent?.let { setContentIntent(it) } }
                 .setAutoCancel(true)
                 .build()
-        runCatching { NotificationManagerCompat.from(context).notify(notificationId(ruleId), notif) }
+        runCatching { NotificationManagerCompat.from(context).notify(notifId, notif) }
     }
 }
 
@@ -85,6 +88,7 @@ class AndroidAlertNotifier(
             title = context.getString(R.string.alert_notif_title),
             text = context.getString(R.string.alert_notif_body, displayName(breach, rule), conditionText, latest),
             ruleId = rule.id,
+            biomarkerCode = breach.biomarkerCode,
         )
     }
 
