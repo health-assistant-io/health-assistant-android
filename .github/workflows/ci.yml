@@ -54,20 +54,20 @@ jobs:
             ${{ runner.os }}-konan-
 
       - name: Full gate (compile + unit tests + ktlint + Android Lint)
-        # Robolectric downloads its `android-all` runtime from Maven Central at
-        # test time; a network blip fails every Robolectric test at class setup
-        # (MavenArtifactFetcher AssertionError) even though the change is fine.
-        # Retry only that signature, so a real failure still fails immediately.
-        # The hermetic pin (preloaded runtime, robolectric.offline) is tracked
-        # as the real fix.
+        # Unit tests are hermetic: app/build.gradle.kts resolves the Robolectric
+        # Android runtime Gradle-side and hands it to the test JVM via
+        # `robolectric.offline` + `robolectric.dependency.dir`, so no test
+        # reaches Maven Central (MavenArtifactFetcher). What remains is the
+        # one-time Gradle download of that artifact on a cold dependency cache;
+        # retry only those signatures, so a real failure still fails immediately.
         run: |
           set +e
           for attempt in 1 2 3; do
             ./gradlew build > /tmp/gate.log 2>&1
             status=$?
             if [ "$status" -eq 0 ]; then cat /tmp/gate.log; exit 0; fi
-            if grep -q "MavenArtifactFetcher" /tmp/gate.log && [ "$attempt" -lt 3 ]; then
-              echo "Robolectric runtime fetch failed (attempt ${attempt}); retrying in 30s"
+            if grep -Eq "MavenArtifactFetcher|Could not (GET|HEAD) 'https://repo[^']*android-all-instrumented|Could not resolve org\.robolectric:android-all-instrumented" /tmp/gate.log && [ "$attempt" -lt 3 ]; then
+              echo "Robolectric runtime download failed (attempt ${attempt}); retrying in 30s"
               sleep 30
               continue
             fi

@@ -319,6 +319,16 @@ cd app/android
 ./gradlew :app:installDebug              # install on a connected device
 ```
 
+**Robolectric is hermetic (2026-12-10):** the app module resolves
+`org.robolectric:android-all-instrumented:15-robolectric-13954326-i7` (SDK 35,
+Robolectric 4.17) as a Gradle dependency, copies it to
+`app/build/robolectric-runtime/`, and sets `robolectric.offline=true` +
+`robolectric.dependency.dir` on every `Test` task. A unit-test run never fetches
+from Maven Central after the first resolution, so `:app:testDebugUnitTest` works
+with `--offline` and a network blip can no longer fail the gate. Bump the
+coordinate together with `src/test/resources/robolectric.properties` and any
+`@Config(sdk = […])` when the test SDK changes.
+
 **Locale coverage (Phase K):** every string in `values/strings.xml` has a key
 in `values-el/strings.xml` — missing keys fail `./gradlew build` as
 `MissingTranslation` lint errors. When adding a
