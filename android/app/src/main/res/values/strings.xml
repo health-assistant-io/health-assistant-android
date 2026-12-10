@@ -98,6 +98,7 @@
     <string name="onboarding_subtitle">Scan the QR code on your server\'s bridge-instance screen, or paste the connection code.</string>
     <string name="onboarding_reassurance">Your data stays on your own server — it\'s never sent anywhere else.</string>
     <string name="onboarding_scan">Scan QR code</string>
+    <string name="onboarding_scan_prompt">Scan the QR code on your server\'s bridge screen</string>
     <string name="onboarding_connecting">Connecting…</string>
     <string name="onboarding_or">OR</string>
     <string name="onboarding_connection_code_label">Connection code</string>

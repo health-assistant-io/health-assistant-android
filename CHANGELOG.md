@@ -6,6 +6,11 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+### Changed
+
+- **No Google Play services dependency** — the onboarding QR scanner now uses ZXing (`com.journeyapps:zxing-android-embedded` 4.3.0, Apache-2.0) instead of ML Kit's `play-services-code-scanner`, so the app ships without any GMS dependency.
+- **Health Connect on the stable client** — `androidx.health.connect:connect-client` moves from `1.1.0-alpha02` to `1.1.0`; no behaviour change.
+
 ## [v1.2.1] - 2026-12-10
 
 ### Changed

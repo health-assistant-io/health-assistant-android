@@ -1,5 +1,6 @@
 package io.healthassistant.android.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -25,7 +26,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import io.healthassistant.android.BuildConfig
 import io.healthassistant.android.R
 import io.healthassistant.android.alerts.AlertEngineHost
@@ -206,6 +208,12 @@ fun AppRoot(
                         },
                     ),
             )
+        val scanPrompt = stringResource(R.string.onboarding_scan_prompt)
+        val scanLauncher =
+            rememberLauncherForActivityResult(ScanContract()) { result ->
+                // A null contents value means the user cancelled the scanner — no error.
+                result.contents?.let { onboardingVm.onScanResult(it) }
+            }
         val onboardingState by onboardingVm.state.collectAsStateWithLifecycle()
         if (!welcomeShown && prefilled == null) {
             WelcomeScreen(
@@ -217,12 +225,15 @@ fun AppRoot(
                 connecting = connecting,
                 serverError = serverError,
                 onScan = {
-                    GmsBarcodeScanning
-                        .getClient(context)
-                        .startScan()
-                        .addOnSuccessListener { barcode ->
-                            barcode?.rawValue?.let { onboardingVm.onScanResult(it) }
-                        }.addOnFailureListener { e -> onboardingVm.onScanFailed(e.message ?: "") }
+                    val options =
+                        ScanOptions()
+                            .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                            .setPrompt(scanPrompt)
+                            .setBeepEnabled(false)
+                            .setOrientationLocked(false)
+                    runCatching { scanLauncher.launch(options) }.onFailure { e ->
+                        onboardingVm.onScanFailed(e.message ?: "Unable to open the scanner")
+                    }
                 },
                 onCodeChange = onboardingVm::onCodeChange,
                 onSubmitCode = { onboardingVm.submitCode(onboardingState.code.trim()) },

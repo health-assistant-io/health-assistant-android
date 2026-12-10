@@ -100,7 +100,9 @@ dependencies {
     implementation(libs.koin.androidx.compose)
     implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.work.runtime.ktx)
-    implementation(libs.gms.code.scanner)
+    implementation(libs.zxing.android.embedded)
+    // journeyapps 4.3.0 still pins zxing core 3.4.1 (2020); take current core.
+    implementation(libs.zxing.core)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.health.connect)
     implementation(libs.androidx.datastore.preferences)
