@@ -54,7 +54,26 @@ jobs:
             ${{ runner.os }}-konan-
 
       - name: Full gate (compile + unit tests + ktlint + Android Lint)
-        run: ./gradlew build
+        # Robolectric downloads its `android-all` runtime from Maven Central at
+        # test time; a network blip fails every Robolectric test at class setup
+        # (MavenArtifactFetcher AssertionError) even though the change is fine.
+        # Retry only that signature, so a real failure still fails immediately.
+        # The hermetic pin (preloaded runtime, robolectric.offline) is tracked
+        # as the real fix.
+        run: |
+          set +e
+          for attempt in 1 2 3; do
+            ./gradlew build > /tmp/gate.log 2>&1
+            status=$?
+            if [ "$status" -eq 0 ]; then cat /tmp/gate.log; exit 0; fi
+            if grep -q "MavenArtifactFetcher" /tmp/gate.log && [ "$attempt" -lt 3 ]; then
+              echo "Robolectric runtime fetch failed (attempt ${attempt}); retrying in 30s"
+              sleep 30
+              continue
+            fi
+            cat /tmp/gate.log
+            exit "$status"
+          done
 
       # The compiler is the real commonMain guarantee (kotlin-sdk lives in
       # jvmMain); this named step is the belt-and-braces import check. Run the
