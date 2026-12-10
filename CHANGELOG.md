@@ -6,6 +6,8 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.2.1] - 2026-12-10
+
 ### Changed
 
 - **Builds against core `v0.14.0-rc.6`** — the pinned core release for CI and release builds (reference ranges, unit normalization, blood-pressure identity, ops baseline).
@@ -25,6 +27,8 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ### Fixed
 
+- **The battery-optimisation button asks the system for the exemption instead of storing a flag.** It now opens the real Doze whitelist request, falls back to the vendor and system settings screens, and shows live state; the write-only setting is gone.
+- **Sync fails closed without the encrypted outbox.** If the encrypted store is unavailable the worker aborts with a logged, non-PHI error instead of writing to a plaintext database.
 - **The sync frequency now matches the periodic worker** — choosing 15, 30 or 60 minutes reschedules background sync immediately, and "Manual only" really cancels it; "Sync now" still drains on demand.
 - **Medication and allergy writes can no longer be lost offline** — every create now goes through the durable mutation queue (client-generated UUID as the server idempotency key, so retries never duplicate) and the row appears immediately as "pending"; the queue is drained on the next sync and replaces the pending row. Deletes stay online-only: without a connection the app now says it needs a connection instead of silently failing, and a server-side edit conflict is surfaced rather than overwritten.
 - **The database passphrase no longer falls back to plaintext** — an existing `ha_db_key_plain` passphrase is migrated into the Keystore-backed store and deleted before use; if secure storage is unavailable and there is no legacy key, key resolution fails closed instead of creating a plaintext key. The mutation queue now carries the durable create/update/delete API (client UUID, typed outcomes, server-wins edit conflicts) used by the offline-write migration.
