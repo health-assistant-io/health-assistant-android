@@ -22,7 +22,7 @@ class ManualEntrySource : HealthDataSource {
 
     override suspend fun read(
         types: Set<HcType>,
-        since: Map<HcType, Long>,
+        cursors: Map<HcType, HcCursorState>,
     ): ReadResult = ReadResult(emptyList(), emptyMap())
 
     companion object {

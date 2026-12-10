@@ -131,6 +131,7 @@ fun SyncSettingsContent(
     onResetCursors: () -> Unit,
     historyPermissionGranted: Boolean = false,
     onImportHistory: () -> Unit = {},
+    historyImportProgress: Float? = null,
     batteryWhitelisted: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -197,6 +198,7 @@ fun SyncSettingsContent(
             granted = historyPermissionGranted,
             coverageFromMs = settings.historyCoverageFromMs,
             importPending = settings.historyImportFromMs != null,
+            progress = historyImportProgress,
             onImport = onImportHistory,
         )
 
@@ -246,6 +248,7 @@ private fun HistoryCoverageCard(
     granted: Boolean,
     coverageFromMs: Long?,
     importPending: Boolean,
+    progress: Float?,
     onImport: () -> Unit,
 ) {
     val coverageLabel =
@@ -267,7 +270,17 @@ private fun HistoryCoverageCard(
             )
             Spacer(Modifier.size(8.dp))
             if (importPending) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (progress != null) {
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                        "${(progress * 100).toInt()}%",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
+                } else {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
             } else {
                 OutlinedButton(onClick = onImport) {
                     Text(
@@ -362,6 +375,7 @@ fun SyncSettingsScreen(
     onBack: () -> Unit,
     historyPermissionGranted: Boolean = false,
     onImportHistory: () -> Unit = {},
+    historyImportProgress: Float? = null,
     batteryWhitelisted: Boolean = false,
 ) {
     Scaffold(
@@ -385,6 +399,7 @@ fun SyncSettingsScreen(
             onResetCursors = onResetCursors,
             historyPermissionGranted = historyPermissionGranted,
             onImportHistory = onImportHistory,
+            historyImportProgress = historyImportProgress,
             batteryWhitelisted = batteryWhitelisted,
             modifier =
                 Modifier

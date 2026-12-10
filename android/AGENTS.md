@@ -210,6 +210,23 @@ Adding a new HC type: add the enum entry + manifest permission + HealthConnectSo
 read branch + HealthConnectPermissions mapping + HcIcon icon. The Settings toggle +
 Home/Insights/Today pick it up automatically.
 
+## Incremental reads + history backfill (W1.2)
+
+Record types read incrementally through `HealthConnectClient.getChanges` and
+persist an opaque token per type; deletions are ignored and reads follow the
+record page token to the end. Steps, distance and calories keep the bounded
+`aggregatePerSource` walk in **one-day** windows so each aggregate lands on one
+local day. The cursor store (`SyncSettingsRepository.cursorStates`) holds an
+`HcCursorState` per type and migrates the pre-W1.2 epoch-ms map once (an old
+timestamp means "resume the walk from this time"). An expired/invalid token
+resumes from the **last confirmed watermark**, never from "now", and a token
+taken before the walk closes the walk→token handoff. The one-time history
+import is 90 days when `READ_HEALTH_DATA_HISTORY` is granted (Android 14+) and
+~30 days on Android 12/13; it is a resumable checkpointed walk (daily aggregate
+windows, 30-day record-backfill windows, up to 96 windows per pass, a 2-minute
+budget). The `HealthDataSource` contract is documented in
+`../docs/MOBILE_PLATFORM_CONTRACT.md`.
+
 ## Build & test (opencode shell — CRITICAL)
 
 ```bash

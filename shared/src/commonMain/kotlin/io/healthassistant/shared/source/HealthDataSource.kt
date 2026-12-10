@@ -32,20 +32,24 @@ interface HealthDataSource {
     suspend fun availability(): HcAvailability = if (isAvailable()) HcAvailability.AVAILABLE else HcAvailability.NO_PROVIDER
 
     /**
-     * Read samples of the given [types] since their per-type cursor.
+     * Read samples of the given [types] since their per-type [HcCursorState].
+     * Record types read through an opaque change token; aggregate types walk a
+     * bounded window. A missing state means "read from the default window".
      * @param types the enabled types to read.
-     * @param since per-type epoch-ms cursor (last successful read); missing = read from epoch.
-     * @return the samples + the updated per-type cursors (= now, per type that was read).
+     * @param cursors the persisted per-type cursor state.
+     * @return the samples + the updated per-type cursors.
      */
-    suspend fun read(types: Set<HcType>, since: Map<HcType, Long>): ReadResult
+    suspend fun read(types: Set<HcType>, cursors: Map<HcType, HcCursorState>): ReadResult
 }
 
 /** Result of a [HealthDataSource.read] call. */
 data class ReadResult(
     val samples: List<RawSample>,
-    val newCursors: Map<HcType, Long>,
+    val newCursors: Map<HcType, HcCursorState>,
     /** Per-type sync health for the read that produced this result. */
     val health: Map<HcType, HcTypeHealth> = emptyMap(),
+    /** True when the type reached its walk target / drained its change token. */
+    val caughtUp: Map<HcType, Boolean> = emptyMap(),
 )
 
 /** A JVM-testable fake [HealthDataSource] for unit tests + shared-layer wiring. */
@@ -58,16 +62,16 @@ class FakeHealthDataSource(
     override val clock: Clock = SystemClock,
 ) : HealthDataSource {
 
-    var readCalls: List<Pair<Set<HcType>, Map<HcType, Long>>> = emptyList()
+    var readCalls: List<Pair<Set<HcType>, Map<HcType, HcCursorState>>> = emptyList()
         private set
 
     override suspend fun isAvailable(): Boolean = available
 
-    override suspend fun read(types: Set<HcType>, since: Map<HcType, Long>): ReadResult {
-        readCalls = readCalls + (types to since)
+    override suspend fun read(types: Set<HcType>, cursors: Map<HcType, HcCursorState>): ReadResult {
+        readCalls = readCalls + (types to cursors)
         val now = clock.nowMs()
         val samples = types.flatMap { samplesByType[it] ?: emptyList() }
-        val cursors = types.associateWith { now }
-        return ReadResult(samples, cursors)
+        val newCursors = types.associateWith { HcCursorState.window(now) }
+        return ReadResult(samples, newCursors, caughtUp = types.associateWith { true })
     }
 }

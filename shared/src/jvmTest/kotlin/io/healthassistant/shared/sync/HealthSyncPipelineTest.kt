@@ -3,6 +3,7 @@ package io.healthassistant.shared.sync
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.RawSample
 import io.healthassistant.shared.source.FakeHealthDataSource
+import io.healthassistant.shared.source.HcCursorState
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -44,7 +45,11 @@ class HealthSyncPipelineTest {
             pipeline.readAndEnqueue(
                 source,
                 setOf(HcType.HEART_RATE, HcType.STEPS),
-                cursors = mapOf(HcType.HEART_RATE to 0L, HcType.STEPS to 0L),
+                cursors =
+                    mapOf(
+                        HcType.HEART_RATE to HcCursorState.window(0L),
+                        HcType.STEPS to HcCursorState.window(0L),
+                    ),
             )
 
         assertEquals(3, result.enqueued)

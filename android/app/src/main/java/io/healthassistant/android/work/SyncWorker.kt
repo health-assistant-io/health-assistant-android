@@ -16,6 +16,7 @@ import io.healthassistant.android.settings.SyncSettingsRepository
 import io.healthassistant.android.source.SourceRegistry
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.healthconnect.HcType
+import io.healthassistant.shared.source.HcCursorState
 import io.healthassistant.shared.source.HealthDataSource
 import io.healthassistant.shared.sync.BridgeSyncSender
 import io.healthassistant.shared.sync.HealthSyncPipeline
@@ -88,8 +89,8 @@ class SyncWorker(
         val nowMs = System.currentTimeMillis()
         // How far back the first sync reads (user-selectable; default 7 days).
         // A pending one-time history import overrides the window until the read
-        // reaches the present. The walking-window read still bounds each pass to
-        // 1 day regardless.
+        // reaches the present. Aggregates walk one local day per window; record
+        // backfill walks 30-day windows, both bounded by passes and minutes.
         val pendingHistoryImportFromMs = settings?.historyImportFromMs
         val backfillFloor =
             pendingHistoryImportFromMs
@@ -136,13 +137,15 @@ class SyncWorker(
                         // Default ABSENT cursors to the backfill floor (not epoch) — otherwise
                         // the first sync / a reset scans from 1970 day-by-day and never reaches
                         // today's data within the read budget.
-                        val stored = settingsRepo?.cursors?.first() ?: emptyMap()
+                        val stored = settingsRepo?.cursorStates?.first() ?: emptyMap()
                         val cursors =
                             types.associateWith { type ->
-                                val v = stored[type]
-                                if (v == null || v <= 0L) backfillFloor else v
+                                stored[type] ?: HcCursorState.window(
+                                    backfillFloor,
+                                    untilMs = pendingHistoryImportFromMs?.let { nowMs },
+                                )
                             }
-                        val windowStart = cursors.values.minOrNull() ?: backfillFloor
+                        val windowStart = cursors.values.mapNotNull { it.windowMs }.minOrNull() ?: backfillFloor
                         val result = pipeline.readAndEnqueue(source, types, cursors)
                         if (result.health.isNotEmpty() && monitorRepo != null) {
                             monitorRepo.recordTypeHealth(source.id, result.health)
@@ -155,12 +158,12 @@ class SyncWorker(
                         Log.i(TAG, "read ${source.id}: window from ${fmt(windowStart)} enqueued=${result.enqueued}")
                         monitorRepo?.reportReadingWindow("${fmt(windowStart)} → ${fmt(nowMs)}")
                         if (result.newCursors.isNotEmpty() && settingsRepo != null) {
-                            settingsRepo.setCursors(result.newCursors)
+                            settingsRepo.setCursorStates(result.newCursors)
                         }
                         if (result.latestByType.isNotEmpty() && monitorRepo != null) {
                             monitorRepo.reportLatestReadings(result.latestByType)
                         }
-                        caughtUp = result.newCursors.all { it.value >= nowMs }
+                        caughtUp = result.caughtUp.isEmpty() || result.caughtUp.all { it.value }
                         if (result.enqueued > 0) break // found data → drain it this run
                     }
                     if (!caughtUp) {

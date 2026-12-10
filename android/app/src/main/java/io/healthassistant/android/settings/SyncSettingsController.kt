@@ -33,6 +33,8 @@ class SyncSettingsController(
     val settings: SyncSettings,
     val sourceAvailability: HcAvailability,
     val historyPermissionGranted: Boolean,
+    /** 0..1 for an in-flight import; null when no import is pending. */
+    val historyImportProgress: Float?,
     /** Live `PowerManager` state — never persisted; the system owns it. */
     val batteryOptimizationWhitelisted: Boolean,
     val onToggleSource: (Boolean) -> Unit,
@@ -67,6 +69,7 @@ fun rememberSyncSettingsController(
     val scope = rememberCoroutineScope()
 
     val settings by repository.settings.collectAsState(initial = SyncSettings())
+    val cursorStates by repository.cursorStates.collectAsState(initial = emptyMap())
     var sourceAvailability by remember { mutableStateOf(HcAvailability.NO_PROVIDER) }
     var historyPermissionGranted by remember { mutableStateOf(false) }
     var importAfterGrant by remember { mutableStateOf(false) }
@@ -99,20 +102,14 @@ fun rememberSyncSettingsController(
             }
         }
 
-    fun startHistoryImport() {
+    fun startHistoryImport(granted: Boolean) {
         scope.launch {
             val nowMs = System.currentTimeMillis()
             val installMs =
                 runCatching {
                     context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
                 }.getOrDefault(nowMs)
-            val current = repository.current()
-            val coverage =
-                HistoryImport.decideCoverage(
-                    historyPermissionGranted = true,
-                    requestedFloorMs = current.historyWindow.floorEpochMs(nowMs),
-                    installMs = installMs,
-                )
+            val coverage = HistoryImport.coverageFor(nowMs, granted, installMs)
             repository.beginHistoryImport(coverage.fromMs)
             repository.resetCursors()
             // APPEND_OR_REPLACE, not KEEP: if a sync pass is in flight it read
@@ -125,15 +122,28 @@ fun rememberSyncSettingsController(
         rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
             historyPermissionGranted = HealthConnectPermissions.HISTORY in granted
             if (historyPermissionGranted && importAfterGrant) {
-                startHistoryImport()
+                startHistoryImport(granted = true)
             }
             importAfterGrant = false
+        }
+
+    val historyImportFromMs = settings.historyImportFromMs
+    val historyImportCheckpointMs =
+        cursorStates
+            .filterKeys { it in settings.enabledTypes }
+            .values
+            .mapNotNull { it.windowMs }
+            .minOrNull()
+    val historyImportProgress =
+        historyImportFromMs?.let { fromMs ->
+            BackfillProgress.fraction(fromMs, historyImportCheckpointMs, System.currentTimeMillis())
         }
 
     return SyncSettingsController(
         settings = settings,
         sourceAvailability = sourceAvailability,
         historyPermissionGranted = historyPermissionGranted,
+        historyImportProgress = historyImportProgress,
         batteryOptimizationWhitelisted = batteryWhitelisted,
         onToggleSource = { enabled ->
             scope.launch { repository.setSourceEnabled(sourceId, enabled) }
@@ -150,11 +160,13 @@ fun rememberSyncSettingsController(
             }
         },
         onImportHistory = {
-            if (historyPermissionGranted) {
-                startHistoryImport()
-            } else {
-                importAfterGrant = true
-                historyPermissionLauncher.launch(setOf(HealthConnectPermissions.HISTORY))
+            when {
+                historyPermissionGranted -> startHistoryImport(granted = true)
+                !HistoryImport.isSupported(Build.VERSION.SDK_INT) -> startHistoryImport(granted = false)
+                else -> {
+                    importAfterGrant = true
+                    historyPermissionLauncher.launch(setOf(HealthConnectPermissions.HISTORY))
+                }
             }
         },
         onSetInterval = { minutes ->
