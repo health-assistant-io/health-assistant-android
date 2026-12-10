@@ -8,7 +8,7 @@
 
 An **offline-first** Android companion app for a self-hosted [Health
 Assistant](https://github.com/health-assistant-io/health-assistant) instance.
-It reads on-device health data via Android **Health Connect** (13 types),
+It reads on-device health data via Android **Health Connect** (36 types),
 pushes it through the **Health Assistant Bridge** integration, and lets the
 user view biomarkers, examinations, documents, medications, and
 notifications — entirely native, without opening the PWA.
@@ -70,7 +70,7 @@ must implement are specified in
 | Package | Responsibility |
 |---|---|
 | `sync/` | Outbox + state machine (`PENDING → IN_FLIGHT → SYNCED | DEAD_LETTER`), `SyncCoordinator` (1000-record grouped batches, full-jitter backoff, dead-letter), `BridgeSyncSender`, `MutationQueue` (durable create/update/delete with typed outcomes + conflict policy), `HealthSyncPipeline` (source.read → mapper → enqueue) |
-| `healthconnect/` | `HcType` enum (13 types with LOINC codes), `RawSample`, `HealthConnectMapper` (HcType → `ClientRecord`) |
+| `healthconnect/` | `HcType` enum (36 types with LOINC/custom codes), `RawSample`, `HealthConnectMapper` (HcType → `ClientRecord`) |
 | `source/` | `HealthDataSource` plugin contract + `ManualEntrySource` (inert; manual readings are queued through the durable outbox) |
 | `onboarding/` | `ConnectionCredential` + QR / deep-link / manual parsers |
 | `data/` | `BridgeReads` (typed readers: examinations, observations, biomarkers, documents), `BridgeUploads`, `DocumentSummary`, `ExaminationSummary`, `HomeDashboardBuilder`, `DashboardLayout`, `ObservationCache` interface |
@@ -84,7 +84,7 @@ must implement are specified in
 | `HAApplication` | Koin startup, periodic `SyncWorker`, 7 notification channels, `AppLockManager` init |
 | `MainActivity` | `FragmentActivity` (for BiometricPrompt), AppLock gate (`isLocked` StateFlow), `ProcessLifecycleOwner` observer for the 60s grace window |
 | `data/` | `CredentialStore` (EncryptedSharedPreferences), `RoomOutboxStore` (Phase C, encrypted Room — replaces the plaintext `SqliteOutboxStore`), `ConnectionRepository`, `DocumentOpener` (FileProvider + remembered viewer), `AppLockManager` (biometric + PIN + SHA-256 hashed PIN in EncryptedSharedPreferences), `DatabaseKeyProvider`/`DatabaseMigrator` (Phase C SQLCipher key + one-shot migration), `cache/` (Room DB + DAO) |
-| `source/` | `HealthConnectSource` (13 HC record types → `RawSample`), `SourceRegistry` |
+| `source/` | `HealthConnectSource` (36 HC record types → `RawSample`), `SourceRegistry` |
 | `settings/` | `SyncSettings` + DataStore, `SyncSettingsScreen`, `HealthConnectPermissions`, `UiPreferences` (a11y) |
 | `alerts/` | `AlertRulesRepository` (DataStore-backed rules), `AlertEngine` (cache subscription + `onSyncedItems` evaluation, pure Kotlin), `AlertEngineHost` (per-active-connection engine lifecycle), `AlertNotifications` + `AndroidAlertNotifier` + `AlertPhrases` (`ha_alert` channel, plain-language breach text) — M5 |
 | `monitoring/` | `SyncMonitorRepository` (StateFlow), `SyncScreen` (plain-language) |
@@ -445,7 +445,7 @@ source files:
 The SDK stays on `kotlin("jvm")` — KMP conversion (for iOS) is deferred
 until iOS becomes real (per-platform crypto/time/charset cost).
 
-## 9. Health Connect: 13 types (Phase J)
+## 9. Health Connect: 36 types (Phase J + W1.1)
 
 | HcType | LOINC | Unit | HC Record |
 |---|---|---|---|
@@ -462,6 +462,13 @@ until iOS becomes real (per-platform crypto/time/charset cost).
 | HEIGHT | 8302-2 | m | HeightRecord |
 | DISTANCE | custom | m | DistanceRecord |
 | CALORIES | custom | kcal | TotalCaloriesBurnedRecord |
+
+W1.1 adds the remaining 23 emitted fields from the canonical
+`core/docs/HEALTH_CONNECT_TYPE_MAP.md` (cardiac, sleep stages, exercise,
+speed/power/floors/wheelchair, body composition, nutrition, hydration,
+mindfulness, cycle). Categorical fields (sleep stage, exercise type, menstrual
+flow) use `recordType = "categorical"` and `value_codeable_concept` with the
+seeded state codes.
 
 Proprietary aggregates (Distance, Calories) use the `custom` coding system
 to prevent collisions with clinical LOINC codes.

@@ -31,6 +31,32 @@ fun hcIcon(type: HcType): ImageVector =
         HcType.HEIGHT -> Icons.Outlined.Height
         HcType.DISTANCE -> Icons.Outlined.DirectionsRun
         HcType.CALORIES -> Icons.Outlined.LocalFireDepartment
+        HcType.RESTING_HEART_RATE -> Icons.Outlined.Favorite
+        HcType.HRV_RMSSD -> Icons.Outlined.MonitorHeart
+        HcType.VO2_MAX -> Icons.Outlined.Air
+        HcType.SLEEP_STAGE -> Icons.Outlined.Bedtime
+        HcType.EXERCISE_SESSION -> Icons.Outlined.DirectionsRun
+        HcType.EXERCISE_DURATION -> Icons.Outlined.DirectionsRun
+        HcType.EXERCISE_ENERGY -> Icons.Outlined.LocalFireDepartment
+        HcType.SPEED -> Icons.Outlined.DirectionsRun
+        HcType.POWER -> Icons.Outlined.LocalFireDepartment
+        HcType.FLOORS_CLIMBED -> Icons.Outlined.DirectionsWalk
+        HcType.WHEELCHAIR_PUSHES -> Icons.Outlined.DirectionsWalk
+        HcType.BODY_FAT,
+        HcType.LEAN_MASS,
+        HcType.BONE_MASS,
+        HcType.BASAL_METABOLIC_RATE,
+        -> Icons.Outlined.MonitorWeight
+        HcType.NUTRITION_ENERGY,
+        HcType.NUTRITION_PROTEIN,
+        HcType.NUTRITION_CARBS,
+        HcType.NUTRITION_FAT,
+        -> Icons.Outlined.Science
+        HcType.HYDRATION -> Icons.Outlined.WaterDrop
+        HcType.MINDFULNESS -> Icons.Outlined.Bedtime
+        HcType.MENSTRUAL_FLOW,
+        HcType.MENSTRUAL_PERIOD,
+        -> Icons.Outlined.Favorite
     }
 
 /** Icon for a Home card: the HC semantic icon when the reading maps to a known

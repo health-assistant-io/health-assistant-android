@@ -25,8 +25,11 @@ interface HealthDataSource {
     /** The data types this source can provide. */
     val availableTypes: List<HcType>
 
-    /** Is the source ready to read (installed + permissions granted)? */
+    /** Is the source installed and ready to read (provider present)? */
     suspend fun isAvailable(): Boolean
+
+    /** The richer ready/blocked state; defaults to provider availability. */
+    suspend fun availability(): HcAvailability = if (isAvailable()) HcAvailability.AVAILABLE else HcAvailability.NO_PROVIDER
 
     /**
      * Read samples of the given [types] since their per-type cursor.

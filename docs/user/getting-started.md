@@ -43,7 +43,7 @@ you want to use the app?**, instantly, no restart.
 
 Next, the app asks to read from **Health Connect** (heart rate, steps,
 weight, blood pressure, blood glucose, temperature, SpO₂, sleep, and more —
-13 types). Grant the ones you want; each type can also be toggled later in
+36 types). Grant the ones you want; each type can also be toggled later in
 **Profile → Sync settings → Health Connect types**.
 
 Health Connect only shares roughly the **last 30 days** with the app by

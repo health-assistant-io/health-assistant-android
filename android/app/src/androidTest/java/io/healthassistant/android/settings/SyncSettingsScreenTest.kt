@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.healthassistant.shared.healthconnect.HcType
+import io.healthassistant.shared.source.HcAvailability
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -38,7 +39,7 @@ class SyncSettingsScreenTest {
         composeRule.setContent {
             SyncSettingsScreen(
                 settings = sampleSettings(),
-                sourceAvailable = true,
+                sourceAvailability = HcAvailability.AVAILABLE,
                 syncedCounts = mapOf(HcType.HEART_RATE to 42),
                 onToggleSource = {},
                 onToggleType = { _, _ -> },
@@ -75,7 +76,7 @@ class SyncSettingsScreenTest {
         composeRule.setContent {
             SyncSettingsScreen(
                 settings = sampleSettings(), // Weight is OFF
-                sourceAvailable = true,
+                sourceAvailability = HcAvailability.AVAILABLE,
                 syncedCounts = emptyMap(),
                 onToggleSource = {},
                 onToggleType = { type, on -> toggled = type to on },
@@ -104,7 +105,7 @@ class SyncSettingsScreenTest {
         composeRule.setContent {
             SyncSettingsScreen(
                 settings = sampleSettings(), // Heart Rate is ON
-                sourceAvailable = true,
+                sourceAvailability = HcAvailability.AVAILABLE,
                 syncedCounts = emptyMap(),
                 onToggleSource = {},
                 onToggleType = { type, on -> toggled = type to on },
@@ -130,7 +131,7 @@ class SyncSettingsScreenTest {
         composeRule.setContent {
             SyncSettingsScreen(
                 settings = sampleSettings().copy(syncIntervalMinutes = 15),
-                sourceAvailable = true,
+                sourceAvailability = HcAvailability.AVAILABLE,
                 syncedCounts = emptyMap(),
                 onToggleSource = {},
                 onToggleType = { _, _ -> },

@@ -157,7 +157,7 @@ The full gate and workflows: [docs/dev/development.md](docs/dev/development.md).
 ## Architecture at a glance
 
 ```
-Health Connect (13 types) ─┐
+Health Connect (36 types) ─┐
                            ├─▶ sync engine (outbox, HMAC) ─▶ Bridge API ─▶ core/
 Manual entry ──────────────┘        ▲                             (FHIR + telemetry)
                                     │ /changes pull

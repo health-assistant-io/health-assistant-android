@@ -168,7 +168,7 @@ The app is delivered in verifiable slices (full history in
    onboarding, Simple mode, a11y.
 3. **v2** — documents fix, security hardening (R8, SQLCipher), app-lock,
    ViewModel refactor, Today (now merged into Home), Records mutations,
-   notification channels + inbox, 13 Health Connect types, pull sync,
+   notification channels + inbox, 36 Health Connect types, pull sync,
    native clinical records, medication reminders, Simple/Advanced mode,
    Baseline Profile.
 4. **v3 (offline-first + viz)** — connection-scoped caches + staleness UX,
