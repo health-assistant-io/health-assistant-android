@@ -211,9 +211,11 @@ class HcReadLoop(
         val caughtUp = mutableMapOf<HcType, Boolean>()
 
         for (type in types) {
-            val state = cursors[type] ?: defaultState(type, startedAtMs)
+            val persisted = cursors[type]
+            val state = persisted ?: defaultState(type, startedAtMs)
+            val clampedNowMs = HcClockSkew.clampForwardJump(startedAtMs, persisted?.windowMs)
             try {
-                val outcome = readType(type, state, startedAtMs, budgetEndMs)
+                val outcome = readType(type, state, clampedNowMs, startedAtMs, budgetEndMs)
                 allSamples.addAll(outcome.samples)
                 newCursors[type] = outcome.state
                 caughtUp[type] = outcome.caughtUp
@@ -254,7 +256,8 @@ class HcReadLoop(
     private suspend fun readType(
         type: HcType,
         initialState: HcCursorState,
-        nowMs: Long,
+        clampedNowMs: Long,
+        realNowMs: Long,
         budgetEndMs: Long,
     ): Outcome {
         val samples = mutableListOf<RawSample>()
@@ -273,7 +276,7 @@ class HcReadLoop(
                     }
                 samples.addAll(page.samples)
                 pages++
-                val confirmed = minOf(clock.nowMs(), nowMs).coerceAtLeast(state.windowMs ?: 0L)
+                val confirmed = minOf(clock.nowMs(), clampedNowMs).coerceAtLeast(state.windowMs ?: 0L)
                 val next = page.nextToken
                 if (next == null) {
                     // The drain ended without a continuation token. Resume from the
@@ -288,14 +291,19 @@ class HcReadLoop(
             }
         }
 
-        var cursorMs = state.windowMs ?: (nowMs - config.initialWindowMs).coerceAtLeast(0L)
-        val walkLimitMs = state.backfillUntilMs ?: nowMs
+        var cursorMs = state.windowMs ?: (realNowMs - config.initialWindowMs).coerceAtLeast(0L)
+        // Aggregates may walk to the real wall clock (an over-read is safe); a
+        // record type walks only to the skew-clamped instant, so a forward
+        // clock jump cannot advance its fallback past a real window.
+        val walkLimitMs =
+            state.backfillUntilMs
+                ?: if (type.usesBoundedWalk) realNowMs else clampedNowMs
         if (cursorMs > walkLimitMs) cursorMs = walkLimitMs
         // Take the token before the walk and keep it across import passes: the
         // walk then covers the token's start and every later change is replayed.
-        // Known sub-millisecond hole: the token is fetched after `nowMs` while
-        // the walk stops at `nowMs`, so a record upserted inside that instant is
-        // read by neither this pass's walk nor the next token drain.
+        // Known sub-millisecond hole: the token is fetched after the walk limit
+        // while the walk stops there, so a record upserted inside that instant
+        // is read by neither this pass's walk nor the next token drain.
         val postWalkToken =
             if (type.usesBoundedWalk) {
                 null

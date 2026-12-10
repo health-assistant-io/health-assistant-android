@@ -1,5 +1,6 @@
 package io.healthassistant.android.settings
 
+import io.healthassistant.shared.healthconnect.HcGroup
 import io.healthassistant.shared.healthconnect.HcType
 
 /**
@@ -62,6 +63,18 @@ object HealthConnectPermissions {
 
     /** All permission tokens for the given types (used to batch-request). */
     fun forTypes(types: Set<HcType>): Set<String> = types.map(::forType).toSet()
+
+    /**
+     * Types the onboarding bulk request may ask for. Cycle is opt-in: it is
+     * never part of the onboarding grant and is enabled only through its
+     * explicit per-type toggle in Settings.
+     */
+    val onboardingTypes: Set<HcType>
+        get() = HcType.entries.filterTo(mutableSetOf()) { it.group != HcGroup.CYCLE }
+
+    /** The onboarding request set; it must never contain a cycle permission. */
+    val onboardingPermissions: Set<String>
+        get() = forTypes(onboardingTypes)
 
     /** The per-type read permissions only (no history / background grants). */
     val typeReadPermissions: Set<String>

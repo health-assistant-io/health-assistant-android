@@ -37,6 +37,26 @@ data class HcCursorState(
 }
 
 /**
+ * Wall-clock guard for cursor math. A device clock that jumps forward by more
+ * than [MAX_FORWARD_JUMP_MS] is clamped to the last confirmed watermark plus
+ * [FORWARD_TOLERANCE_MS], so a jump cannot skip a read window or advance a
+ * change-token fallback into the future.
+ */
+object HcClockSkew {
+    const val MAX_FORWARD_JUMP_MS: Long = 24L * 60L * 60L * 1000L
+    const val FORWARD_TOLERANCE_MS: Long = 5L * 60L * 1000L
+
+    fun clampForwardJump(
+        nowMs: Long,
+        lastConfirmedMs: Long?,
+    ): Long {
+        if (lastConfirmedMs == null) return nowMs
+        val jumpMs = nowMs - lastConfirmedMs
+        return if (jumpMs > MAX_FORWARD_JUMP_MS) lastConfirmedMs + FORWARD_TOLERANCE_MS else nowMs
+    }
+}
+
+/**
  * Wire-safe encoding for [HcCursorState] in DataStore.
  *
  * - `t:<confirmedMs>:<token>` — a caught-up record cursor. The token is the

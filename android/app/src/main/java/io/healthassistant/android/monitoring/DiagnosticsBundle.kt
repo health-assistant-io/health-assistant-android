@@ -15,7 +15,8 @@ data class DiagnosticsEnvironment(
  * Builds the shareable diagnostics text from an explicit allowlist.
  *
  * Only the keys written here can appear in the output: build/OS version,
- * outbox counters, sync status classes, per-type error classes and timings.
+ * outbox counters, sync status classes, aggregate per-type permission counts
+ * and error classes.
  * Health values, display names, reading windows, record ids, dead-letter
  * paths/attempt ids, raw server errors and any other free text are never read
  * from [SyncMonitor], so a caller cannot leak them by accident. Dead-letter
@@ -84,13 +85,17 @@ object DiagnosticsBundleBuilder {
             fields["$prefix.syncedTotal"] = "$syncedTotal"
             fields["$prefix.lastSyncStatus"] = statusClass(source.lastSyncStatus)
             source.lastSyncAt?.let { fields["$prefix.lastSyncAgeMs"] = ageMs(it, generatedAtMs) }
-            source.typeHealth.forEach { (type, health) ->
-                val typePrefix = "$prefix.type.${type.name}"
-                health.lastErrorClass?.let { fields["$typePrefix.errorClass"] = it.name }
-                health.lastErrorAtMs?.let { fields["$typePrefix.lastErrorAgeMs"] = ageMs(it, generatedAtMs) }
-                health.lastSuccessAtMs?.let { fields["$typePrefix.lastSuccessAgeMs"] = ageMs(it, generatedAtMs) }
-                health.lastSuccessCursorMs?.let { fields["$typePrefix.cursorAgeMs"] = ageMs(it, generatedAtMs) }
-            }
+            // Aggregate only: no per-type keys, so a type name (e.g. a cycle
+            // type) can never reach the shared bundle.
+            val health = source.typeHealth.values
+            fields["$prefix.types.permissionGranted"] = health.count { it.permissionGranted == true }.toString()
+            fields["$prefix.types.permissionDenied"] = health.count { it.permissionGranted == false }.toString()
+            health
+                .mapNotNull { it.lastErrorClass }
+                .groupingBy { it.name }
+                .eachCount()
+                .toSortedMap()
+                .forEach { (errorClass, count) -> fields["$prefix.errorClass.$errorClass"] = count.toString() }
         }
 
         return fields.entries.joinToString(separator = "\n") { (key, value) -> "$key=$value" }

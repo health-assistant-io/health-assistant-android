@@ -1,5 +1,6 @@
 package io.healthassistant.android.settings
 
+import io.healthassistant.shared.healthconnect.HcGroup
 import io.healthassistant.shared.healthconnect.HcType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,6 +94,44 @@ class HealthConnectPermissionsTest {
             "the two BP halves share READ_BLOOD_PRESSURE",
             setOf(HealthConnectPermissions.forType(HcType.BLOOD_PRESSURE_SYS)),
             HealthConnectPermissions.missingPermissions(enabled, emptySet()),
+        )
+    }
+
+    @Test
+    fun onboarding_bulk_request_excludes_cycle() {
+        val cyclePermissions =
+            HcType.entries
+                .filter { it.group == HcGroup.CYCLE }
+                .map(HealthConnectPermissions::forType)
+                .toSet()
+
+        assertTrue("the cycle permission must still be modelled", cyclePermissions.isNotEmpty())
+        assertTrue(
+            "onboarding must never ask for a cycle permission",
+            HealthConnectPermissions.onboardingPermissions.intersect(cyclePermissions).isEmpty(),
+        )
+        assertTrue(
+            "READ_MENSTRUATION must not be in the onboarding request",
+            "android.permission.health.READ_MENSTRUATION" !in HealthConnectPermissions.onboardingPermissions,
+        )
+    }
+
+    @Test
+    fun cycle_stays_opt_in_through_its_settings_toggle() {
+        val cycleTypes = HcType.entries.filter { it.group == HcGroup.CYCLE }.toSet()
+
+        cycleTypes.forEach {
+            assertFalse("cycle type must not be enabled by onboarding", it in HealthConnectPermissions.onboardingTypes)
+            assertTrue("the settings row must still map its permission", HealthConnectPermissions.forType(it).isNotBlank())
+        }
+        assertEquals(
+            "the per-type settings toggle requests the cycle permission explicitly",
+            setOf(HealthConnectPermissions.forType(HcType.MENSTRUAL_FLOW)),
+            HealthConnectPermissions.missingPermissions(setOf(HcType.MENSTRUAL_FLOW), emptySet()),
+        )
+        assertTrue(
+            "the settings screen must still render every type row",
+            settingsScreen.contains("HealthConnectPermissions.forType(type)"),
         )
     }
 
