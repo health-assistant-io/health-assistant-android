@@ -290,23 +290,73 @@ Create bodies are built by `shared/data/ClinicalRecordBodies` (uppercase enum
 values — see `android/AGENTS.md`); display names via
 `shared/data/ClinicalRecordDisplays`.
 
-### Medication reminders (Phase I.6)
+### Medication reminders (W2.1 — one reminder model, timezone-correct)
 
-Profile › Notifications has a toggle + hour picker (default 09:00). The
-`MedicationReminderScheduler` arms a **one-time, time-bound** `MedicationReminderWorker`
-at the next reminder hour (not a polling periodic worker — one wake per day +
-the worker re-arms itself, and WorkManager persists the schedule across
-reboots). The worker fetches active medications (offline fallback to the cached
-names in `MedicationReminderRepository`) and asks the pure, JVM-tested
-`MedicationReminderPlanner` whether to fire: reminder hour ± a 6h catch-up
-window (so a Doze-delayed run still fires) AND the persisted `lastNotifiedDay`
-guard ≠ today (at most one fire per calendar day — advanced only after a
-successful post). Each active medication gets a notification on the
-high-importance `ha_medication` channel with **Snooze 15 min** (re-arms a
-snooze worker) + **Mark as taken** (dismiss) actions, delivered to the
-manifest-registered `MedicationReminderReceiver`. Deviation from plan I.6: the
-bridge `frequency` field is free-text/null, so v2 is a daily reminder rather
-than per-dose 15-min-before.
+The medication **record is the schedule**: the app never creates a bridge trigger
+and keeps no local copy of the server's trigger. `MedicationSchedules`
+(`shared/reminders`) derives each medication's local times from the record:
+
+- **Window** — `start_date` is a lower bound (no dose before it) and `end_date`
+  an upper bound (none after it); a non-`ACTIVE` record never reminds. A future
+  prescription still arms its first real dose; a finished course arms nothing.
+- **Times/days** — `timeOfDay` → the dose times, `dayOfWeek` → the ISO weekdays
+  (empty = every day). A per-day count > 1 is carried by the times.
+- **Phase** — an interval (`1 per 2 days`, `1 per week`) is phased on a real
+  date: `start_date`, else the record's `created_at` date. With no anchor there
+  is **no** interval schedule (the UI says "not supported yet") instead of a
+  phase that would reset to "today" and drift.
+- **Unsupported frequencies** — `N per week` with `N > 1` and no `dayOfWeek`
+  would fire 7× too often, and month/hour/minute periods have no local daily
+  form; both produce no schedule, never a guessed one.
+- **PRN** — read from every shape the server emits: the stored
+  `frequency.repeat.asNeeded` (`medication_service` create/update), the flat
+  `as_needed`, and the FHIR projection `dosage[].asNeededBoolean`. The resync
+  reads `GET /medications` **raw** (`ReminderRecords`), not the typed DTO, so the
+  PRN flag and the window are never lost to a DTO field gap.
+
+The zone is resolved once (user → tenant → device; the bridge serves no
+user/tenant zone yet, so the device zone wins).
+
+`MedicationReminderResync` reads the records (offline fallback to the cached
+derivation in `MedicationReminderRepository`), derives, caches and hands the
+result to `MedicationReminderScheduler`, which arms one time-bound
+`MedicationReminderWorker` per medication at the **next dose instant** (absolute,
+so a DST transition produces exactly one reminder per day; the notification id is
+stable per medication+dose). The worker posts an action-free notification on the
+high-importance `ha_medication` channel and re-arms. The resync runs on app
+launch, after the master toggle changes, after a schedule edit drains, and from
+`MedicationReminderTimeChangeReceiver` (`TIMEZONE_CHANGED`/`TIME_SET`/
+`DATE_CHANGED`) — an absolute instant derived in the old zone must be recomputed,
+otherwise 09:00 keeps firing at the previous zone's 09:00.
+
+Profile › Notifications keeps only the master toggle. Medications › a medication
+shows the next dose and its schedule; the schedule editor (times, weekdays,
+"every N days") writes `PUT /medications/{id}` with only the `frequency` block
+through the durable outbox (attempt now, queue on a transient failure, "saving"
+until it drains, a clear conflict/rejection message otherwise). The PUT carries
+the record's existing `frequency`/`period`/`period_unit` through unchanged when
+the user did not touch the interval, so editing only a time cannot silently turn
+an every-2-days medication into a daily one. Snooze/taken are W2.2 (they need a
+synced dose event).
+
+**Channel coexistence.** Local reminders default **on** once the install has an
+active bridge binding (the server suppresses its own `MEDICATION_REMINDER` for an
+app-bound patient, so a default-off toggle would mean no reminder at all); the
+toggle stays user-editable and the user's explicit choice wins. The toggle lives
+under a new DataStore key (`medication_reminders.enabled_v2`): the pre-W2.1
+Boolean key is honoured once when the new key is unset (so a user who had
+reminders off stays off) and is never read as a String, which would throw on an
+upgrading install. The push
+registration carries `reminders_enabled` (true only when the toggle is on, and
+refreshed on every toggle change) so the server can require the capability before
+suppressing. Known double-fire windows: (a) until the core side lands (#301), a
+bound patient with local reminders on can receive **both** the local dose and the
+server's scheduled reminder — the local channel's notification id is per dose, so
+they are two distinct notifications, not a duplicate of one; (b) a device that
+registers before the toggle exists on the server reports the flag but an old
+bridge ignores it; (c) local reminders off + server suppression already active
+would leave no reminder — the reason the capability must be required, not
+assumed.
 
 ### App-lock gate (Phase B.4)
 

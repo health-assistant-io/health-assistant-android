@@ -186,13 +186,18 @@
         </provider>
 
         <!--
-          Phase I (medication reminders): handles the "Mark as taken" / "Snooze
-          15 min" notification actions. Internal-only (exported=false) — the
-          app never accepts these broadcasts from other apps.
+          W2.1 (medication reminders): the armed dose instants are absolute and
+          zone-derived, so a clock/timezone change must re-derive and re-arm them.
         -->
         <receiver
-            android:name=".work.MedicationReminderReceiver"
-            android:exported="false" />
+            android:name=".work.MedicationReminderTimeChangeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".widget.LatestVitalsWidgetReceiver"

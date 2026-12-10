@@ -1,10 +1,12 @@
 package io.healthassistant.shared.push
 
-import io.healthassistant.bridge.DeviceRegistration
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  * Client half of the bridge's challenge-gated push registration.
@@ -52,22 +54,29 @@ object PushHandshake {
         return ack.challengeId?.takeIf { it.isNotBlank() }
     }
 
-    /** Encoded `POST /notifications/register-device` body. */
+    /**
+     * Encoded `POST /notifications/register-device` body.
+     *
+     * [remindersEnabled] is the W2.1 capability report: the server suppresses
+     * its own medication reminders for an app-bound patient (W2.0.7), so it must
+     * be able to require that this device actually runs them. The field is
+     * additive — an older bridge ignores unknown keys (its handler reads the
+     * known ones individually).
+     */
     fun registrationBody(
         deviceId: String,
         platform: String,
         endpointUrl: String,
         appVersion: String?,
-    ): ByteArray {
-        val registration =
-            DeviceRegistration(
-                deviceId = deviceId,
-                platform = platform,
-                endpointUrl = endpointUrl,
-                appVersion = appVersion,
-            )
-        return json.encodeToString(DeviceRegistration.serializer(), registration).encodeToByteArray()
-    }
+        remindersEnabled: Boolean,
+    ): ByteArray =
+        buildJsonObject {
+            put("device_id", deviceId)
+            put("platform", platform)
+            put("endpoint_url", endpointUrl)
+            appVersion?.takeIf { it.isNotBlank() }?.let { put("app_version", it) }
+            put("reminders_enabled", remindersEnabled)
+        }.let { json.encodeToString(JsonObject.serializer(), it).encodeToByteArray() }
 
     /** Encoded `POST /notifications/confirm-device` body. */
     fun confirmBody(challengeId: String): ByteArray =

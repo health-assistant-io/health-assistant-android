@@ -82,8 +82,10 @@ Three widgets, all reading your saved (offline) data:
 - Native **inbox** — full notification bodies, mark read/dismiss, mark-all.
 - **Server notification preferences + biomarker triggers** (Advanced) —
   manage the rules your instance notifies you about.
-- **Medication reminders** — a daily "Time to take X" notification per
-  medication (hour you choose), with Snooze and Mark-as-taken.
+- **Medication reminders from the prescription** — each active medication
+  reminds at its own times (time of day, weekdays, or every N days) for as
+  long as the prescription runs; "only when needed" medications never remind.
+  The next dose and the schedule are shown and edited on the medication itself.
 - Push delivery via UnifiedPush when a distributor app is installed.
 
 ## Simple vs Advanced

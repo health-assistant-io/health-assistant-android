@@ -18,6 +18,7 @@
     <string name="action_retry">Retry</string>
     <string name="action_remove">Remove</string>
     <string name="action_add">Add</string>
+    <string name="action_save">Save</string>
     <string name="action_advanced">Advanced</string>
 
     <!-- ============================================================ -->
@@ -456,6 +457,34 @@
     <string name="medications_add_failed">Couldn\'t add the medication.</string>
     <string name="medications_delete_confirm">Delete %1$s?</string>
     <string name="medications_delete_failed">Couldn\'t delete the medication.</string>
+    <string name="medications_next_dose">Next dose</string>
+    <string name="medications_next_dose_today">Today at %1$s</string>
+    <string name="medications_next_dose_tomorrow">Tomorrow at %1$s</string>
+    <string name="medications_next_dose_on">%1$s at %2$s</string>
+    <string name="medications_schedule">Reminder schedule</string>
+    <string name="medications_repeat_as_needed">Only when needed</string>
+    <string name="medications_schedule_edit">Edit reminder schedule</string>
+    <string name="medications_schedule_saving">Saving schedule…</string>
+    <string name="medications_schedule_times">Times (24-hour)</string>
+    <string name="medications_schedule_times_hint">08:00, 20:00</string>
+    <string name="medications_schedule_times_invalid">Enter times as HH:MM</string>
+    <string name="medications_schedule_days">Days</string>
+    <string name="medications_schedule_as_needed">No reminder — take only when needed</string>
+    <string name="medications_schedule_unsupported">Schedule not supported yet</string>
+    <string name="medications_schedule_interval">Repeat every N days</string>
+    <string name="medications_schedule_interval_hint">Leave empty for daily</string>
+    <string name="medications_schedule_interval_invalid">Enter a whole number of days</string>
+    <string name="medications_repeat_every_days">Every %1$d days at %2$s</string>
+    <string name="medications_schedule_save">Save</string>
+    <string name="medications_day_mon">Mon</string>
+    <string name="medications_day_tue">Tue</string>
+    <string name="medications_day_wed">Wed</string>
+    <string name="medications_day_thu">Thu</string>
+    <string name="medications_day_fri">Fri</string>
+    <string name="medications_day_sat">Sat</string>
+    <string name="medications_day_sun">Sun</string>
+    <string name="medication_reminder_title">Time to take %1$s</string>
+    <string name="medication_reminder_body">Remember to take %1$s</string>
     <string name="allergies_title">Allergies</string>
     <string name="allergies_empty">No allergies recorded.</string>
     <string name="allergies_load_failed">Couldn\'t load allergies.</string>
@@ -530,11 +559,8 @@
     <!-- Medication reminders (Phase I)                                -->
     <!-- ============================================================ -->
     <string name="profile_med_reminders">Medication reminders</string>
-    <string name="profile_med_reminders_body">A daily reminder to take your active medications. The reminder fires on this phone, so it works even without an internet connection.</string>
-    <string name="profile_med_reminders_time">Reminder time</string>
-    <string name="med_reminder_ok">OK</string>
-    <string name="med_reminder_snooze">Snooze 15 min</string>
-    <string name="med_reminder_mark_taken">Mark as taken</string>
+    <string name="profile_med_reminders_body">Reminders follow each medication\'s own schedule. They fire on this phone, so they work even without an internet connection.</string>
+    <string name="profile_med_reminders_schedule_hint">Change a reminder in Medications: open a medication and edit its schedule.</string>
     <string name="mode_title">How do you want to use the app?</string>
     <string name="mode_simple">Simple (just the essentials)</string>
     <string name="mode_simple_hint">Just the essentials — large print.</string>

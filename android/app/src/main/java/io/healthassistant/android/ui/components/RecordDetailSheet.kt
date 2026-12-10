@@ -25,7 +25,8 @@ data class DetailRow(
 /**
  * R5 — the generic record detail sheet (medications / allergies / vaccines).
  * Values render through [RichText], so Markdown/HTML free-text fields
- * (notes, reasons) display styled instead of as raw markup.
+ * (notes, reasons) display styled instead of as raw markup. [extraContent]
+ * renders after the title (a schedule editor action, a pending state).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -33,6 +34,7 @@ fun RecordDetailSheet(
     title: String,
     rows: List<DetailRow>,
     onDismiss: () -> Unit,
+    extraContent: (@Composable () -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -47,6 +49,10 @@ fun RecordDetailSheet(
                 .padding(bottom = 32.dp),
         ) {
             Text(title, style = MaterialTheme.typography.titleLarge)
+            extraContent?.let {
+                Spacer(Modifier.height(4.dp))
+                it()
+            }
             Spacer(Modifier.height(12.dp))
             rows.forEach { row ->
                 row.value?.takeIf { it.isNotBlank() }?.let { value ->
