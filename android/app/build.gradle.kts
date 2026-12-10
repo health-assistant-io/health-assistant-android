@@ -89,7 +89,50 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// Robolectric fetches its Android runtime (`android-all-instrumented`) from
+// Maven Central while tests run; a network blip then fails every Robolectric
+// test at class setup (MavenArtifactFetcher). Resolve the runtime Gradle-side
+// and hand it to Robolectric through `robolectric.offline` +
+// `robolectric.dependency.dir`, so a unit-test run never touches the network
+// once the artifact is in the Gradle cache.
+//
+// SDK 35 (`src/test/resources/robolectric.properties`, `@Config(sdk = [35])`)
+// maps to this coordinate in Robolectric 4.17: android 15, build 13954326,
+// preinstrumented `i7` (DefaultSdkProvider). Bump sdk + version together.
+val robolectricSdk = 35
+val robolectricRuntimeVersion = "15-robolectric-13954326-i7"
+
+val robolectricRuntime by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+    description = "Android runtime jar Robolectric loads for SDK $robolectricSdk"
+}
+
+// Robolectric's LocalDependencyResolver looks for exactly
+// `<artifactId>-<version>.jar` in `robolectric.dependency.dir`; the rename
+// pins that filename regardless of how Gradle names the cached artifact.
+// `Sync` removes a stale jar after a version bump instead of leaving two.
+val robolectricRuntimeDir = layout.buildDirectory.dir("robolectric-runtime")
+
+val syncRobolectricRuntime by tasks.registering(Sync::class) {
+    description = "Preloads the Robolectric Android runtime for offline unit tests"
+    from(robolectricRuntime)
+    into(robolectricRuntimeDir)
+    // String rename overload (no closure) so the task stays configuration-cache
+    // serializable.
+    rename("android-all-instrumented-.*\\.jar", "android-all-instrumented-$robolectricRuntimeVersion.jar")
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+}
+
+tasks.withType<Test>().configureEach {
+    dependsOn(syncRobolectricRuntime)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricRuntimeDir.get().asFile.absolutePath)
+}
+
 dependencies {
+    add(robolectricRuntime.name, "org.robolectric:android-all-instrumented:$robolectricRuntimeVersion")
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
