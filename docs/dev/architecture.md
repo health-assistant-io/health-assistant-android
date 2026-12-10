@@ -322,8 +322,9 @@ derivation in `MedicationReminderRepository`), derives, caches and hands the
 result to `MedicationReminderScheduler`, which arms one time-bound
 `MedicationReminderWorker` per medication at the **next dose instant** (absolute,
 so a DST transition produces exactly one reminder per day; the notification id is
-stable per medication+dose). The worker posts an action-free notification on the
-high-importance `ha_medication` channel and re-arms. The resync runs on app
+stable per medication+dose). The worker posts a notification with Taken / Skipped
+/ Snooze actions on the high-importance `ha_medication` channel and re-arms. The
+resync runs on app
 launch, after the master toggle changes, after a schedule edit drains, and from
 `MedicationReminderTimeChangeReceiver` (`TIMEZONE_CHANGED`/`TIME_SET`/
 `DATE_CHANGED`) — an absolute instant derived in the old zone must be recomputed,
@@ -336,8 +337,21 @@ through the durable outbox (attempt now, queue on a transient failure, "saving"
 until it drains, a clear conflict/rejection message otherwise). The PUT carries
 the record's existing `frequency`/`period`/`period_unit` through unchanged when
 the user did not touch the interval, so editing only a time cannot silently turn
-an every-2-days medication into a daily one. Snooze/taken are W2.2 (they need a
-synced dose event).
+an every-2-days medication into a daily one.
+
+**Dose ledger (W2.2).** Taken / Skipped / Snooze from the notification or the
+detail sheet write a dose event through the outbox (`POST /dose-events`); the
+detail acts on the **most recent occurrence at or before now** (6 h window, same
+resolved zone), not the next one. `client_uuid = dose-<med>-<scheduledAt>-<status>`
+is one row per **(occurrence, action)** — a snooze and a later taken are two
+truthful synced rows, while repeating an action is a duplicate (the server
+returns the existing row, 200). A Snooze is synced (`snoozed_until`) and re-arms
+a local reminder at it; Taken/Skipped cancels that pending snooze. The final
+state of an occurrence is the newest row by action time, and **taken if any taken
+row exists** (`DoseLedger.occurrenceState`); the offline Room mirror uses one row
+per (occurrence, action) and the same rule. A drain reclaims `IN_FLIGHT` outbox
+items whose 5-minute claim lease expired, so a process death mid-send cannot
+strand any queued mutation.
 
 **Channel coexistence.** Local reminders default **on** once the install has an
 active bridge binding (the server suppresses its own `MEDICATION_REMINDER` for an

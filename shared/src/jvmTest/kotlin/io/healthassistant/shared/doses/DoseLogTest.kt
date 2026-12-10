@@ -164,29 +164,98 @@ class DoseLogTest {
         }
 
     @Test
-    fun `the occurrence id is the same from every surface and stable`() {
-        val a = doseClientUuid("med-1", 1_765_357_200_000L)
-        assertEquals("dose-med-1-1765357200000", a)
-        assertEquals(a, doseClientUuid("med-1", 1_765_357_200_000L))
-        assertTrue(doseClientUuid("med-1", 1_765_357_200_000L) != doseClientUuid("med-1", 1_765_357_200_001L))
+    fun `the action id is the same from every surface and stable`() {
+        val a = doseClientUuid("med-1", 1_765_357_200_000L, DoseAction.TAKEN)
+        assertEquals("dose-med-1-1765357200000-taken", a)
+        assertEquals(a, doseClientUuid("med-1", 1_765_357_200_000L, DoseAction.TAKEN))
+        assertTrue(
+            "a different action for the same occurrence has a different id",
+            doseClientUuid("med-1", 1_765_357_200_000L, DoseAction.SNOOZED) != a,
+        )
     }
 
     @Test
-    fun `notification then sheet for the same occurrence is one row`() =
+    fun `notification then sheet for the same occurrence and action is one row`() =
         runBlocking {
             val outbox = InMemoryOutboxStore()
-            val queue = MutationQueue(outbox, RecordingSender(SendResult.Success()), idGenerator = { "generated" }, clock = { 1L })
+            val sender = RecordingSender(SendResult.Success())
+            val queue = MutationQueue(outbox, sender, idGenerator = { "generated" }, clock = { 1L })
             val store = InMemoryDoseRowStore()
             val log = DoseLog(queue, store, idGenerator = { "generated" }, clock = { 1_000L })
-            val id = doseClientUuid("med-1", scheduled.toEpochMilliseconds())
+            val id = doseClientUuid("med-1", scheduled.toEpochMilliseconds(), DoseAction.SNOOZED)
 
-            // Notification first, then the detail sheet — same occurrence, same id.
+            // Notification first, then the detail sheet — same occurrence + action.
             log.record(conn, request(DoseAction.SNOOZED), clientUuid = id)
             log.record(conn, request(DoseAction.SNOOZED), clientUuid = id)
 
             assertEquals(1, store.all(conn).size)
             assertEquals(1, outbox.snapshot().size)
+
+            SyncCoordinator(outbox, sender).drain(now = 2_000L)
+            log.reconcile(conn)
+
+            assertEquals("the second same-action tap is a duplicate, never a second request", 1, sender.calls)
+            assertEquals(1, store.all(conn).size)
+            assertEquals(DoseSyncState.SYNCED, store.get(conn, id)!!.syncState)
         }
+
+    @Test
+    fun `snooze then taken for the same occurrence is two truthful rows and reads as taken`() =
+        runBlocking {
+            val outbox = InMemoryOutboxStore()
+            val sender = RecordingSender(SendResult.Success())
+            val queue = MutationQueue(outbox, sender, idGenerator = { "generated" }, clock = { 1L })
+            val store = InMemoryDoseRowStore()
+            var now = 1_000L
+            val log = DoseLog(queue, store, idGenerator = { "generated" }, clock = { now })
+            val scheduledAtMs = scheduled.toEpochMilliseconds()
+
+            log.record(conn, request(DoseAction.SNOOZED), clientUuid = doseClientUuid("med-1", scheduledAtMs, DoseAction.SNOOZED))
+            now = 2_000L
+            log.record(conn, request(DoseAction.TAKEN), clientUuid = doseClientUuid("med-1", scheduledAtMs, DoseAction.TAKEN))
+
+            assertEquals("both actions are queued, each with its own client_uuid", 2, outbox.snapshot().size)
+            val bodies = outbox.snapshot().map { decode(it.payload) }
+            assertEquals(setOf("snoozed", "taken"), bodies.map { it.status!!.name.lowercase() }.toSet())
+            assertEquals(2, bodies.map { it.clientUuid }.distinct().size)
+
+            SyncCoordinator(outbox, sender).drain(now = 3_000L)
+            log.reconcile(conn)
+
+            assertEquals(2, store.all(conn).size)
+            val occurrence =
+                DoseLedger.occurrenceState(store.all(conn), "med-1", scheduledAtMs)!!
+            assertEquals("the occurrence reads as taken", DoseAction.TAKEN.wire, occurrence.status)
+        }
+
+    @Test
+    fun `the local display follows newest action with taken winning`() {
+        val scheduledAtMs = 1_765_357_200_000L
+        fun row(status: DoseAction, createdAtMs: Long) =
+            LocalDoseRow(
+                clientUuid = doseClientUuid("med-1", scheduledAtMs, status),
+                connectionId = conn,
+                medicationId = "med-1",
+                scheduledAtMs = scheduledAtMs,
+                status = status.wire,
+                createdAtMs = createdAtMs,
+                updatedAtMs = createdAtMs,
+            )
+        val snoozed = row(DoseAction.SNOOZED, 1_000L)
+        val taken = row(DoseAction.TAKEN, 2_000L)
+
+        assertEquals(DoseAction.TAKEN.wire, DoseLedger.occurrenceState(listOf(snoozed, taken), "med-1", scheduledAtMs)!!.status)
+        assertEquals(DoseAction.TAKEN.wire, DoseLedger.occurrenceState(listOf(taken, snoozed), "med-1", scheduledAtMs)!!.status)
+        assertEquals(
+            "the newest skipped row wins when nothing was taken",
+            DoseAction.SKIPPED.wire,
+            DoseLedger.occurrenceState(
+                listOf(row(DoseAction.SNOOZED, 1_000L), row(DoseAction.SKIPPED, 3_000L)),
+                "med-1",
+                scheduledAtMs,
+            )!!.status,
+        )
+    }
 
     @Test
     fun `the local note is truncated to the server maximum`() {
@@ -269,11 +338,16 @@ private open class InMemoryDoseRowStore : DoseRowStore {
 private class RecordingSender(
     var result: SendResult,
 ) : SyncSender {
+    var calls = 0
+
     override suspend fun send(
         method: String,
         path: String,
         body: ByteArray,
-    ): SendResult = result
+    ): SendResult {
+        calls++
+        return result
+    }
 }
 
 /** Asserts the outbox already holds the id when the local mirror is written. */

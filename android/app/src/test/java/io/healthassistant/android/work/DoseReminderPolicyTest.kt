@@ -42,6 +42,17 @@ class DoseReminderPolicyTest {
     }
 
     @Test
+    fun `a stale snooze reminder does not fire after the occurrence is taken`() {
+        // Snooze at 09:00 → an alarm at 09:30.
+        val arm = DoseReminderPolicy.snoozeArm(DoseAction.SNOOZED, nine, nineThirty)!!
+        assertEquals(nineThirty, arm.fireAtMs)
+
+        // Taken at 09:31: the pending snooze is cancelled and no arm is produced.
+        assertTrue(DoseReminderPolicy.cancelsSnooze(DoseAction.TAKEN))
+        assertNull(DoseReminderPolicy.snoozeArm(DoseAction.TAKEN, nine, nineThirtyOne))
+    }
+
+    @Test
     fun `a snooze with no future window arms nothing`() {
         assertNull(DoseReminderPolicy.snoozeArm(DoseAction.SNOOZED, nine, null))
         assertNull(DoseReminderPolicy.snoozeArm(DoseAction.SNOOZED, nine, nine))

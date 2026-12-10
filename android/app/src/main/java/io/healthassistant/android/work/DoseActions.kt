@@ -63,7 +63,8 @@ object DoseActionIntents {
     fun clientUuid(
         medicationId: String,
         scheduledAtMs: Long,
-    ): String = doseClientUuid(medicationId, scheduledAtMs)
+        action: DoseAction,
+    ): String = doseClientUuid(medicationId, scheduledAtMs, action)
 
     fun pendingIntent(
         context: Context,
@@ -76,7 +77,7 @@ object DoseActionIntents {
                 .putExtra(EXTRA_MEDICATION_ID, medicationId)
                 .putExtra(EXTRA_SCHEDULED_AT_MS, scheduledAtMs)
                 .putExtra(EXTRA_ACTION, action.name)
-                .putExtra(EXTRA_CLIENT_UUID, clientUuid(medicationId, scheduledAtMs))
+                .putExtra(EXTRA_CLIENT_UUID, clientUuid(medicationId, scheduledAtMs, action))
         val requestCode = "$medicationId@$scheduledAtMs#${action.name}".hashCode()
         return PendingIntent.getBroadcast(
             context,

@@ -132,7 +132,7 @@ fun MedicationsRoute(
         },
         onDoseAction = { id, scheduledAtMs, action ->
             scope.launch {
-                val row = doseActions.record(id, scheduledAtMs, action, clientUuid = doseClientUuid(id, scheduledAtMs))
+                val row = doseActions.record(id, scheduledAtMs, action, clientUuid = doseClientUuid(id, scheduledAtMs, action))
                 if (row.syncState == DoseSyncState.DEAD_LETTER) {
                     Toast.makeText(context, R.string.dose_action_failed_body, Toast.LENGTH_LONG).show()
                 }

@@ -9,6 +9,16 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
+/*
+ * The dose ledger is append-only and truthful, one synced row per
+ * (occurrence, action). `client_uuid = dose-<medication>-<scheduledAtMs>-<status>`
+ * so a Snoozed and a later Taken for the same occurrence are two rows (both
+ * synced, each deduped individually on retry); repeating the same action is a
+ * duplicate. The final state of an occurrence is the newest row's status, and
+ * "taken if any taken row exists" — the same rule the server and the offline
+ * display use (`DoseLedger.occurrenceState`).
+ */
+
 /** The three dose actions the reminder surface exposes (W2.2.2). */
 enum class DoseAction(val wire: String) {
     TAKEN("taken"),
@@ -99,14 +109,17 @@ object DoseEventBodies {
 }
 
 /**
- * The one outbox id / `client_uuid` for a scheduled occurrence, shared by every
+ * The one outbox id / `client_uuid` for a (occurrence, action), shared by every
  * surface that can report it (notification action and detail sheet) and stable
- * across retries, so the server's `client_uuid` dedupe actually holds.
+ * across retries. The action is part of the key so a snooze and a later taken
+ * for the same occurrence are two truthful rows; repeating the same action is a
+ * duplicate.
  */
 fun doseClientUuid(
     medicationId: String,
     scheduledAtMs: Long,
-): String = "dose-$medicationId-$scheduledAtMs"
+    action: DoseAction,
+): String = "dose-$medicationId-$scheduledAtMs-${action.wire}"
 
 /** Local sync state of a mirrored dose row (the outbox is the truth). */
 enum class DoseSyncState {
@@ -117,10 +130,11 @@ enum class DoseSyncState {
 
 /**
  * The local Room mirror of a server `medication_dose_event` row (W2.2.1). The
- * primary key is the outbox id ([clientUuid] = `client_uuid`), so a replay or a
- * second tap with the same id updates one row — it can never create a second.
- * Timestamps are epoch milliseconds; [actor] is null until the device knows it
- * (the server fills the accountable user/principal).
+ * primary key is the outbox id ([clientUuid] = `client_uuid`), which now encodes
+ * **(occurrence, action)**, so the ledger keeps one row per action: a Snoozed
+ * and a later Taken for the same occurrence are two truthful rows. A replay of
+ * the same action updates one row. Timestamps are epoch milliseconds; [actor] is
+ * null until the device knows it (the server fills the accountable user).
  */
 data class LocalDoseRow(
     val clientUuid: String,
@@ -160,6 +174,28 @@ interface DoseRowStore {
         deadReason: String?,
         updatedAtMs: Long,
     )
+}
+
+/**
+ * Reads the local ledger exactly as the server does: the final state of an
+ * occurrence is the **newest row by action time**, except that **any taken row
+ * wins** ("taken if any taken row exists"). Because the local row is keyed by
+ * `(occurrence, action)`, the offline display and the synced ledger agree.
+ */
+object DoseLedger {
+    fun occurrenceState(
+        rows: List<LocalDoseRow>,
+        medicationId: String,
+        scheduledAtMs: Long,
+    ): LocalDoseRow? {
+        val occurrence =
+            rows.filter { it.medicationId == medicationId && it.scheduledAtMs == scheduledAtMs }
+        val taken =
+            occurrence
+                .filter { it.status == DoseAction.TAKEN.wire }
+                .maxByOrNull { it.createdAtMs }
+        return taken ?: occurrence.maxByOrNull { it.createdAtMs }
+    }
 }
 
 /**
