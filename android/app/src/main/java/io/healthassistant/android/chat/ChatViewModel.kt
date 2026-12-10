@@ -10,6 +10,7 @@ import io.healthassistant.shared.chat.CHAT_TEXT_MAX_CHARS
 import io.healthassistant.shared.chat.ChatCitationWire
 import io.healthassistant.shared.chat.ChatGateway
 import io.healthassistant.shared.chat.ChatMessageWire
+import io.healthassistant.shared.chat.ChatRenderGate
 import io.healthassistant.shared.chat.ChatSessionWire
 import io.healthassistant.shared.chat.ChatStream
 import io.healthassistant.shared.chat.ChatStreamEvent
@@ -20,7 +21,9 @@ import io.healthassistant.shared.chat.ChatTurnAccumulator
 import io.healthassistant.shared.chat.ChatTurnState
 import io.healthassistant.shared.data.repository.ConnectivityProvider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 
 data class ChatMessageUi(
@@ -79,9 +83,14 @@ data class ChatUiState(
 class ChatViewModel(
     private val gateway: ChatGateway,
     private val connectivity: ConnectivityProvider,
+    private val parseDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
+
+    /** Snapshot publications; exposed for the bounded-render test. */
+    internal var renderedSnapshots: Int = 0
+        private set
 
     private var turnJob: Job? = null
     private var localId = 0
@@ -275,27 +284,34 @@ class ChatViewModel(
             viewModelScope.launch(start = CoroutineStart.LAZY) {
                 val accumulator = ChatTurnAccumulator()
                 val textStream = ChatTextStream()
+                val renderGate = ChatRenderGate()
                 try {
-                    lines.collect { line ->
-                        val event = ChatStream.parseLine(line) ?: return@collect
-                        when (event) {
-                            is ChatStreamEvent.Delta -> {
-                                if (textStream.append(event.text)) {
-                                    renderTurn(accumulator.state, assistantId, textStream)
+                    withContext(parseDispatcher) {
+                        lines.collect { line ->
+                            val event = ChatStream.parseLine(line) ?: return@collect
+                            when (event) {
+                                is ChatStreamEvent.Delta -> {
+                                    if (textStream.append(event.text) &&
+                                        renderGate.shouldRender(accumulator.state, textStream.revision, textStream.truncated)
+                                    ) {
+                                        renderTurn(accumulator.state, assistantId, textStream)
+                                    }
+                                }
+                                else -> {
+                                    accumulator.apply(event)
+                                    if (renderGate.shouldRender(accumulator.state, textStream.revision, textStream.truncated)) {
+                                        renderTurn(accumulator.state, assistantId, textStream)
+                                    }
                                 }
                             }
-                            else -> {
-                                accumulator.apply(event)
-                                renderTurn(accumulator.state, assistantId, textStream)
+                            if (event is ChatStreamEvent.Session) {
+                                _state.update { it.copy(activeSessionId = event.sessionId) }
                             }
+                            if (event is ChatStreamEvent.FlowFailed) {
+                                _state.update { it.copy(error = event.code.toChatError()) }
+                            }
+                            if (event is ChatStreamEvent.FlowFinished) refreshSessions()
                         }
-                        if (event is ChatStreamEvent.Session) {
-                            _state.update { it.copy(activeSessionId = event.sessionId) }
-                        }
-                        if (event is ChatStreamEvent.FlowFailed) {
-                            _state.update { it.copy(error = event.code.toChatError()) }
-                        }
-                        if (event is ChatStreamEvent.FlowFinished) refreshSessions()
                     }
                 } catch (cancelled: CancellationException) {
                     renderTurn(accumulator.state, assistantId, textStream)
@@ -337,6 +353,7 @@ class ChatViewModel(
         assistantId: String,
         textStream: ChatTextStream,
     ) {
+        renderedSnapshots++
         val text = textStream.snapshot()
         _state.update { current ->
             current.copy(

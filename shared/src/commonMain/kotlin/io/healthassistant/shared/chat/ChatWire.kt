@@ -16,6 +16,10 @@ import kotlinx.serialization.json.jsonPrimitive
  *  per-frame UI work bounded even if the model streams without end. */
 const val CHAT_TEXT_MAX_CHARS: Int = 64_000
 
+/** Longest SSE line accepted from the bridge. A single protocol frame never
+ *  legitimately exceeds this; anything larger is dropped before parsing. */
+const val MAX_SSE_LINE_CHARS: Int = 64 * 1024
+
 /**
  * Local wire DTOs for the bridge `/ai` chat contract. Deliberately local
  * (`@Serializable`, matched against the server response) rather than a
@@ -167,6 +171,7 @@ object ChatStream {
     private val json = Json { ignoreUnknownKeys = true }
 
     fun parseLine(line: String): ChatStreamEvent? {
+        if (line.length > MAX_SSE_LINE_CHARS) return null
         val trimmed = line.trim()
         if (trimmed.isEmpty() || trimmed.startsWith(":")) return null
         if (!trimmed.startsWith("data:")) return null
@@ -350,9 +355,15 @@ class ChatTextStream {
     var truncated: Boolean = false
         private set
 
+    /** Increments whenever the rendered text changes, so callers can gate
+     *  expensive snapshots without comparing the buffer. */
+    var revision: Int = 0
+        private set
+
     fun append(delta: String): Boolean {
         if (truncated && output.length >= CHAT_TEXT_MAX_CHARS) return false
         val chunk = if (delta.length > CHAT_TEXT_MAX_CHARS) delta.take(CHAT_TEXT_MAX_CHARS) else delta
+        val wasTruncated = truncated
         val cleaned = ChatText.sanitizeChunk(chunk)
         if (chunk.length < delta.length) truncated = true
         val room = CHAT_TEXT_MAX_CHARS - output.length
@@ -362,6 +373,7 @@ class ChatTextStream {
         } else {
             output.append(cleaned)
         }
+        if (cleaned.isNotEmpty() || wasTruncated != truncated) revision++
         charsSinceSnapshot += cleaned.length
         val firstChunk = output.length == cleaned.length
         if (truncated || firstChunk || charsSinceSnapshot >= SNAPSHOT_EVERY_CHARS) {
@@ -375,6 +387,42 @@ class ChatTextStream {
 
     companion object {
         const val SNAPSHOT_EVERY_CHARS = 256
+    }
+}
+
+/**
+ * Decides whether a rendered chat bubble actually changed. Streaming emits a
+ * flood of lifecycle frames that do not alter the card text, citations or
+ * task list; each of those must not trigger a full transcript snapshot.
+ */
+class ChatRenderGate {
+    private var textRevision: Int = -1
+    private var citations: List<ChatCitationWire>? = null
+    private var tasks: List<ChatTaskWire>? = null
+    private var interrupted: Boolean = false
+    private var finished: Boolean = false
+    private var truncated: Boolean = false
+
+    fun shouldRender(
+        turn: ChatTurnState,
+        textRevision: Int,
+        truncated: Boolean,
+    ): Boolean {
+        val changed =
+            textRevision != this.textRevision ||
+                turn.citations != citations ||
+                turn.tasks != tasks ||
+                turn.interrupted != interrupted ||
+                turn.finished != finished ||
+                truncated != this.truncated
+        if (!changed) return false
+        this.textRevision = textRevision
+        citations = turn.citations
+        tasks = turn.tasks
+        interrupted = turn.interrupted
+        finished = turn.finished
+        this.truncated = truncated
+        return true
     }
 }
 

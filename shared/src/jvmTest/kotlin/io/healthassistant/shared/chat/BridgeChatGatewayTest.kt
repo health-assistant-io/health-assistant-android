@@ -5,6 +5,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -92,6 +93,29 @@ class BridgeChatGatewayTest {
             val (method, path) = requests.single()
             assertEquals("POST", method)
             assertTrue(path.endsWith("/ai/sessions/$sessionId/tasks/$proposalId/resolve"))
+        }
+
+    @Test
+    fun `oversized stream line is dropped and the stream survives`() =
+        runBlocking {
+            val huge = "data: " + "x".repeat(MAX_SSE_LINE_CHARS + 1)
+            val body = huge + "\n\ndata: {\"event\":\"delta\",\"text\":\"ok\"}\n\n"
+            val client =
+                BridgeClient(
+                    baseUrl = "https://example.test",
+                    integrationId = "00000000-0000-0000-0000-000000000000",
+                    apiSecret = "test-secret-16chars!",
+                    client = HttpClient(MockEngine { respond("{}", HttpStatusCode.OK) }),
+                    streamClient = HttpClient(MockEngine { respond(body, HttpStatusCode.OK) }),
+                )
+            val gateway = BridgeChatGateway(client)
+
+            val lines = gateway.streamChat("hi", null).toList()
+
+            val dataLines = lines.filter { it.isNotBlank() }
+            assertEquals(1, dataLines.size)
+            assertTrue(dataLines.single().contains("\"delta\""))
+            assertEquals(1L, gateway.droppedStreamLines)
         }
 
     @Test

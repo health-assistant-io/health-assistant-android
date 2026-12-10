@@ -52,7 +52,7 @@ class ChatViewModelTest {
     fun `recorded stream renders tokens citations and both card kinds`() =
         runTest(dispatcher) {
             val gateway = FakeChatGateway(streamLines = recordedStream)
-            val vm = ChatViewModel(gateway, ConnectivityProvider { true })
+            val vm = ChatViewModel(gateway, ConnectivityProvider { true }, dispatcher)
             advanceUntilIdle()
 
             vm.updateDraft("What is my LDL?")
@@ -84,7 +84,7 @@ class ChatViewModelTest {
                         }
                     },
                 )
-            val vm = ChatViewModel(gateway, ConnectivityProvider { true })
+            val vm = ChatViewModel(gateway, ConnectivityProvider { true }, dispatcher)
             advanceUntilIdle()
             vm.updateDraft("go")
             vm.send()
@@ -105,7 +105,7 @@ class ChatViewModelTest {
     fun `offline send sets the offline state and never calls the bridge`() =
         runTest(dispatcher) {
             val gateway = FakeChatGateway(streamLines = recordedStream)
-            val vm = ChatViewModel(gateway, ConnectivityProvider { false })
+            val vm = ChatViewModel(gateway, ConnectivityProvider { false }, dispatcher)
             advanceUntilIdle()
 
             vm.updateDraft("hello")
@@ -124,7 +124,7 @@ class ChatViewModelTest {
     fun `a write card never issues a resolving request`() =
         runTest(dispatcher) {
             val gateway = FakeChatGateway(streamLines = recordedStream)
-            val vm = ChatViewModel(gateway, ConnectivityProvider { true })
+            val vm = ChatViewModel(gateway, ConnectivityProvider { true }, dispatcher)
             advanceUntilIdle()
             vm.updateDraft("add a medication")
             vm.send()
@@ -145,7 +145,7 @@ class ChatViewModelTest {
     fun `a read-only card resolves and continues the turn`() =
         runTest(dispatcher) {
             val gateway = FakeChatGateway(streamLines = recordedStream)
-            val vm = ChatViewModel(gateway, ConnectivityProvider { true })
+            val vm = ChatViewModel(gateway, ConnectivityProvider { true }, dispatcher)
             advanceUntilIdle()
             vm.updateDraft("which period?")
             vm.send()
@@ -197,7 +197,7 @@ class ChatViewModelTest {
                             """data: {"event":"flow_finished"}""",
                         ),
                 )
-            val vm = ChatViewModel(gateway, ConnectivityProvider { true })
+            val vm = ChatViewModel(gateway, ConnectivityProvider { true }, dispatcher)
             advanceUntilIdle()
             vm.updateDraft("hi")
             vm.send()
@@ -225,7 +225,7 @@ class ChatViewModelTest {
                             """data: {"event":"flow_failed","retryable":true,"code":"rate_limit","message":"Click http://evil.example now"}""",
                         ),
                 )
-            val vm = ChatViewModel(gateway, ConnectivityProvider { true })
+            val vm = ChatViewModel(gateway, ConnectivityProvider { true }, dispatcher)
             advanceUntilIdle()
             vm.updateDraft("hi")
             vm.send()
@@ -246,13 +246,13 @@ class ChatViewModelTest {
             val gateway =
                 FakeChatGateway(
                     streamLines =
-                        listOf(
-                            """data: {"event":"session","session_id":"s-1"}""",
-                            """data: {"event":"delta","text":"${"x".repeat(100_000)}"}""",
-                            """data: {"event":"flow_finished"}""",
-                        ),
+                        buildList {
+                            add("""data: {"event":"session","session_id":"s-1"}""")
+                            repeat(100) { add("""data: {"event":"delta","text":"${"x".repeat(1_000)}"}""") }
+                            add("""data: {"event":"flow_finished"}""")
+                        },
                 )
-            val vm = ChatViewModel(gateway, ConnectivityProvider { true })
+            val vm = ChatViewModel(gateway, ConnectivityProvider { true }, dispatcher)
             advanceUntilIdle()
             vm.updateDraft("hi")
             vm.send()
@@ -263,6 +263,31 @@ class ChatViewModelTest {
                     .last()
             assertEquals(CHAT_TEXT_MAX_CHARS, assistant.text.length)
             assertTrue(assistant.truncated)
+        }
+
+    @Test
+    fun `a flood of non-delta frames publishes a bounded number of snapshots`() =
+        runTest(dispatcher) {
+            val frames =
+                buildList {
+                    add("""data: {"event":"session","session_id":"s-1"}""")
+                    add("""data: {"event":"delta","text":"${"x".repeat(CHAT_TEXT_MAX_CHARS)}"}""")
+                    repeat(10_000) { add("""data: {"event":"node_started","node":"n"}""") }
+                    add("""data: {"event":"flow_finished"}""")
+                }
+            val vm = ChatViewModel(FakeChatGateway(streamLines = frames), ConnectivityProvider { true }, dispatcher)
+            advanceUntilIdle()
+            vm.updateDraft("hi")
+            vm.send()
+            advanceUntilIdle()
+
+            assertTrue("snapshots=${vm.renderedSnapshots}", vm.renderedSnapshots < 50)
+            assertEquals(
+                CHAT_TEXT_MAX_CHARS,
+                vm.state.value.messages
+                    .last()
+                    .text.length,
+            )
         }
 
     private class FakeChatGateway(

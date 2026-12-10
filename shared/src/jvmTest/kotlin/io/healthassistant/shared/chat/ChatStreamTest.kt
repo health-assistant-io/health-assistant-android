@@ -147,6 +147,29 @@ class ChatStreamTest {
     }
 
     @Test
+    fun `render gate stays closed for a flood of unchanged frames`() {
+        val gate = ChatRenderGate()
+        val turn = ChatTurnState()
+        var renders = 0
+        repeat(10_000) {
+            if (gate.shouldRender(turn, textRevision = 1, truncated = false)) renders++
+        }
+
+        assertEquals("only the first unchanged frame may render", 1, renders)
+    }
+
+    @Test
+    fun `oversized sse lines are dropped before parsing`() {
+        val oversized = """data: {"event":"delta","text":"${"x".repeat(MAX_SSE_LINE_CHARS)}"}"""
+        assertNull(ChatStream.parseLine(oversized))
+        assertEquals(
+            "a line at the limit still parses",
+            "ok",
+            (ChatStream.parseLine("""data: {"event":"delta","text":"ok"}""") as ChatStreamEvent.Delta).text,
+        )
+    }
+
+    @Test
     fun `citation targets are an allowlist`() {
         assertEquals(ChatCitationTarget.MEDICATIONS, citationTarget("get_medications"))
         assertEquals(ChatCitationTarget.BIOMARKERS, citationTarget("search_biomarkers"))

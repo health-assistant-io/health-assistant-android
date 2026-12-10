@@ -2,6 +2,7 @@ package io.healthassistant.shared.chat
 
 import io.healthassistant.bridge.BridgeClient
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -17,6 +18,11 @@ class BridgeChatGateway(
     private val client: BridgeClient,
 ) : ChatGateway {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+
+    /** Oversized protocol lines dropped before parsing (a hostile stream). */
+    @Volatile
+    var droppedStreamLines: Long = 0
+        private set
 
     override suspend fun listSessions(): List<ChatSessionWire> =
         json
@@ -90,7 +96,7 @@ class BridgeChatGateway(
             "POST",
             "/ai/chat/stream",
             json.encodeToString(JsonObject.serializer(), body).encodeToByteArray(),
-        )
+        ).bounded()
     }
 
     override fun resume(sessionId: String, messageId: String?): Flow<String> {
@@ -99,8 +105,18 @@ class BridgeChatGateway(
             "POST",
             "/ai/sessions/${checkedId(sessionId)}/resume",
             json.encodeToString(JsonObject.serializer(), body).encodeToByteArray(),
-        )
+        ).bounded()
     }
+
+    private fun Flow<String>.bounded(): Flow<String> =
+        mapNotNull { line ->
+            if (line.length > MAX_SSE_LINE_CHARS) {
+                droppedStreamLines++
+                null
+            } else {
+                line
+            }
+        }
 
     private fun checkedId(value: String): String {
         require(CANONICAL_UUID.matches(value)) { "invalid chat id" }
