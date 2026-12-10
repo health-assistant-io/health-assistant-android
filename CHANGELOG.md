@@ -8,7 +8,7 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ### Changed
 
-- **Builds against core `v0.14.0-rc.4`** — the pinned core release for CI and release builds (reference ranges, unit normalization, blood-pressure identity, ops baseline).
+- **Builds against core `v0.14.0-rc.5`** — the pinned core release for CI and release builds (reference ranges, unit normalization, blood-pressure identity, ops baseline).
 
 ### Added
 
