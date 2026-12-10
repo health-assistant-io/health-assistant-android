@@ -120,11 +120,13 @@ fun SyncSettingsDetailRoute(onBack: () -> Unit) {
         onToggleType = controller.onToggleType,
         onRequestTypePermission = controller.onRequestTypePermission,
         onSetInterval = controller.onSetInterval,
-        onSetBackgroundReads = controller.onSetBackgroundReads,
-        onSetBatteryWhitelist = controller.onSetBatteryWhitelist,
+        onRequestBatteryWhitelist = controller.onRequestBatteryWhitelist,
         onSetHistoryWindow = controller.onSetHistoryWindow,
         onResetCursors = controller.onResetCursors,
         onBack = onBack,
+        historyPermissionGranted = controller.historyPermissionGranted,
+        onImportHistory = controller.onImportHistory,
+        batteryWhitelisted = controller.batteryOptimizationWhitelisted,
     )
 }
 

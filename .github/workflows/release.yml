@@ -20,7 +20,7 @@ jobs:
       # Pinned to the same core release as ci.yml so a release builds against
       # exactly the SDK the gate validated.
       - name: Clone the sibling core/ repo (bridge Kotlin SDK, pinned)
-        run: git clone --depth 1 --branch v0.14.0-rc.3 https://github.com/health-assistant-io/health-assistant.git "$GITHUB_WORKSPACE/../core"
+        run: git clone --depth 1 --branch v0.14.0-rc.4 https://github.com/health-assistant-io/health-assistant.git "$GITHUB_WORKSPACE/../core"
 
       - uses: actions/setup-java@v6
         with:
@@ -29,12 +29,16 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
-      - name: Verify tag matches app version
+      - name: Verify tag matches app version and changelog
         working-directory: .
         run: |
           VERSION="$(python3 -c "import re;print(re.search(r'versionName\s*=\s*\"([^\"]+)\"', open('android/app/build.gradle.kts').read()).group(1))")"
           if [[ "refs/tags/v$VERSION" != "$GITHUB_REF" ]]; then
             echo "Tag $GITHUB_REF does not match app versionName v$VERSION" >&2
+            exit 1
+          fi
+          if ! grep -q "^## \[v$VERSION\]" CHANGELOG.md; then
+            echo "CHANGELOG.md has no '## [v$VERSION]' section for tag $GITHUB_REF" >&2
             exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"

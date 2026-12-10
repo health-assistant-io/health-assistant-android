@@ -8,7 +8,6 @@ import io.healthassistant.android.alerts.AlertEngineHost
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.EncryptedStagedFileStore
 import io.healthassistant.android.data.LargeDocumentFiles
-import io.healthassistant.android.data.SqliteOutboxStore
 import io.healthassistant.android.monitoring.SyncMonitorRepository
 import io.healthassistant.android.monitoring.SyncStatus
 import io.healthassistant.android.settings.SyncHistoryWindow
@@ -25,6 +24,7 @@ import io.healthassistant.shared.sync.OutboxStore
 import io.healthassistant.shared.sync.SyncCoordinator
 import io.healthassistant.shared.sync.SyncItems
 import kotlinx.coroutines.flow.first
+import org.koin.core.Koin
 import org.koin.core.context.GlobalContext
 
 /**
@@ -42,9 +42,11 @@ import org.koin.core.context.GlobalContext
  *    to the shared [SyncMonitorRepository] after every batch, so the Monitoring
  *    dashboard's progress bar updates in real time.
  *
- * The worker always returns success — the periodic schedule + per-item
+ * A completed pass returns success — the periodic schedule + per-item
  * `nextAttemptAt` + the self-reschedule own cadence; failures surface as a
- * `SyncStatus.Error` on the monitor, not as WorkManager retries.
+ * `SyncStatus.Error` on the monitor, not as WorkManager retries. If the
+ * injected encrypted outbox is unavailable the run fails closed instead of
+ * falling back to a plaintext store.
  */
 class SyncWorker(
     context: Context,
@@ -56,7 +58,14 @@ class SyncWorker(
                 ?: return Result.success() // no connection → nothing to sync
 
         val koin = GlobalContext.getOrNull()
-        val outbox: OutboxStore = koin?.get() ?: SqliteOutboxStore(applicationContext)
+        val outbox =
+            resolveOutbox(koin)
+                ?: run {
+                    // Fail closed: the outbox holds patient data and must stay in
+                    // the SQLCipher-backed database — never a plaintext fallback.
+                    Log.e(TAG, "sync aborted: encrypted outbox unavailable (DI not started)")
+                    return Result.failure()
+                }
         val settingsRepo = koin?.get<SyncSettingsRepository>()
         val monitorRepo = koin?.get<SyncMonitorRepository>()
         val registry = koin?.get<SourceRegistry>()
@@ -78,8 +87,13 @@ class SyncWorker(
         val sources = registry?.syncEnabled(settings ?: SyncSettings()).orEmpty()
         val nowMs = System.currentTimeMillis()
         // How far back the first sync reads (user-selectable; default 7 days).
-        // The walking-window read still bounds each pass to 1 day regardless.
-        val backfillFloor = (settings?.historyWindow ?: SyncHistoryWindow.LAST_7_DAYS).floorEpochMs(nowMs)
+        // A pending one-time history import overrides the window until the read
+        // reaches the present. The walking-window read still bounds each pass to
+        // 1 day regardless.
+        val pendingHistoryImportFromMs = settings?.historyImportFromMs
+        val backfillFloor =
+            pendingHistoryImportFromMs
+                ?: (settings?.historyWindow ?: SyncHistoryWindow.LAST_7_DAYS).floorEpochMs(nowMs)
 
         // Per-type tally + live progress, updated each batch.
         val perTypeSynced = mutableMapOf<HcType, Int>()
@@ -106,6 +120,9 @@ class SyncWorker(
         //    reading windows within this run until one yields data or the cursor
         //    catches up. HC reads are local, so walking empty days is fast.
         var readMore = false
+        // A pending import completes only when Health Connect's cursor caught
+        // up to now. A backlog-skipped or interrupted pass leaves it pending.
+        var historyImportCaughtUp = true
         val initialPending = outbox.pendingCount()
         monitorRepo?.recordSyncResult(SOURCE_HC, emptyMap(), SyncStatus.Reading)
         if (initialPending <= READ_RESUME_THRESHOLD) {
@@ -146,15 +163,24 @@ class SyncWorker(
                         caughtUp = result.newCursors.all { it.value >= nowMs }
                         if (result.enqueued > 0) break // found data → drain it this run
                     }
-                    if (!caughtUp) readMore = true
+                    if (!caughtUp) {
+                        readMore = true
+                        if (source.id == SOURCE_HC) historyImportCaughtUp = false
+                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "source ${source.id} read failed: ${e.javaClass.simpleName}: ${e.message}", e)
+                    if (source.id == SOURCE_HC) historyImportCaughtUp = false
                     monitorRepo?.recordSyncResult(source.id, emptyMap(), SyncStatus.Error(e.message ?: e.javaClass.simpleName))
                 }
             }
         } else {
             readMore = true // backlog still large — skip the read, just drain.
+            historyImportCaughtUp = false
         }
+
+        pendingHistoryImportFromMs
+            ?.takeIf { historyImportCaughtUp && settings.healthConnectEnabled }
+            ?.let { fromMs -> settingsRepo.completeHistoryImport(fromMs) }
 
         // 2. Drain the outbox (the backlog + anything the read just enqueued).
         val total = outbox.pendingCount()
@@ -244,3 +270,10 @@ class SyncWorker(
         const val READ_RESUME_THRESHOLD = 1_000 // don't read more while the backlog exceeds this
     }
 }
+
+/**
+ * The injected (SQLCipher-backed) outbox, or null when Koin is not started.
+ * There is deliberately no plaintext fallback: the outbox carries patient data
+ * and the app claims an encrypted store.
+ */
+internal fun resolveOutbox(koin: Koin?): OutboxStore? = koin?.getOrNull()

@@ -26,6 +26,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -47,6 +48,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.healthassistant.android.R
 import io.healthassistant.shared.healthconnect.HcType
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 private fun intervalLabel(minutes: Int): String =
@@ -110,10 +113,12 @@ fun SyncSettingsContent(
     onToggleType: (HcType, Boolean) -> Unit,
     onRequestTypePermission: (Set<String>) -> Unit,
     onSetInterval: (Int) -> Unit,
-    onSetBackgroundReads: (Boolean) -> Unit,
-    onSetBatteryWhitelist: (Boolean) -> Unit,
+    onRequestBatteryWhitelist: () -> Unit,
     onSetHistoryWindow: (SyncHistoryWindow) -> Unit,
     onResetCursors: () -> Unit,
+    historyPermissionGranted: Boolean = false,
+    onImportHistory: () -> Unit = {},
+    batteryWhitelisted: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var advancedOpen by remember { mutableStateOf(false) }
@@ -175,6 +180,12 @@ fun SyncSettingsContent(
                 )
             }
         }
+        HistoryCoverageCard(
+            granted = historyPermissionGranted,
+            coverageFromMs = settings.historyCoverageFromMs,
+            importPending = settings.historyImportFromMs != null,
+            onImport = onImportHistory,
+        )
 
         SectionHeader(Icons.Outlined.Favorite, stringResource(R.string.settings_types_heading))
         Column(Modifier.fillMaxWidth()) {
@@ -198,24 +209,66 @@ fun SyncSettingsContent(
         AdvancedCard(
             expanded = advancedOpen,
             onToggle = { advancedOpen = !advancedOpen },
-            onSetBackgroundReads = onSetBackgroundReads,
-            onSetBatteryWhitelist = onSetBatteryWhitelist,
+            onRequestBatteryWhitelist = onRequestBatteryWhitelist,
             onRereadHistory = { showResetConfirm = true },
-            backgroundReadsEnabled = settings.backgroundReadsEnabled,
-            batteryWhitelisted = settings.batteryOptimizationWhitelisted,
+            batteryWhitelisted = batteryWhitelisted,
         )
     }
 }
+
+/**
+ * Honest coverage line + the one-time import action. The button is a separate
+ * step on purpose: the history permission is not one of the per-type toggles.
+ */
+@Composable
+private fun HistoryCoverageCard(
+    granted: Boolean,
+    coverageFromMs: Long?,
+    importPending: Boolean,
+    onImport: () -> Unit,
+) {
+    val coverageLabel =
+        when {
+            importPending -> stringResource(R.string.settings_history_importing)
+            coverageFromMs != null -> stringResource(R.string.settings_history_coverage_from, formatDate(coverageFromMs))
+            else -> stringResource(R.string.settings_history_install_only)
+        }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(stringResource(R.string.settings_history_import_title), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.size(4.dp))
+            Text(coverageLabel, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.size(4.dp))
+            Text(
+                stringResource(R.string.settings_history_import_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
+            Spacer(Modifier.size(8.dp))
+            if (importPending) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else {
+                OutlinedButton(onClick = onImport) {
+                    Text(
+                        stringResource(
+                            if (granted) R.string.settings_history_import else R.string.settings_history_grant,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatDate(epochMs: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(epochMs))
 
 /** R6: "Advanced" as a real expandable card (not a clickable `Text`). */
 @Composable
 private fun AdvancedCard(
     expanded: Boolean,
     onToggle: () -> Unit,
-    onSetBackgroundReads: (Boolean) -> Unit,
-    onSetBatteryWhitelist: (Boolean) -> Unit,
+    onRequestBatteryWhitelist: () -> Unit,
     onRereadHistory: () -> Unit,
-    backgroundReadsEnabled: Boolean,
     batteryWhitelisted: Boolean,
 ) {
     Card(Modifier.fillMaxWidth()) {
@@ -244,14 +297,20 @@ private fun AdvancedCard(
             AnimatedVisibility(visible = expanded) {
                 Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                     ToggleRow(
-                        label = stringResource(R.string.settings_background_reads),
-                        checked = backgroundReadsEnabled,
-                        onCheckedChange = onSetBackgroundReads,
-                    )
-                    ToggleRow(
                         label = stringResource(R.string.settings_battery_whitelist),
                         checked = batteryWhitelisted,
-                        onCheckedChange = onSetBatteryWhitelist,
+                        onCheckedChange = { want -> if (want && !batteryWhitelisted) onRequestBatteryWhitelist() },
+                    )
+                    Text(
+                        stringResource(
+                            if (batteryWhitelisted) {
+                                R.string.settings_battery_whitelisted_on
+                            } else {
+                                R.string.settings_battery_whitelisted_off
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.outline,
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedButton(onClick = onRereadHistory) { Text(stringResource(R.string.settings_reread_history)) }
@@ -276,11 +335,13 @@ fun SyncSettingsScreen(
     onToggleType: (HcType, Boolean) -> Unit,
     onRequestTypePermission: (Set<String>) -> Unit,
     onSetInterval: (Int) -> Unit,
-    onSetBackgroundReads: (Boolean) -> Unit,
-    onSetBatteryWhitelist: (Boolean) -> Unit,
+    onRequestBatteryWhitelist: () -> Unit,
     onSetHistoryWindow: (SyncHistoryWindow) -> Unit,
     onResetCursors: () -> Unit,
     onBack: () -> Unit,
+    historyPermissionGranted: Boolean = false,
+    onImportHistory: () -> Unit = {},
+    batteryWhitelisted: Boolean = false,
 ) {
     Scaffold(
         topBar = {
@@ -298,10 +359,12 @@ fun SyncSettingsScreen(
             onToggleType = onToggleType,
             onRequestTypePermission = onRequestTypePermission,
             onSetInterval = onSetInterval,
-            onSetBackgroundReads = onSetBackgroundReads,
-            onSetBatteryWhitelist = onSetBatteryWhitelist,
+            onRequestBatteryWhitelist = onRequestBatteryWhitelist,
             onSetHistoryWindow = onSetHistoryWindow,
             onResetCursors = onResetCursors,
+            historyPermissionGranted = historyPermissionGranted,
+            onImportHistory = onImportHistory,
+            batteryWhitelisted = batteryWhitelisted,
             modifier =
                 Modifier
                     .fillMaxSize()

@@ -1,6 +1,14 @@
 package io.healthassistant.android.settings
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -10,8 +18,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import io.healthassistant.android.source.HealthConnectSource
+import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.shared.healthconnect.HcType
 import kotlinx.coroutines.launch
 
@@ -21,12 +31,15 @@ import kotlinx.coroutines.launch
 class SyncSettingsController(
     val settings: SyncSettings,
     val sourceAvailable: Boolean,
+    val historyPermissionGranted: Boolean,
+    /** Live `PowerManager` state — never persisted; the system owns it. */
+    val batteryOptimizationWhitelisted: Boolean,
     val onToggleSource: (Boolean) -> Unit,
     val onToggleType: (HcType, Boolean) -> Unit,
     val onRequestTypePermission: (Set<String>) -> Unit,
+    val onImportHistory: () -> Unit,
     val onSetInterval: (Int) -> Unit,
-    val onSetBackgroundReads: (Boolean) -> Unit,
-    val onSetBatteryWhitelist: (Boolean) -> Unit,
+    val onRequestBatteryWhitelist: () -> Unit,
     val onSetHistoryWindow: (SyncHistoryWindow) -> Unit,
     val onResetCursors: () -> Unit,
 )
@@ -54,10 +67,26 @@ fun rememberSyncSettingsController(
 
     val settings by repository.settings.collectAsState(initial = SyncSettings())
     var sourceAvailable by remember { mutableStateOf(false) }
+    var historyPermissionGranted by remember { mutableStateOf(false) }
+    var importAfterGrant by remember { mutableStateOf(false) }
     var pendingType by remember { mutableStateOf<HcType?>(null) }
+    var batteryWhitelisted by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
+
+    val batteryWhitelistLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            batteryWhitelisted = isIgnoringBatteryOptimizations(context)
+        }
 
     LaunchedEffect(Unit) {
         sourceAvailable = HealthConnectSource(context).isAvailable()
+        historyPermissionGranted =
+            runCatching {
+                HealthConnectClient
+                    .getOrCreate(context)
+                    .permissionController
+                    .getGrantedPermissions()
+                    .contains(HealthConnectPermissions.HISTORY)
+            }.getOrDefault(false)
     }
 
     val permissionLauncher =
@@ -69,9 +98,42 @@ fun rememberSyncSettingsController(
             }
         }
 
+    fun startHistoryImport() {
+        scope.launch {
+            val nowMs = System.currentTimeMillis()
+            val installMs =
+                runCatching {
+                    context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
+                }.getOrDefault(nowMs)
+            val current = repository.current()
+            val coverage =
+                HistoryImport.decideCoverage(
+                    historyPermissionGranted = true,
+                    requestedFloorMs = current.historyWindow.floorEpochMs(nowMs),
+                    installMs = installMs,
+                )
+            repository.beginHistoryImport(coverage.fromMs)
+            repository.resetCursors()
+            // APPEND_OR_REPLACE, not KEEP: if a sync pass is in flight it read
+            // the settings before this import was queued, so chain a fresh run.
+            SyncScheduler.syncContinue(context)
+        }
+    }
+
+    val historyPermissionLauncher =
+        rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
+            historyPermissionGranted = HealthConnectPermissions.HISTORY in granted
+            if (historyPermissionGranted && importAfterGrant) {
+                startHistoryImport()
+            }
+            importAfterGrant = false
+        }
+
     return SyncSettingsController(
         settings = settings,
         sourceAvailable = sourceAvailable,
+        historyPermissionGranted = historyPermissionGranted,
+        batteryOptimizationWhitelisted = batteryWhitelisted,
         onToggleSource = { enabled ->
             scope.launch { repository.setSourceEnabled(sourceId, enabled) }
         },
@@ -86,14 +148,24 @@ fun rememberSyncSettingsController(
                 permissionLauncher.launch(perms)
             }
         },
+        onImportHistory = {
+            if (historyPermissionGranted) {
+                startHistoryImport()
+            } else {
+                importAfterGrant = true
+                historyPermissionLauncher.launch(setOf(HealthConnectPermissions.HISTORY))
+            }
+        },
         onSetInterval = { minutes ->
-            scope.launch { repository.setSyncIntervalMinutes(minutes) }
+            scope.launch {
+                repository.setSyncIntervalMinutes(minutes)
+                SyncScheduler.schedulePeriodic(context, minutes)
+            }
         },
-        onSetBackgroundReads = { enabled ->
-            scope.launch { repository.setBackgroundReadsEnabled(enabled) }
-        },
-        onSetBatteryWhitelist = { whitelisted ->
-            scope.launch { repository.setBatteryOptimizationWhitelisted(whitelisted) }
+        onRequestBatteryWhitelist = {
+            requestBatteryWhitelistIntent(context)?.let { intent ->
+                runCatching { batteryWhitelistLauncher.launch(intent) }
+            }
         },
         onSetHistoryWindow = { window ->
             scope.launch { repository.setHistoryWindow(window) }
@@ -102,4 +174,93 @@ fun rememberSyncSettingsController(
             scope.launch { repository.resetCursors() }
         },
     )
+}
+
+private fun isIgnoringBatteryOptimizations(context: Context): Boolean =
+    (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)
+        ?.isIgnoringBatteryOptimizations(context.packageName) == true
+
+private fun canResolve(
+    context: Context,
+    intent: Intent,
+): Boolean = context.packageManager.resolveActivity(intent, 0) != null
+
+private fun oemBatterySettingsIntent(context: Context): Intent? {
+    val manufacturer = Build.MANUFACTURER.lowercase()
+    val components =
+        when (manufacturer) {
+            "xiaomi" ->
+                listOf(
+                    ComponentName(
+                        "com.miui.securitycenter",
+                        "com.miui.permcenter.autostart.AutoStartManagementActivity",
+                    ),
+                    ComponentName(
+                        "com.miui.powerkeeper",
+                        "com.miui.powerkeeper.ui.HiddenAppsConfigActivity",
+                    ),
+                )
+            "huawei" ->
+                listOf(
+                    ComponentName(
+                        "com.huawei.systemmanager",
+                        "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+                    ),
+                )
+            "oppo" ->
+                listOf(
+                    ComponentName(
+                        "com.coloros.safecenter",
+                        "com.coloros.safecenter.permission.startup.StartupAppListActivity",
+                    ),
+                )
+            "oneplus" ->
+                listOf(
+                    ComponentName(
+                        "com.oneplus.security",
+                        "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity",
+                    ),
+                )
+            "vivo" ->
+                listOf(
+                    ComponentName(
+                        "com.vivo.permissionmanager",
+                        "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+                    ),
+                )
+            "samsung" ->
+                listOf(
+                    ComponentName(
+                        "com.samsung.android.lool",
+                        "com.samsung.android.sm.ui.battery.BatteryActivity",
+                    ),
+                )
+            else -> emptyList()
+        }
+    return components
+        .map { Intent().setComponent(it) }
+        .firstOrNull { canResolve(context, it) }
+}
+
+private fun requestBatteryWhitelistIntent(context: Context): Intent? {
+    val exemption =
+        Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:${context.packageName}"),
+        )
+    val systemSettings = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+    val oemSettings = oemBatterySettingsIntent(context)
+    val status =
+        BatteryOptimization.decide(
+            isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations(context),
+            canRequestExemption = canResolve(context, exemption),
+            canOpenSystemSettings = canResolve(context, systemSettings),
+            hasOemSettings = oemSettings != null,
+        )
+    return when (status.action) {
+        BatteryOptimization.Action.REQUEST_EXEMPTION -> exemption
+        BatteryOptimization.Action.OPEN_SYSTEM_SETTINGS -> systemSettings
+        BatteryOptimization.Action.OPEN_OEM_SETTINGS -> oemSettings
+        BatteryOptimization.Action.NONE -> null
+    }
 }

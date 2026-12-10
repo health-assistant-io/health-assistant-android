@@ -6,7 +6,13 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Builds against core `v0.14.0-rc.4`** — the pinned core release for CI and release builds (reference ranges, unit normalization, blood-pressure identity, ops baseline).
+
 ### Added
+
+- **Shareable diagnostics from Profile › Sync** — a preview-first export built from an explicit allowlist (app version/code, Android API level, sync counters and status classes, dead-letter counts and reason classes, error classes and timings). Names, record ids, filenames, free text, health values and tokens never enter the bundle, and nothing is uploaded by the app.
 
 - **About page** (Profile › About) — the family `AboutPanel` pattern as a native page: app identity + version, description, Contact & Connect links (website, GitHub, tap-to-copy email), creator, tech-stack chips, the medical disclaimer, open-source licenses, and copyright — in English and Greek.
 
@@ -19,6 +25,7 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ### Fixed
 
+- **The sync frequency now matches the periodic worker** — choosing 15, 30 or 60 minutes reschedules background sync immediately, and "Manual only" really cancels it; "Sync now" still drains on demand.
 - **Medication and allergy writes can no longer be lost offline** — every create now goes through the durable mutation queue (client-generated UUID as the server idempotency key, so retries never duplicate) and the row appears immediately as "pending"; the queue is drained on the next sync and replaces the pending row. Deletes stay online-only: without a connection the app now says it needs a connection instead of silently failing, and a server-side edit conflict is surfaced rather than overwritten.
 - **The database passphrase no longer falls back to plaintext** — an existing `ha_db_key_plain` passphrase is migrated into the Keystore-backed store and deleted before use; if secure storage is unavailable and there is no legacy key, key resolution fails closed instead of creating a plaintext key. The mutation queue now carries the durable create/update/delete API (client UUID, typed outcomes, server-wins edit conflicts) used by the offline-write migration.
 - **Health Connect sync no longer silently skips data after a failed read** — a type's cursor now advances only after a clean read; a revoked permission or transient error keeps the old cursor, retries the same window on the next sync, and records the per-type error class (no health values in logs).

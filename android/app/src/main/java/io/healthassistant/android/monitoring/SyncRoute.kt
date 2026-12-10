@@ -1,12 +1,21 @@
 package io.healthassistant.android.monitoring
 
+import android.content.Context
+import android.content.Intent
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.healthassistant.android.BuildConfig
+import io.healthassistant.android.R
+import io.healthassistant.android.settings.SyncSettings
+import io.healthassistant.android.settings.SyncSettingsRepository
 import io.healthassistant.android.source.HealthConnectSource
 import io.healthassistant.android.work.SyncScheduler
+import org.koin.compose.koinInject
 
 /**
  * Stateful owner of the Sync screen (R3; was MonitoringRoute). Thin shim: the
@@ -31,6 +40,17 @@ fun SyncRoute(
                 ),
         )
     val state by vm.state.collectAsStateWithLifecycle()
+    val settingsRepository: SyncSettingsRepository = koinInject()
+    val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = SyncSettings())
+    val diagnosticsEnvironment =
+        remember {
+            DiagnosticsEnvironment(
+                appVersionName = BuildConfig.VERSION_NAME,
+                appVersionCode = BuildConfig.VERSION_CODE,
+                androidApiLevel = Build.VERSION.SDK_INT,
+                buildType = if (BuildConfig.DEBUG) "debug" else "release",
+            )
+        }
 
     SyncScreen(
         monitor = state.monitor,
@@ -40,6 +60,23 @@ fun SyncRoute(
         onRetryFailed = vm::retryFailed,
         onRetryAllFailed = vm::retryAllFailed,
         onClearPending = vm::clearPending,
+        onBuildDiagnostics = { DiagnosticsBundleBuilder.build(diagnosticsEnvironment, state.monitor) },
+        onShareDiagnostics = { shareDiagnostics(context, it) },
         onBack = onBack,
+        historyCoverageFromMs = settings.historyCoverageFromMs,
+        historyImportPending = settings.historyImportFromMs != null,
     )
+}
+
+/** Hand the already-previewed bundle to the user's chosen share target. */
+private fun shareDiagnostics(
+    context: Context,
+    text: String,
+) {
+    val send =
+        Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+    context.startActivity(Intent.createChooser(send, context.getString(R.string.sync_diagnostics_chooser)))
 }

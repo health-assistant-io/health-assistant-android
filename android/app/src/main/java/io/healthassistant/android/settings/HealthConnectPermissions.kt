@@ -9,6 +9,14 @@ import io.healthassistant.shared.healthconnect.HcType
  * type on. Mirrors the `<uses-permission>` declarations in `AndroidManifest.xml`.
  */
 object HealthConnectPermissions {
+    /**
+     * Unlocks readings older than Health Connect's default 30-day window. It is
+     * requested as its own explained step ("import your history"), not as part
+     * of a per-type toggle. The background-read permission is deliberately not
+     * declared (deferred to W1).
+     */
+    const val HISTORY: String = "android.permission.health.READ_HEALTH_DATA_HISTORY"
+
     fun forType(type: HcType): String =
         when (type) {
             HcType.HEART_RATE -> "android.permission.health.READ_HEART_RATE"
@@ -27,4 +35,8 @@ object HealthConnectPermissions {
 
     /** All permission tokens for the given types (used to batch-request). */
     fun forTypes(types: Set<HcType>): Set<String> = types.map(::forType).toSet()
+
+    /** Every read permission the app declares: the per-type table plus [HISTORY]. */
+    val allReadPermissions: Set<String>
+        get() = forTypes(HcType.entries.toSet()) + HISTORY
 }

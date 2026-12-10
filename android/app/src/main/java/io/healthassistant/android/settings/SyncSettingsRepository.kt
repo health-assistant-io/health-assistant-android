@@ -72,16 +72,27 @@ class SyncSettingsRepository(
         store.edit { prefs -> prefs[SYNC_INTERVAL] = minutes }
     }
 
-    suspend fun setBackgroundReadsEnabled(enabled: Boolean) {
-        store.edit { prefs -> prefs[BACKGROUND_READS] = enabled }
-    }
-
-    suspend fun setBatteryOptimizationWhitelisted(whitelisted: Boolean) {
-        store.edit { prefs -> prefs[BATTERY_WHITELIST] = whitelisted }
-    }
-
     suspend fun setHistoryWindow(window: SyncHistoryWindow) {
         store.edit { prefs -> prefs[HISTORY_WINDOW] = window.name }
+    }
+
+    /** Mark a one-time history import as pending from [fromMs]. */
+    suspend fun beginHistoryImport(fromMs: Long) {
+        store.edit { prefs -> prefs[HISTORY_IMPORT_FROM] = fromMs }
+    }
+
+    /**
+     * Finish the import identified by [fromMs]: clear the pending marker and
+     * persist the actual coverage floor so the UI can show "history from …".
+     * Ignores a stale completion from an earlier import that has been replaced.
+     */
+    suspend fun completeHistoryImport(fromMs: Long) {
+        store.edit { prefs ->
+            if (prefs[HISTORY_IMPORT_FROM] == fromMs) {
+                prefs.remove(HISTORY_IMPORT_FROM)
+                prefs[HISTORY_COVERAGE_FROM] = fromMs
+            }
+        }
     }
 
     /** Update the per-type cursor (= last successful read epoch-ms). */
@@ -121,13 +132,13 @@ class SyncSettingsRepository(
             sourceEnabled = sourceMap,
             enabledTypes = types,
             syncIntervalMinutes = this[SYNC_INTERVAL] ?: SyncSettings.INTERVAL_DEFAULT,
-            backgroundReadsEnabled = this[BACKGROUND_READS] ?: false,
-            batteryOptimizationWhitelisted = this[BATTERY_WHITELIST] ?: false,
             historyWindow =
                 (
                     this[HISTORY_WINDOW]?.let { name -> runCatching { SyncHistoryWindow.valueOf(name) }.getOrNull() }
                         ?: SyncHistoryWindow.LAST_7_DAYS
                 ),
+            historyImportFromMs = this[HISTORY_IMPORT_FROM],
+            historyCoverageFromMs = this[HISTORY_COVERAGE_FROM],
         )
     }
 
@@ -138,8 +149,8 @@ class SyncSettingsRepository(
     private companion object {
         val ENABLED_TYPES = stringSetPreferencesKey("enabled_types")
         val SYNC_INTERVAL = intPreferencesKey("sync_interval_minutes")
-        val BACKGROUND_READS = booleanPreferencesKey("background_reads")
-        val BATTERY_WHITELIST = booleanPreferencesKey("battery_whitelist")
         val HISTORY_WINDOW = stringPreferencesKey("history_window")
+        val HISTORY_IMPORT_FROM = longPreferencesKey("history_import_from")
+        val HISTORY_COVERAGE_FROM = longPreferencesKey("history_coverage_from")
     }
 }
