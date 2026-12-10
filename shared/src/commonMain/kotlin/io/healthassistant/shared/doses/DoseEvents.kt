@@ -320,7 +320,7 @@ class DoseLog(
                 queue.create(DoseEventBodies.PATH, id) { uid -> DoseEventBodies.create(uid, request) }
             }
         if (queued.isFailure) {
-            val reason = queued.exceptionOrNull()?.javaClass?.simpleName ?: "queue failed"
+            val reason = queued.exceptionOrNull()?.let { it::class.simpleName } ?: "queue failed"
             val dead = row.copy(syncState = DoseSyncState.DEAD_LETTER, deadReason = reason)
             store.upsert(dead)
             return dead
