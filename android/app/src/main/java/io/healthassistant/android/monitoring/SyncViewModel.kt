@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.healthassistant.android.settings.BackgroundReadStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +31,7 @@ data class SyncUiState(
 class SyncViewModel(
     private val repository: SyncMonitorRepository,
     private val probeAvailability: suspend () -> Boolean,
+    private val probeBackgroundReads: suspend () -> BackgroundReadStatus,
     private val syncNowTrigger: () -> Unit,
 ) : ViewModel() {
     private val showFailed = MutableStateFlow(false)
@@ -40,14 +42,24 @@ class SyncViewModel(
         }.stateIn(viewModelScope, SharingStarted.Eagerly, SyncUiState())
 
     init {
-        viewModelScope.launch {
-            val available = probeAvailability()
-            repository.setSourceAvailability("health_connect", available, available)
-        }
+        viewModelScope.launch { refreshSourceState() }
+    }
+
+    private suspend fun refreshSourceState() {
+        val available = probeAvailability()
+        val background = probeBackgroundReads()
+        repository.setSourceAvailability(
+            "health_connect",
+            available,
+            available,
+            backgroundReadsRequired = background.required,
+            backgroundReadsGranted = background.granted,
+        )
     }
 
     fun syncNow() {
         viewModelScope.launch {
+            refreshSourceState()
             repository.recordSyncResult("health_connect", emptyMap(), SyncStatus.Syncing)
             syncNowTrigger()
             repository.refresh()
@@ -81,9 +93,12 @@ class SyncViewModel(
         fun factory(
             repository: SyncMonitorRepository,
             probeAvailability: suspend () -> Boolean,
+            probeBackgroundReads: suspend () -> BackgroundReadStatus,
             syncNowTrigger: () -> Unit,
         ) = viewModelFactory {
-            initializer { SyncViewModel(repository, probeAvailability, syncNowTrigger) }
+            initializer {
+                SyncViewModel(repository, probeAvailability, probeBackgroundReads, syncNowTrigger)
+            }
         }
     }
 }

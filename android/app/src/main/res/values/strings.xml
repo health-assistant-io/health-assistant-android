@@ -230,7 +230,7 @@
     <string name="settings_data_source">Data source</string>
     <string name="settings_health_connect">Health Connect</string>
     <string name="settings_source_connected">Connected · %1$d types enabled</string>
-    <string name="settings_source_partial">Connected · %1$d types · %2$d need permission</string>
+    <string name="settings_source_partial">Connected · %1$d types · %2$d types need permission</string>
     <string name="settings_source_off">Off</string>
     <string name="settings_source_no_provider">Health Connect isn\'t installed or available on this device</string>
     <string name="settings_source_update_required">Update Health Connect from your device\'s app store or system settings</string>
@@ -316,9 +316,13 @@
     <string name="sync_n_readings">%1$d readings</string>
     <string name="sync_source_connected">Connected</string>
     <string name="sync_source_unavailable">Not available</string>
+    <string name="sync_source_background_permission">Permission missing</string>
+    <string name="sync_background_permission_hint">Background reads need Health Connect access — enable it in Profile › Sync settings.</string>
     <string name="sync_last_sync">Last sync %1$s</string>
     <string name="sync_status_synced">Synced %1$d readings</string>
     <string name="sync_status_error">Couldn\'t sync — %1$s</string>
+    <string name="sync_status_background_skipped_permission">Background reads skipped — permission missing</string>
+    <string name="sync_status_background_skipped_disabled">Background reads are off</string>
     <string name="sync_status_idle">Not synced yet</string>
     <string name="sync_status_reading">Reading new data…</string>
     <string name="sync_status_syncing">Syncing…</string>

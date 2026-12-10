@@ -43,7 +43,7 @@ class SyncSettingsScreenTest {
                 syncedCounts = mapOf(HcType.HEART_RATE to 42),
                 onToggleSource = {},
                 onToggleType = { _, _ -> },
-                onRequestTypePermission = {},
+                onRequestTypePermission = { _, _ -> },
                 onSetInterval = {},
                 onRequestBatteryWhitelist = {},
                 onSetHistoryWindow = {},
@@ -71,6 +71,7 @@ class SyncSettingsScreenTest {
     @Test
     fun toggling_disabled_type_requests_permission() {
         val requested = mutableListOf<Set<String>>()
+        var requestedType: HcType? = null
         var toggled: Pair<HcType, Boolean>? = null
 
         composeRule.setContent {
@@ -80,7 +81,10 @@ class SyncSettingsScreenTest {
                 syncedCounts = emptyMap(),
                 onToggleSource = {},
                 onToggleType = { type, on -> toggled = type to on },
-                onRequestTypePermission = { requested += it },
+                onRequestTypePermission = { type, perms ->
+                    requestedType = type
+                    requested += perms
+                },
                 onSetInterval = {},
                 onRequestBatteryWhitelist = {},
                 onSetHistoryWindow = {},
@@ -92,6 +96,7 @@ class SyncSettingsScreenTest {
         composeRule.onNodeWithText("Weight").performClick()
 
         assertEquals(1, requested.size)
+        assertEquals(HcType.WEIGHT, requestedType)
         assertTrue(HealthConnectPermissions.forType(HcType.WEIGHT) in requested.first())
         // Toggling ON must NOT persist directly — the Route owns that after grant.
         assertNull(toggled)
@@ -109,7 +114,7 @@ class SyncSettingsScreenTest {
                 syncedCounts = emptyMap(),
                 onToggleSource = {},
                 onToggleType = { type, on -> toggled = type to on },
-                onRequestTypePermission = { requested += it },
+                onRequestTypePermission = { _, perms -> requested += perms },
                 onSetInterval = {},
                 onRequestBatteryWhitelist = {},
                 onSetHistoryWindow = {},
@@ -135,7 +140,7 @@ class SyncSettingsScreenTest {
                 syncedCounts = emptyMap(),
                 onToggleSource = {},
                 onToggleType = { _, _ -> },
-                onRequestTypePermission = {},
+                onRequestTypePermission = { _, _ -> },
                 onSetInterval = { chosen = it },
                 onRequestBatteryWhitelist = {},
                 onSetHistoryWindow = {},

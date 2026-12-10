@@ -56,10 +56,16 @@ class HealthConnectPermissionsTest {
 
     @Test
     fun declared_permissions_equal_the_requested_inventory() {
+        val raw =
+            Regex("""android:name="(android\.permission\.health\.[A-Z0-9_]+)""")
+                .findAll(manifest)
+                .map { it.groupValues[1] }
+                .toList()
+        assertEquals("a duplicate manifest declaration must fail", raw.size, raw.toSet().size)
         assertEquals(
             "every declared health permission must be requested (and vice versa)",
             HealthConnectPermissions.allReadPermissions,
-            declaredHealthPermissions(),
+            raw.toSet(),
         )
     }
 

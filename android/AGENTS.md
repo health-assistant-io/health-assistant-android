@@ -227,8 +227,11 @@ grants, asserted equal to the requested set by `HealthConnectPermissionsTest`:
 Partial grants surface per type ("Steps ok · Sleep denied") with a repair action
 that re-requests only the missing permissions. `HcTypeHealth.permissionGranted`
 reports permission per type (persisted by `SyncMonitorRepository`), the source
-shows "Connected · N need permission" instead of a fully-connected claim, and a
-denied type keeps its cursor without stopping the other enabled types.
+shows "N types need permission" instead of a fully-connected claim, and a denied
+type keeps its cursor without stopping the other enabled types. A worker pass
+that skips Health Connect reports `SyncStatus.BackgroundReadsSkipped` (with
+`permissionMissing`) rather than a plain success, so the Sync screen explains why
+nothing new arrived.
 
 **Device-only acceptance (W1.3):** on one aggressive OEM (Xiaomi/MIUI or
 Huawei/EMUI), enable "Background reads", grant the permission, set a 15-minute

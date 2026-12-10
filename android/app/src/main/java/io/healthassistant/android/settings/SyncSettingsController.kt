@@ -45,7 +45,7 @@ class SyncSettingsController(
     val deniedTypes: Set<HcType>,
     val onToggleSource: (Boolean) -> Unit,
     val onToggleType: (HcType, Boolean) -> Unit,
-    val onRequestTypePermission: (Set<String>) -> Unit,
+    val onRequestTypePermission: (HcType, Set<String>) -> Unit,
     val onImportHistory: () -> Unit,
     val onSetInterval: (Int) -> Unit,
     val onRequestBatteryWhitelist: () -> Unit,
@@ -188,13 +188,10 @@ fun rememberSyncSettingsController(
         onToggleType = { type, enabled ->
             scope.launch { repository.toggleType(type, enabled) }
         },
-        onRequestTypePermission = { perms ->
-            val type = HcType.entries.firstOrNull { HealthConnectPermissions.forType(it) in perms }
-            if (type != null) {
-                scope.launch { repository.toggleType(type, true) }
-                pendingType = type
-                permissionLauncher.launch(perms)
-            }
+        onRequestTypePermission = { type, perms ->
+            scope.launch { repository.toggleType(type, true) }
+            pendingType = type
+            permissionLauncher.launch(perms)
         },
         onImportHistory = {
             when {

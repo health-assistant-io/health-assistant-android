@@ -214,20 +214,32 @@ fun SyncScreen(
 private fun SourceCard(source: SourceState) {
     val lastSyncLabel = source.lastSyncAt?.let { stringResource(R.string.sync_last_sync, formatTime(it)) }
     val statusStr = statusLabel(source.lastSyncStatus)
+    val backgroundMissing = source.backgroundReadsRequired && !source.backgroundReadsGranted
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(source.displayName, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (source.available) {
-                        stringResource(
-                            R.string.sync_source_connected,
-                        )
-                    } else {
-                        stringResource(R.string.sync_source_unavailable)
+                    when {
+                        !source.available -> stringResource(R.string.sync_source_unavailable)
+                        backgroundMissing -> stringResource(R.string.sync_source_background_permission)
+                        else -> stringResource(R.string.sync_source_connected)
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (source.available) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    color =
+                        when {
+                            !source.available -> MaterialTheme.colorScheme.outline
+                            backgroundMissing -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.primary
+                        },
+                )
+            }
+            if (backgroundMissing) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.sync_background_permission_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
             Spacer(Modifier.height(4.dp))
@@ -257,6 +269,12 @@ private fun statusLabel(status: SyncStatus): String =
     when (status) {
         is SyncStatus.Success -> stringResource(R.string.sync_status_synced, status.count)
         is SyncStatus.Error -> stringResource(R.string.sync_status_error, status.message)
+        is SyncStatus.BackgroundReadsSkipped ->
+            if (status.permissionMissing) {
+                stringResource(R.string.sync_status_background_skipped_permission)
+            } else {
+                stringResource(R.string.sync_status_background_skipped_disabled)
+            }
         SyncStatus.Idle -> stringResource(R.string.sync_status_idle)
         SyncStatus.Reading -> stringResource(R.string.sync_status_reading)
         SyncStatus.Syncing -> stringResource(R.string.sync_status_syncing)

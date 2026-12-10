@@ -238,16 +238,25 @@ class SyncMonitorRepository(
         sourceId: String,
         available: Boolean,
         permissionsGranted: Boolean,
+        backgroundReadsRequired: Boolean = false,
+        backgroundReadsGranted: Boolean = true,
     ) {
         store.edit { prefs ->
             prefs[availabilityKey(sourceId)] = available
             prefs[permissionsKey(sourceId)] = permissionsGranted
+            prefs[backgroundRequiredKey(sourceId)] = backgroundReadsRequired
+            prefs[backgroundGrantedKey(sourceId)] = backgroundReadsGranted
         }
         update { monitor ->
             val sources =
                 monitor.sources.map {
                     if (it.sourceId == sourceId) {
-                        it.copy(available = available, permissionsGranted = permissionsGranted)
+                        it.copy(
+                            available = available,
+                            permissionsGranted = permissionsGranted,
+                            backgroundReadsRequired = backgroundReadsRequired,
+                            backgroundReadsGranted = backgroundReadsGranted,
+                        )
                     } else {
                         it
                     }
@@ -269,6 +278,8 @@ class SyncMonitorRepository(
                     prefs.remove(permissionKey(desc.id, type))
                 }
                 prefs.remove(lastSyncKey(desc.id))
+                prefs.remove(backgroundRequiredKey(desc.id))
+                prefs.remove(backgroundGrantedKey(desc.id))
             }
         }
         val sources =
@@ -292,6 +303,8 @@ class SyncMonitorRepository(
             displayName = desc.displayName,
             available = prefs[availabilityKey(desc.id)] ?: false,
             permissionsGranted = prefs[permissionsKey(desc.id)] ?: false,
+            backgroundReadsRequired = prefs[backgroundRequiredKey(desc.id)] ?: false,
+            backgroundReadsGranted = prefs[backgroundGrantedKey(desc.id)] ?: true,
             totalSyncedPerType =
                 HcType.entries.associateWith { type -> prefs[countKey(desc.id, type)] ?: 0 },
             lastSyncAt = prefs[lastSyncKey(desc.id)],
@@ -377,6 +390,10 @@ class SyncMonitorRepository(
     private fun availabilityKey(sourceId: String) = booleanPreferencesKey("avail_$sourceId")
 
     private fun permissionsKey(sourceId: String) = booleanPreferencesKey("perms_$sourceId")
+
+    private fun backgroundRequiredKey(sourceId: String) = booleanPreferencesKey("bg_required_$sourceId")
+
+    private fun backgroundGrantedKey(sourceId: String) = booleanPreferencesKey("bg_granted_$sourceId")
 
     private fun errorClassKey(
         sourceId: String,

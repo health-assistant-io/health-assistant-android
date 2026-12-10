@@ -133,12 +133,14 @@ class SyncWorker(
         var historyImportCaughtUp = true
         val initialPending = outbox.pendingCount()
         monitorRepo?.recordSyncResult(SOURCE_HC, emptyMap(), SyncStatus.Reading)
+        val backgroundReadsGranted = backgroundReadPermissionGranted()
+        val backgroundReadsRequired = BackgroundReadPermission.isSupported(Build.VERSION.SDK_INT)
         val canRead =
-            BackgroundReadPolicy.canRead(
+            BackgroundReadPolicy.decideSyncRead(
                 isForeground = isAppForeground(),
-                enabled = settings?.backgroundReadsEnabled == true,
-                permissionRequired = BackgroundReadPermission.isSupported(Build.VERSION.SDK_INT),
-                permissionGranted = backgroundReadPermissionGranted(),
+                backgroundReadsEnabled = settings?.backgroundReadsEnabled == true,
+                backgroundReadsGranted = backgroundReadsGranted,
+                apiLevel = Build.VERSION.SDK_INT,
             )
         if (initialPending <= READ_RESUME_THRESHOLD) {
             if (canRead) {
@@ -240,9 +242,17 @@ class SyncWorker(
             Log.i(TAG, "drain pass: synced=$synced dead=$deadLettered remaining=${outbox.pendingCount()}")
         }
 
-        // 3. Report outcome.
+        // 3. Report outcome. A skipped Health Connect read is not a success:
+        //    the sync screen must tell the user why nothing new arrived.
         val status =
-            if (deadLettered > 0 && synced == 0) SyncStatus.Error("$deadLettered dead-lettered") else SyncStatus.Success(synced)
+            when {
+                deadLettered > 0 && synced == 0 -> SyncStatus.Error("$deadLettered dead-lettered")
+                !canRead && sources.any { it.id == SOURCE_HC } ->
+                    SyncStatus.BackgroundReadsSkipped(
+                        permissionMissing = backgroundReadsRequired && !backgroundReadsGranted,
+                    )
+                else -> SyncStatus.Success(synced)
+            }
         sources.forEach { source -> monitorRepo?.recordSyncResult(source.id, perTypeSynced, status) }
         monitorRepo?.endProgress(perTypeSynced.toMap(), perTypeFailed.toMap())
         monitorRepo?.reportReadingWindow(null)

@@ -103,6 +103,16 @@ class HealthConnectSource(
             HcAvailability.NO_PROVIDER
         }
 
+    /** The Android 15 background-read grant, for the sync screen's status card. */
+    suspend fun backgroundReadsPermissionGranted(): Boolean =
+        runCatching {
+            HealthConnectClient
+                .getOrCreate(context)
+                .permissionController
+                .getGrantedPermissions()
+                .contains(HealthConnectPermissions.BACKGROUND_READ)
+        }.getOrDefault(false)
+
     override suspend fun read(
         types: Set<HcType>,
         cursors: Map<HcType, HcCursorState>,

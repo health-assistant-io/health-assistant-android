@@ -124,7 +124,7 @@ fun SyncSettingsContent(
     syncedCounts: Map<HcType, Int>,
     onToggleSource: (Boolean) -> Unit,
     onToggleType: (HcType, Boolean) -> Unit,
-    onRequestTypePermission: (Set<String>) -> Unit,
+    onRequestTypePermission: (HcType, Set<String>) -> Unit,
     onSetInterval: (Int) -> Unit,
     onRequestBatteryWhitelist: () -> Unit,
     onSetHistoryWindow: (SyncHistoryWindow) -> Unit,
@@ -225,7 +225,7 @@ fun SyncSettingsContent(
                         denied = type in deniedTypes,
                         onToggle = { want ->
                             if (want) {
-                                onRequestTypePermission(setOf(HealthConnectPermissions.forType(type)))
+                                onRequestTypePermission(type, setOf(HealthConnectPermissions.forType(type)))
                             } else {
                                 onToggleType(type, false)
                             }
@@ -458,7 +458,7 @@ fun SyncSettingsScreen(
     syncedCounts: Map<HcType, Int>,
     onToggleSource: (Boolean) -> Unit,
     onToggleType: (HcType, Boolean) -> Unit,
-    onRequestTypePermission: (Set<String>) -> Unit,
+    onRequestTypePermission: (HcType, Set<String>) -> Unit,
     onSetInterval: (Int) -> Unit,
     onRequestBatteryWhitelist: () -> Unit,
     onSetHistoryWindow: (SyncHistoryWindow) -> Unit,

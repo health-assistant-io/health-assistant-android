@@ -67,4 +67,7 @@ transit, HMAC-signed per request.
 
 From here on, sync happens in the background on the cadence you set
 (Profile → Sync settings → Sync frequency), and everything you've opened
-once keeps working [offline](offline-and-data.md).
+once keeps working [offline](offline-and-data.md). On Android 15 and later,
+enable **Background reads** in Profile → Sync settings and grant Health
+Connect background access; without it the app reads Health Connect only while
+it is open, and Sync shows why the background pass was skipped.
