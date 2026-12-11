@@ -11,6 +11,7 @@ import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.DocumentOpener
 import io.healthassistant.android.data.DocumentUploadResult
 import io.healthassistant.android.data.DocumentUploader
+import io.healthassistant.android.intake.IntakeResult
 import io.healthassistant.shared.data.DocumentHubFilter
 import io.healthassistant.shared.data.DocumentMutations
 import io.healthassistant.shared.data.DocumentSummary
@@ -131,21 +132,49 @@ class DocumentsViewModel(
             mutationIssue.value = null
             val before = credentials.load()?.integrationId
             when (val result = uploader.enqueueStandalone(uri, context.contentResolver, targetConnectionId)) {
-                is DocumentUploadResult.Queued -> {
-                    pendingUploads.value = pendingUploads.value + PendingUpload(result.id, result.filename)
-                    Toast.makeText(context, context.getString(R.string.documents_upload_queued, result.filename), Toast.LENGTH_SHORT).show()
-                    connections.value = loadConnections()
-                    activeConnectionId.value = credentials.load()?.integrationId
-                    if (activeConnectionId.value != before) onConnectionChanged()
-                    drainAfterQueue()
-                    awaitDrained(result.id)
-                }
+                is DocumentUploadResult.Queued -> queued(result.id, result.filename, context, before)
                 DocumentUploadResult.TooLarge ->
                     Toast.makeText(context, context.getString(R.string.documents_upload_too_large), Toast.LENGTH_LONG).show()
                 is DocumentUploadResult.Failed ->
                     Toast.makeText(context, context.getString(R.string.documents_upload_failed, result.message), Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    /** A camera capture that was staged by [io.healthassistant.android.intake.CameraCapture]. */
+    fun captured(
+        result: IntakeResult?,
+        context: Context,
+        beforeConnectionId: String?,
+    ) {
+        if (result == null) return
+        viewModelScope.launch {
+            mutationIssue.value = null
+            when (result) {
+                is IntakeResult.Queued -> queued(result.id, result.filename, context, beforeConnectionId)
+                IntakeResult.TooLarge ->
+                    Toast.makeText(context, context.getString(R.string.documents_upload_too_large), Toast.LENGTH_LONG).show()
+                IntakeResult.UnsupportedType ->
+                    Toast.makeText(context, context.getString(R.string.share_intake_unsupported), Toast.LENGTH_LONG).show()
+                is IntakeResult.Failed ->
+                    Toast.makeText(context, context.getString(R.string.documents_upload_failed, result.message), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private suspend fun queued(
+        id: String,
+        filename: String,
+        context: Context,
+        beforeConnectionId: String?,
+    ) {
+        pendingUploads.value = pendingUploads.value + PendingUpload(id, filename)
+        Toast.makeText(context, context.getString(R.string.documents_upload_queued, filename), Toast.LENGTH_SHORT).show()
+        connections.value = loadConnections()
+        activeConnectionId.value = credentials.load()?.integrationId
+        if (activeConnectionId.value != beforeConnectionId) onConnectionChanged()
+        drainAfterQueue()
+        awaitDrained(id)
     }
 
     /** W3.5.2 — delete a document through the outbox, purging the cached row

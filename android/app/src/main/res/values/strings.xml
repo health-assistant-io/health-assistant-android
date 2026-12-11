@@ -993,6 +993,8 @@
     <string name="documents_upload_queued">Queued %1$s</string>
     <string name="documents_upload_too_large">File too large (25 MB cap).</string>
     <string name="documents_upload_failed">Upload failed: %1$s</string>
+    <string name="documents_take_photo">Take photo</string>
+    <string name="share_intake_unsupported">Unsupported file type — share a PDF or an image.</string>
     <string name="documents_download_failed">Couldn\'t download document.</string>
     <string name="documents_downloaded">Downloaded %1$s</string>
     <string name="documents_no_viewer">No viewer for %1$s.</string>

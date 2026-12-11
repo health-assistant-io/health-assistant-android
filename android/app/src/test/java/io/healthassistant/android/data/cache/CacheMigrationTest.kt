@@ -286,12 +286,50 @@ class CacheMigrationTest {
             }
         }
 
+    @Test
+    fun migrate_12_to_13_stamps_legacy_rows_when_one_connection_exists() =
+        runTest {
+            val db = helper.createDatabase(DB_NAME_13_SOLE, 12)
+            db.execSQL(
+                """
+                INSERT INTO outbox (
+                    id, method, path, payload, lane, content_ref, status, attempts,
+                    next_attempt_at, created_at, dead_reason
+                ) VALUES (
+                    'legacy', 'POST', '/sync', X'7b7d', 'DEFAULT', NULL, 'PENDING', 0, 0, 1, NULL
+                )
+                """.trimIndent(),
+            )
+            db.close()
+
+            helper.runMigrationsAndValidate(
+                DB_NAME_13_SOLE,
+                13,
+                true,
+                CacheMigrations.migration12to13("conn-only"),
+            )
+
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val room =
+                Room
+                    .databaseBuilder(context, ObservationDatabase::class.java, DB_NAME_13_SOLE)
+                    .allowMainThreadQueries()
+                    .addMigrations(CacheMigrations.migration12to13("conn-only"))
+                    .build()
+            try {
+                assertEquals("conn-only", room.outboxDao().get("legacy")?.connectionId)
+            } finally {
+                room.close()
+            }
+        }
+
     private companion object {
         const val DB_NAME = "migration-test.db"
         const val DB_NAME_10 = "migration-dose-test.db"
         const val DB_NAME_11 = "migration-supply-test.db"
         const val DB_NAME_12 = "migration-dose-identity-test.db"
         const val DB_NAME_13 = "migration-outbox-connection-test.db"
+        const val DB_NAME_13_SOLE = "migration-outbox-connection-sole-test.db"
         const val ACTIVE = "active-integration"
     }
 }

@@ -109,6 +109,9 @@ interface OutboxDao {
     @Query("DELETE FROM outbox WHERE connection_id = :connectionId")
     suspend fun deleteForConnection(connectionId: String): Int
 
+    @Query("UPDATE outbox SET connection_id = :connectionId WHERE connection_id IS NULL")
+    suspend fun assignConnectionToUnscoped(connectionId: String): Int
+
     @Query("SELECT COUNT(*) FROM outbox WHERE lane = :lane AND status = :status")
     suspend fun count(
         lane: OutboxLane,

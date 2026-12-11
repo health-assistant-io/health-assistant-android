@@ -5,7 +5,9 @@ import android.os.StrictMode
 import io.healthassistant.android.BuildConfig
 import io.healthassistant.android.data.AccessRevocationController
 import io.healthassistant.android.data.AppLockManager
+import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.DatabaseMigrator
+import io.healthassistant.android.data.OutboxConnectionBackfill
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.di.appModule
 import io.healthassistant.android.notifications.NotificationChannels
@@ -69,8 +71,22 @@ class HAApplication : Application() {
             }
         }
         // A revoked connection is marked durably before its purge; re-run any
-        // purge interrupted by a crash before any screen reads the cache.
+        // purge interrupted by a crash before any screen reads the cache. It
+        // runs before the legacy-row stamp so a revoked connection can never
+        // become the backfill target.
         runBlocking { get<AccessRevocationController>().sweepPending() }
+        // Legacy outbox rows are stamped exactly once, at the v13 migration
+        // boundary. The persisted flag means a later launch with a different
+        // saved connection set can never retarget a row; unstamped rows keep
+        // dead-lettering `connection_unknown`.
+        runBlocking {
+            val db = get<ObservationDatabase>()
+            OutboxConnectionBackfill.runOnce(
+                this@HAApplication,
+                db.outboxDao(),
+                get<CredentialStore>().loadAll().map { it.integrationId },
+            )
+        }
         appLockManager = get()
         runBlocking { SyncScheduler.schedulePeriodic(this@HAApplication) }
         SyncScheduler.schedulePullPeriodic(this)

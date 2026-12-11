@@ -68,21 +68,23 @@ import org.koin.compose.koinInject
 fun AllergiesRoute(
     client: BridgeClient,
     onBack: () -> Unit,
+    targetConnectionId: String? = null,
 ) {
     val pullSync: PullSyncRepository = koinInject()
     val db: ObservationDatabase = koinInject()
     val connectivity: ConnectivityProvider = koinInject()
     val queueProvider: MutationQueueProvider = koinInject()
     val context = LocalContext.current
-    val queue = remember(client) { queueProvider.forClient(client) }
-    val caches = remember(client) { RoomCaches(db, client.integrationId) }
+    val form = rememberFormConnection(client, queueProvider, targetConnectionId)
+    val queue = form.queue
+    val caches = remember(form) { RoomCaches(db, form.connectionId) }
     val repo =
-        remember(client) {
-            ClinicalRecordRepository(caches.records, BridgeClinicalRecordGateway(client), connectivity, caches.meta)
+        remember(form) {
+            ClinicalRecordRepository(caches.records, BridgeClinicalRecordGateway(form.client), connectivity, caches.meta)
         }
     val vm: AllergiesViewModel =
         viewModel(
-            key = "allergies-${client.integrationId}",
+            key = "allergies-${form.connectionId}",
             factory = AllergiesViewModel.factory(queue, repo, { SyncScheduler.syncNow(context) }, pullSync),
         )
     val state by vm.state.collectAsStateWithLifecycle()

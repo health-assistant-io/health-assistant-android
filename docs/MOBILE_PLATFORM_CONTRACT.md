@@ -122,6 +122,15 @@ apply to the shared logic as-is.
   — the compiler refuses any platform import in `commonMain`.
 - `./gradlew --no-configuration-cache :shared:jvmTest :kotlin-sdk:test` — behavior and golden vectors.
 
+## 7. Patient identity
+
+The phone is a single-patient device client: each saved connection is one
+patient, and the multi-connection switcher is how the user changes which patient
+the app is acting for. Caregiver access is granted on the server through the
+caregiver's own user token, so the phone shows the owner's outbound access list
+only and never accepts a caregiver token; a grant-scoped device credential is
+deferred to a later design.
+
 ## Non-goals
 
 No iOS target in C1; no duplicated DTOs; no conversion of `BridgeClient`/ktor/HMAC

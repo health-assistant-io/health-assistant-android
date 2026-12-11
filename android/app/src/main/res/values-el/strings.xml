@@ -957,6 +957,8 @@
     <string name="documents_upload_queued">Σε ουρά: %1$s</string>
     <string name="documents_upload_too_large">Το αρχείο είναι πολύ μεγάλο (όριο 25 MB).</string>
     <string name="documents_upload_failed">Η μεταφόρτωση απέτυχε: %1$s</string>
+    <string name="documents_take_photo">Λήψη φωτογραφίας</string>
+    <string name="share_intake_unsupported">Μη υποστηριζόμενος τύπος αρχείου — μοιραστείτε PDF ή εικόνα.</string>
     <string name="documents_download_failed">Δεν ήταν δυνατή η λήψη του εγγράφου.</string>
     <string name="documents_downloaded">Λήφθηκε %1$s</string>
     <string name="documents_no_viewer">Δεν υπάρχει εφαρμογή προβολής για %1$s.</string>
