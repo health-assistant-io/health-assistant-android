@@ -220,12 +220,21 @@ class SyncCoordinator(
                     }
                     is Outcome.Synced -> { synced = 0; retried = 0; dead = 0 }
                 }
-            is SendResult.Permanent -> {
-                store.markDead(item.id, "permanent (${r.statusCode}): ${r.message}")
-                config.onDeadItems?.invoke(listOf(item))
-                if (item.lane == OutboxLane.LARGE) config.onLargeItemSettled?.invoke(item, false)
-                synced = 0; retried = 0; dead = 1
-            }
+            is SendResult.Permanent ->
+                if (item.method == "DELETE" && r.statusCode == 404) {
+                    // A delete is idempotent: the row is already gone, so a
+                    // replayed/queued DELETE that answers 404 is a success,
+                    // not a dead letter.
+                    store.markSynced(listOf(item.id))
+                    config.onSyncedItems?.invoke(listOf(item))
+                    if (item.lane == OutboxLane.LARGE) config.onLargeItemSettled?.invoke(item, true)
+                    synced = 1; retried = 0; dead = 0
+                } else {
+                    store.markDead(item.id, "permanent (${r.statusCode}): ${r.message}")
+                    config.onDeadItems?.invoke(listOf(item))
+                    if (item.lane == OutboxLane.LARGE) config.onLargeItemSettled?.invoke(item, false)
+                    synced = 0; retried = 0; dead = 1
+                }
         }
         return Quad(synced, retried, dead, rateLimited)
     }

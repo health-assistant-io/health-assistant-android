@@ -105,12 +105,14 @@ class MutationQueue(
         return MutationOutcome.Queued(item.queued(MutationKind.CREATE))
     }
 
-    /** Attempt an update now (server-wins); queue it only on a transient failure. */
+    /** Attempt an update now (server-wins); queue it only on a transient failure.
+     *  [method] defaults to `PUT`; document metadata corrections use `PATCH`. */
     suspend fun update(
         path: String,
         body: ByteArray,
+        method: String = "PUT",
     ): MutationOutcome {
-        val item = newItem(idGenerator(), "PUT", path, body)
+        val item = newItem(idGenerator(), method, path, body)
         return when (val result = sender.send(item.method, item.path, item.payload)) {
             is SendResult.Success -> MutationOutcome.Sent(item.id)
             is SendResult.Permanent ->

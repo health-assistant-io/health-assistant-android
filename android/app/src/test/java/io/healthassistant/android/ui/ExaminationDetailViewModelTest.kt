@@ -183,7 +183,7 @@ class ExaminationDetailViewModelTest {
         }
 
     @Test
-    fun `offline re-extract surfaces needs connection`() =
+    fun `offline re-extract is queued in the outbox`() =
         runTest(dispatcher) {
             val store = InMemoryOutboxStore()
             val sender = RecordingSender(SendResult.Transient(503))
@@ -194,9 +194,11 @@ class ExaminationDetailViewModelTest {
             viewModel.reExtractDocument("doc-1")
             advanceUntilIdle()
 
-            assertEquals(MutationIssue.NEEDS_CONNECTION, viewModel.state.value.mutationIssue)
-            assertEquals("POST", sender.calls.single().first)
-            assertEquals("/documents/doc-1/extract", sender.calls.single().second)
+            assertNull("a queued re-extract is not an error", viewModel.state.value.mutationIssue)
+            val item = store.get("extract-1")!!
+            assertEquals("POST", item.method)
+            assertEquals("/documents/doc-1/extract", item.path)
+            assertTrue("it drains later, not inline", sender.calls.isEmpty())
         }
 
     @Test

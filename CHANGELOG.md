@@ -26,6 +26,19 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
   cancelled, and is refused locally over 25 MiB. Document screens block
   screenshots, and disconnecting clears downloaded document bytes and viewer
   copies.
+- **Record editing matches what the web can do.** Examination notes/date,
+  medication dose and stop, allergy, vaccine, clinical-event occurrence and
+  doctor edits all go through the durable outbox with the same client-UUID
+  idempotency as creates: a duplicate delivery returns the existing row and
+  clears the pending state, an offline edit drains later, and a write that does
+  not belong to the active patient is dead-lettered with a reason instead of
+  being sent with the wrong connection. The examination edit hides itself with
+  an explanation when the server turns the route off.
+- **Documents can be changed, not only opened.** Delete, re-extract,
+  link/unlink an examination and correct the supported metadata through the
+  outbox. An offline delete removes the local file and cached row immediately;
+  a second delete is treated as already done; a document is never moved to
+  another patient.
 
 ## [v1.3.0-rc.4] - 2026-12-11
 

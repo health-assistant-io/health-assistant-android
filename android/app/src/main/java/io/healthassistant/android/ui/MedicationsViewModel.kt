@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.android.data.PullSyncRepository
 import io.healthassistant.bridge.Medication
 import io.healthassistant.shared.data.ClinicalRecordBodies
+import io.healthassistant.shared.data.RecordEdits
 import io.healthassistant.shared.data.displayName
 import io.healthassistant.shared.data.repository.ClinicalRecordRepository
 import io.healthassistant.shared.data.repository.RefreshOutcome
@@ -103,6 +104,7 @@ class MedicationsViewModel(
     private val refreshOutcome = MutableStateFlow<RefreshOutcome?>(null)
     private val pending = MutableStateFlow<List<PendingMedication>>(emptyList())
     private val panel = MutableStateFlow(Panel())
+    private val edits = RecordEdits(queue)
 
     val state: StateFlow<MedicationsUiState> =
         combine(
@@ -314,6 +316,37 @@ class MedicationsViewModel(
                 }
             }
             reload()
+        }
+    }
+
+    /** Edit the dose text through the outbox; a transient failure queues it,
+     *  a server refusal is shown (never silently dropped). */
+    fun editDose(
+        medicationId: String,
+        dosage: String?,
+    ) {
+        submitEdit { edits.editMedicationDose(medicationId, dosage) }
+    }
+
+    /** Stop a medication through the outbox (`PUT` status `STOPPED`). */
+    fun stop(medicationId: String) {
+        submitEdit { edits.stopMedication(medicationId) }
+    }
+
+    private fun submitEdit(block: suspend () -> MutationOutcome) {
+        viewModelScope.launch {
+            panel.value = panel.value.copy(issue = null)
+            when (val outcome = runCatching { block() }.getOrNull()) {
+                null -> panel.value = panel.value.copy(issue = MutationIssue.REJECTED)
+                is MutationOutcome.Queued -> {
+                    drainAfterQueue()
+                    awaitDrained(outcome.mutation.id)
+                }
+                is MutationOutcome.Sent -> reload()
+                is MutationOutcome.Conflict -> panel.value = panel.value.copy(issue = MutationIssue.CONFLICT)
+                is MutationOutcome.Rejected -> panel.value = panel.value.copy(issue = MutationIssue.REJECTED)
+                is MutationOutcome.RetryLater -> panel.value = panel.value.copy(issue = MutationIssue.NEEDS_CONNECTION)
+            }
         }
     }
 

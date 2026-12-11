@@ -11,11 +11,13 @@ import io.healthassistant.android.data.DocumentOpener
 import io.healthassistant.android.data.DocumentUploadResult
 import io.healthassistant.android.data.DocumentUploader
 import io.healthassistant.shared.data.DocumentHubFilter
+import io.healthassistant.shared.data.DocumentMutations
 import io.healthassistant.shared.data.DocumentSummary
 import io.healthassistant.shared.data.filterDocuments
 import io.healthassistant.shared.data.repository.DocumentByteRepository
 import io.healthassistant.shared.data.repository.DocumentRepository
 import io.healthassistant.shared.data.repository.RefreshOutcome
+import io.healthassistant.shared.sync.MutationOutcome
 import io.healthassistant.shared.sync.MutationQueue
 import io.healthassistant.shared.sync.OutboxStatus
 import kotlinx.coroutines.delay
@@ -61,6 +63,7 @@ class DocumentsViewModel(
     private val mutationIssue = MutableStateFlow<MutationIssue?>(null)
     private val connections = MutableStateFlow(loadConnections())
     private val activeConnectionId = MutableStateFlow(credentials.load()?.integrationId)
+    private val docMutations = DocumentMutations(queue)
 
     val state: StateFlow<DocumentsUiState> =
         combine(
@@ -140,6 +143,66 @@ class DocumentsViewModel(
                     Toast.makeText(context, "File too large (25 MB cap).", Toast.LENGTH_LONG).show()
                 is DocumentUploadResult.Failed ->
                     Toast.makeText(context, "Upload failed: ${result.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    /** W3.5.2 — delete a document through the outbox, purging the cached row
+     *  and any downloaded bytes immediately (offline-safe). */
+    fun deleteDocument(docId: String) {
+        viewModelScope.launch {
+            mutationIssue.value = null
+            val outcome =
+                docMutations.delete(docId, offline = true) { id ->
+                    docRepo.onDeleted(id)
+                    byteRepo.onDeleted(id)
+                }
+            if (outcome is MutationOutcome.Queued) {
+                drainAfterQueue()
+                awaitDrained(outcome.mutation.id)
+            }
+        }
+    }
+
+    /** Re-run OCR/NLP through the outbox. */
+    fun reExtractDocument(docId: String) {
+        viewModelScope.launch {
+            mutationIssue.value = null
+            val outcome = docMutations.reExtract(docId)
+            if (outcome is MutationOutcome.Queued) {
+                drainAfterQueue()
+                awaitDrained(outcome.mutation.id)
+            }
+        }
+    }
+
+    /** Link the document to an examination (PATCH through the outbox). */
+    fun linkDocument(
+        docId: String,
+        examinationId: String,
+    ) {
+        viewModelScope.launch {
+            mutationIssue.value = null
+            val outcome = docMutations.link(docId, examinationId)
+            if (outcome is MutationOutcome.Queued) {
+                drainAfterQueue()
+                awaitDrained(outcome.mutation.id)
+            } else if (outcome is MutationOutcome.Sent) {
+                reload()
+            }
+        }
+    }
+
+    /** Detach the document from its examination. */
+    fun unlinkDocument(docId: String) {
+        viewModelScope.launch {
+            mutationIssue.value = null
+            val outcome = docMutations.unlink(docId)
+            if (outcome is MutationOutcome.Queued) {
+                drainAfterQueue()
+                awaitDrained(outcome.mutation.id)
+            } else if (outcome is MutationOutcome.Sent) {
+                reload()
             }
         }
     }

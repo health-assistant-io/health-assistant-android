@@ -126,8 +126,10 @@ PENDING ──▶ IN_FLIGHT ──▶ SYNCED        (success → delete row)
 
 User mutations go through `MutationQueue` rather than calling the bridge inline.
 **Medications, allergies and examination creates are wired (C0.5), as are
-document uploads (LARGE lane, exam-linked or standalone `POST /documents`) and
-destructive exam/document actions (online-only).** Every outbox row carries the
+document uploads (LARGE lane, exam-linked or standalone `POST /documents`),
+the W3.5 record edit paths (examination notes/date, medication dose/schedule/
+stop, allergy, vaccine, clinical-event occurrence and doctor) and the document
+operations (delete, re-extract, link/unlink, metadata correction).** Every outbox row carries the
 target `connectionId`; the drain resolves that row's client, so a write queued for
 another patient is never sent with the previously active patient's credential. A
 row with no `connectionId` predates the column and is dead-lettered
@@ -162,15 +164,22 @@ a row still PENDING stays visible.
   status code in `MutationStatus.deadReason` (`conflict = true`).
 - **Deletes — online-only by default.** A transient failure returns `RetryLater`
   and is not persisted; a caller that explicitly wants an offline delete passes
-  `queue = true`. A `404` is an idempotent success.
+  `queue = true`. A `404` is an idempotent success, both inline and for a queued
+  `DELETE` (the drain settles it as synced). Document delete uses the offline
+  path (`DocumentMutations.delete`): queuing the delete purges the cached row +
+  downloaded byte immediately, so the device never keeps a stale copy.
 - **Only idempotent mutations enter the queue.** A route qualifies when the
   bridge dedups on a client `id`/`client_request_id` (examination, medication,
   allergy and clinical-event creates; updates and deletes keyed by row id).
   Clinical-event **occurrences** (`POST /clinical-events/{id}/occurrences`)
-  append a row per delivery and have no client idempotency key, so they stay
-  **online-only** via `MutationQueue.attempt`: a transient failure surfaces
-  "needs a connection" instead of being queued (a retry would duplicate the
-  occurrence and is not persisted).
+  append a row per delivery and have no server dedup key; they are queued once
+  with the outbox UUID carried in the body for traceability. A crash between a
+  successful send and the settle can still duplicate the append — the server
+  owns that residual (the queue itself never sends a row twice).
+- **Exam edit flag fallback.** `PUT /examinations/{id}` is gated by
+  `BRIDGE_EXAM_UPDATE_ENABLED`. A flag-off bridge answers 404
+  `feature_disabled`; the app hides the edit affordance and surfaces
+  `MutationIssue.FEATURE_DISABLED` instead of retrying a disabled write.
 
 ### The drain loop
 

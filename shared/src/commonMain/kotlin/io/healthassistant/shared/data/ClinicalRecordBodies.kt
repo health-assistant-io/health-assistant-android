@@ -3,6 +3,7 @@ package io.healthassistant.shared.data
 import io.healthassistant.shared.reminders.DoseTime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -154,6 +155,194 @@ object ClinicalRecordBodies {
                 notes?.takeIf { it.isNotBlank() }?.let { put("notes", it.trim()) }
             },
         )
+
+    /**
+     * `PUT /examinations/{id}` body (W3.0.2). The bridge narrows the REST
+     * `ExaminationUpdate` to [notes] + `examination_date`; it rejects a body
+     * with neither (400) and a body with `date` instead of `examination_date`
+     * (the field is silently ignored), so this builder writes the exact wire
+     * keys. The server also requires `CLINICAL_WRITE` + `CLINICAL_READ`; a
+     * flag-off deployment answers 404 `feature_disabled` (see [ExamEdit]).
+     */
+    fun examinationUpdateBody(
+        notes: String?,
+        date: String?,
+    ): ByteArray =
+        encode(
+            buildJsonObject {
+                notes?.trim()?.takeIf { it.isNotBlank() }?.let { put("notes", it) }
+                date?.trim()?.takeIf { it.isNotBlank() }?.let { put("examination_date", it) }
+            },
+        )
+
+    /** `PUT /medications/{id}` body for a dose edit — only `dosage`. */
+    fun medicationDoseUpdateBody(dosage: String?): ByteArray =
+        encode(
+            buildJsonObject {
+                put("dosage", dosage?.trim()?.takeIf { it.isNotBlank() }?.let(::JsonPrimitive) ?: JsonNull)
+            },
+        )
+
+    /** `PUT /medications/{id}` body for a stop — the server's `STOPPED` status. */
+    fun medicationStopBody(): ByteArray =
+        encode(
+            buildJsonObject {
+                put("status", "STOPPED")
+            },
+        )
+
+    /**
+     * `PUT /allergies/{id}` body. Only the supplied fields change; [name]
+     * rewrites `code.text`, [clinicalStatus] resolves (`RESOLVED`) or
+     * reactivates an allergy, and [criticality] is normalized exactly like the
+     * create body so an unrecognized severity is dropped instead of 422ing.
+     */
+    fun allergyUpdateBody(
+        name: String?,
+        criticality: String?,
+        clinicalStatus: String? = null,
+    ): ByteArray =
+        encode(
+            buildJsonObject {
+                name?.trim()?.takeIf { it.isNotBlank() }?.let { put("code", buildJsonObject { put("text", it) }) }
+                criticality?.trim()?.takeIf { it.isNotBlank() }?.let(::normalizeCriticality)?.let { put("criticality", it) }
+                clinicalStatus?.trim()?.takeIf { it.isNotBlank() }?.let { put("clinical_status", it.uppercase()) }
+            },
+        )
+
+    /** `POST /vaccines` body. `vaccine_code.text` and `status` are the only
+     *  required shape; [id] is the outbox UUID the server persists as
+     *  `external_id` (idempotent create). */
+    fun vaccineCreateBody(
+        name: String,
+        administeredAt: String? = null,
+        id: String? = null,
+    ): ByteArray =
+        encode(
+            buildJsonObject {
+                id?.takeIf { it.isNotBlank() }?.let { put("id", it) }
+                put("vaccine_code", buildJsonObject { put("text", name.trim()) })
+                administeredAt?.trim()?.takeIf { it.isNotBlank() }?.let { put("administered_at", it) }
+                put("status", "COMPLETED")
+            },
+        )
+
+    /** `PUT /vaccines/{id}` body — status/date/note/name correction. */
+    fun vaccineUpdateBody(
+        name: String? = null,
+        status: String? = null,
+        administeredAt: String? = null,
+        note: String? = null,
+    ): ByteArray =
+        encode(
+            buildJsonObject {
+                name?.trim()?.takeIf { it.isNotBlank() }?.let { put("vaccine_code", buildJsonObject { put("text", it) }) }
+                status?.trim()?.takeIf { it.isNotBlank() }?.let { put("status", it.uppercase()) }
+                administeredAt?.trim()?.takeIf { it.isNotBlank() }?.let { put("administered_at", it) }
+                note?.trim()?.takeIf { it.isNotBlank() }?.let { put("note", it) }
+            },
+        )
+
+    /** `PUT /clinical-events/{id}` body — title/description/status/resolution. */
+    fun clinicalEventUpdateBody(
+        title: String? = null,
+        description: String? = null,
+        status: String? = null,
+        resolvedDate: String? = null,
+    ): ByteArray =
+        encode(
+            buildJsonObject {
+                title?.trim()?.takeIf { it.isNotBlank() }?.let { put("title", it) }
+                description?.trim()?.takeIf { it.isNotBlank() }?.let { put("description", it) }
+                status?.trim()?.takeIf { it.isNotBlank() }?.let { put("status", it.uppercase()) }
+                resolvedDate?.trim()?.takeIf { it.isNotBlank() }?.let { put("resolved_date", it) }
+            },
+        )
+
+    /**
+     * `POST /clinical-events/{id}/occurrences` body. `occurred_at` is required
+     * server-side; the optional fields mirror `ClinicalEventOccurrenceCreate`.
+     * [clientUuid] is the outbox idempotency key (kept in the body for
+     * traceability — the API's occurrence shape ignores unknown keys).
+     */
+    fun clinicalEventOccurrenceBody(
+        occurredAt: String,
+        title: String? = null,
+        severity: String? = null,
+        intensity: Int? = null,
+        notes: String? = null,
+        clientUuid: String? = null,
+    ): ByteArray =
+        encode(
+            buildJsonObject {
+                put("occurred_at", occurredAt)
+                title?.trim()?.takeIf { it.isNotBlank() }?.let { put("title", it) }
+                severity?.trim()?.takeIf { it.isNotBlank() }?.let { put("severity", it) }
+                intensity?.takeIf { it in 1..10 }?.let { put("intensity", it) }
+                notes?.trim()?.takeIf { it.isNotBlank() }?.let { put("notes", it) }
+                clientUuid?.takeIf { it.isNotBlank() }?.let { put("client_uuid", it) }
+            },
+        )
+
+    /** `POST /doctors` body — `name` is required server-side. */
+    fun doctorCreateBody(
+        name: String,
+        specialty: String? = null,
+        phone: String? = null,
+        email: String? = null,
+        id: String? = null,
+    ): ByteArray =
+        encode(
+            buildJsonObject {
+                id?.takeIf { it.isNotBlank() }?.let { put("id", it) }
+                put("name", name.trim())
+                specialty?.trim()?.takeIf { it.isNotBlank() }?.let { put("specialty", it) }
+                phone?.trim()?.takeIf { it.isNotBlank() }?.let { put("phone", it) }
+                email?.trim()?.takeIf { it.isNotBlank() }?.let { put("email", it) }
+            },
+        )
+
+    /** `PUT /doctors/{id}` body — the doctor fields the bridge accepts. */
+    fun doctorUpdateBody(
+        name: String? = null,
+        specialty: String? = null,
+        phone: String? = null,
+        email: String? = null,
+        officeDetails: String? = null,
+    ): ByteArray =
+        encode(
+            buildJsonObject {
+                name?.trim()?.takeIf { it.isNotBlank() }?.let { put("name", it) }
+                specialty?.trim()?.takeIf { it.isNotBlank() }?.let { put("specialty", it) }
+                phone?.trim()?.takeIf { it.isNotBlank() }?.let { put("phone", it) }
+                email?.trim()?.takeIf { it.isNotBlank() }?.let { put("email", it) }
+                officeDetails?.trim()?.takeIf { it.isNotBlank() }?.let { put("office_details", it) }
+            },
+        )
+
+    /**
+     * `PATCH /documents/{id}` body (W3.0.3). The bridge accepts **only**
+     * `examination_id` (link/unlink) and `include_in_extraction`; filename,
+     * date and type are not part of the shipped `DocumentUpdate` and are
+     * rejected with 422. Set [clearExamination] to detach (an explicit
+     * `null` clears it server-side).
+     */
+    fun documentMetadataBody(
+        examinationId: String? = null,
+        includeInExtraction: Boolean? = null,
+        clearExamination: Boolean = false,
+    ): ByteArray {
+        val examId = examinationId?.trim()?.takeIf { it.isNotBlank() }
+        return encode(
+            buildJsonObject {
+                when {
+                    clearExamination -> put("examination_id", JsonNull)
+                    examId != null -> put("examination_id", examId)
+                }
+                includeInExtraction?.let { put("include_in_extraction", it) }
+            },
+        )
+    }
 
     /**
      * Map a user's free-text severity to the valid `AllergyCriticality` enum
