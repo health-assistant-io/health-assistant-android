@@ -28,8 +28,8 @@ class BridgeSyncSender(private val client: BridgeClient) : SyncSender {
         SendResult.Success(outcome = if (path == "/sync") SyncOutcome.parse(text) else null)
     } catch (e: BridgeException) {
         when (e.statusCode) {
-            429, in 500..599 -> SendResult.Transient(e.statusCode, e.body)
-            else -> SendResult.Permanent(e.statusCode, e.body)
+            429, in 500..599 -> SendResult.Transient(e.statusCode, e.body, e.code)
+            else -> SendResult.Permanent(e.statusCode, e.body, e.code)
         }
     } catch (e: IOException) {
         SendResult.Transient(message = e.message)

@@ -31,6 +31,7 @@ object SyncScheduler {
     private const val PULL_ON_DEMAND = "ha_pull_now"
     private const val DOC_EVICTOR_PERIODIC = "ha_doc_evictor_periodic"
     private const val WIDGET_REFRESH_PERIODIC = "ha_widget_refresh_periodic"
+    private const val REVOCATION_PROBE_PERIODIC = "ha_revocation_probe_periodic"
 
     private val networkConstraint =
         Constraints
@@ -90,6 +91,18 @@ object SyncScheduler {
         WorkManager
             .getInstance(context)
             .enqueueUniquePeriodicWork(PULL_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+
+    /** Periodic unsigned `/status` probe so a device that never syncs still
+     *  learns about a typed `integration_revoked` and purges. */
+    fun scheduleRevocationProbe(context: Context) {
+        val request =
+            PeriodicWorkRequestBuilder<BackgroundRevocationProbeWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(networkConstraint)
+                .build()
+        WorkManager
+            .getInstance(context)
+            .enqueueUniquePeriodicWork(REVOCATION_PROBE_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
     /** Offline-first M4 — daily eviction of the document byte cache (no

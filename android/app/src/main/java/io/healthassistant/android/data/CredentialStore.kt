@@ -42,9 +42,13 @@ class CredentialStore(
     }
 
     /** All saved connections (active first), excluding ones marked revoked. */
-    fun loadAll(): List<ConnectionCredential> {
+    fun loadAll(): List<ConnectionCredential> = rawAll().filterNot { it.integrationId in revokedIds() }
+
+    /** A saved credential even while its revocation purge is pending. */
+    fun credential(integrationId: String): ConnectionCredential? = rawAll().firstOrNull { it.integrationId == integrationId }
+
+    private fun rawAll(): List<ConnectionCredential> {
         val raw = prefs.getString(KEY_LIST, null) ?: return emptyList()
-        val revoked = revokedIds()
         return try {
             val arr = JSONArray(raw)
             (0 until arr.length())
@@ -56,7 +60,7 @@ class CredentialStore(
                         apiSecret = o.optString("api_secret").takeIf { it.isNotBlank() },
                         frontendBaseUrl = o.optString("frontend_base_url").takeIf { it.isNotBlank() },
                     )
-                }.filterNot { it.integrationId in revoked }
+                }
         } catch (e: Exception) {
             emptyList()
         }

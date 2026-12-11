@@ -9,6 +9,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import io.healthassistant.android.R
 import io.healthassistant.android.data.ConnectionNotificationLedger
+import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.DoseActionService
 import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.notifications.NotificationChannels
@@ -39,6 +40,9 @@ class MedicationReminderWorker(
     override suspend fun doWork(): Result {
         val koin = GlobalContext.getOrNull() ?: return Result.retry()
         val repo: MedicationReminderRepository = koin.get()
+        val expectedConnectionId = inputData.getString(EXTRA_CONNECTION_ID)
+        val activeConnectionId = CredentialStore(applicationContext).activeIntegrationId()
+        if (!shouldFire(expectedConnectionId, activeConnectionId)) return Result.success()
         if (!repo.currentPrefs().enabled) {
             MedicationReminderScheduler.cancel(applicationContext)
             return Result.success()
@@ -91,6 +95,7 @@ class MedicationReminderWorker(
 
     companion object {
         const val EXTRA_MEDICATION_ID = "medication_id"
+        const val EXTRA_CONNECTION_ID = "connection_id"
         const val EXTRA_NAME = "name"
         const val EXTRA_DOSAGE = "dosage"
         const val EXTRA_AT_MS = "at_ms"
@@ -102,6 +107,11 @@ class MedicationReminderWorker(
 
         private const val TAG = "HAMedReminder"
         private const val EARLY_TOLERANCE_MS = 60_000L
+
+        internal fun shouldFire(
+            expectedConnectionId: String?,
+            activeConnectionId: String?,
+        ): Boolean = activeConnectionId != null && (expectedConnectionId == null || expectedConnectionId == activeConnectionId)
     }
 }
 

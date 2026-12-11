@@ -129,29 +129,39 @@ class RevocationSignalTest {
         }
 
     @Test
-    fun `the sync sender turns 401 into attention plus a retryable result`() =
+    fun `the sync sender turns 401 into attention and a typed 404 into revocation`() =
         runTest {
-            fun sender(status: Int) =
-                RevocationReportingSender(
-                    connectionId = "conn-b",
-                    delegate =
-                        object : SyncSender {
-                            override suspend fun send(
-                                method: String,
-                                path: String,
-                                body: ByteArray,
-                            ) = SendResult.Permanent(status, "status")
-                        },
-                    onAttention = { calls += "attention:$it" },
-                )
+            fun sender(
+                status: Int,
+                code: String? = null,
+            ) = RevocationReportingSender(
+                connectionId = "conn-b",
+                delegate =
+                    object : SyncSender {
+                        override suspend fun send(
+                            method: String,
+                            path: String,
+                            body: ByteArray,
+                        ) = SendResult.Permanent(status, "status", code)
+                    },
+                onAttention = { calls += "attention:$it" },
+                onRevoked = { calls += "revoked:$it" },
+            )
 
             val unauthorized = sender(401).send("POST", "/documents", ByteArray(0))
             assertTrue("401 must not dead-letter", unauthorized is SendResult.Transient)
             assertEquals(listOf("attention:conn-b"), calls)
 
             calls.clear()
+            val revoked =
+                sender(404, AccessRevocationController.REVOCATION_CODE)
+                    .send("POST", "/documents", ByteArray(0))
+            assertTrue(revoked is SendResult.Permanent)
+            assertEquals(listOf("revoked:conn-b"), calls)
+
+            calls.clear()
             val forbidden = sender(403).send("POST", "/documents", ByteArray(0))
-            assertTrue("403 is not an attention signal here", forbidden is SendResult.Permanent)
+            assertTrue(forbidden is SendResult.Permanent)
             assertTrue(calls.isEmpty())
         }
 

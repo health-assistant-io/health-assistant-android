@@ -11,7 +11,6 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import io.healthassistant.android.data.AccessRevocationController
 import io.healthassistant.android.data.CredentialStore
-import io.healthassistant.bridge.BridgeClient
 import org.koin.core.context.GlobalContext
 
 /**
@@ -34,18 +33,8 @@ class AccessRevocationProbeWorker(
         val controller =
             GlobalContext.getOrNull()?.get<AccessRevocationController>()
                 ?: return Result.retry()
-        val client =
-            BridgeClient(
-                baseUrl = credential.baseUrl,
-                integrationId = credential.integrationId,
-                apiSecret = credential.apiSecret,
-            )
-        return try {
-            controller.probe(credential, client)
-            Result.success()
-        } finally {
-            client.close()
-        }
+        controller.probe(credential)
+        return Result.success()
     }
 
     companion object {

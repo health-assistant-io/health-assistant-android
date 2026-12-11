@@ -28,6 +28,7 @@ class ConnectionScopedSender(
         )
     },
     private val onAttention: suspend (String) -> Unit = {},
+    private val onRevoked: suspend (String) -> Unit = {},
 ) {
     private val clients = mutableMapOf<String, BridgeClient>()
 
@@ -44,7 +45,7 @@ class ConnectionScopedSender(
                         ?: return ReasonSender("connection_gone")
                 clients.getOrPut(connectionId) { clientFactory(credential) }
             }
-        return RevocationReportingSender(connectionId, BridgeSyncSender(client), onAttention)
+        return RevocationReportingSender(connectionId, BridgeSyncSender(client), onAttention, onRevoked)
     }
 }
 
@@ -57,6 +58,7 @@ internal class RevocationReportingSender(
     private val connectionId: String,
     private val delegate: SyncSender,
     private val onAttention: suspend (String) -> Unit,
+    private val onRevoked: suspend (String) -> Unit = {},
 ) : SyncSender {
     override suspend fun send(
         method: String,
@@ -64,9 +66,13 @@ internal class RevocationReportingSender(
         body: ByteArray,
     ): SendResult {
         val result = delegate.send(method, path, body)
-        if (result is SendResult.Permanent && result.statusCode == 401) {
-            onAttention(connectionId)
-            return SendResult.Transient(result.statusCode, result.message)
+        if (result is SendResult.Permanent) {
+            if (result.code == "integration_revoked") {
+                onRevoked(connectionId)
+            } else if (result.statusCode == 401) {
+                onAttention(connectionId)
+                return SendResult.Transient(result.statusCode, result.message, result.code)
+            }
         }
         return result
     }

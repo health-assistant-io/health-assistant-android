@@ -5,7 +5,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.room.withTransaction
 import io.healthassistant.android.alerts.AlertRulesRepository
 import io.healthassistant.android.data.cache.ObservationDatabase
+import io.healthassistant.android.work.MedicationReminderScheduler
 import io.healthassistant.android.work.PushRegistration
+import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.data.TimelineCacheStore
 import io.healthassistant.shared.data.cache.DocumentByteStore
 import java.io.File
@@ -16,7 +18,9 @@ interface ConnectionPurgeSideEffects {
 
     suspend fun purgeAlertRules(connectionId: String)
 
-    suspend fun clearPushRegistration()
+    suspend fun clearPushRegistration(connectionId: String)
+
+    fun cancelReminders(connectionId: String)
 
     fun cancelNotifications(connectionId: String)
 }
@@ -36,9 +40,26 @@ class AndroidConnectionPurgeSideEffects(
         alertRules.purge(connectionId)
     }
 
-    override suspend fun clearPushRegistration() {
-        runCatching { PushRegistration.unregister(appContext) }
-        PushDeviceStore(appContext).clear()
+    override suspend fun clearPushRegistration(connectionId: String) {
+        val credentials = CredentialStore(appContext)
+        val deviceId = PushDeviceStore(appContext).deviceId()
+        credentials.credential(connectionId)?.let { target ->
+            val client = BridgeClient(target.baseUrl, target.integrationId, target.apiSecret)
+            runCatching { client.unregisterDevice(deviceId) }
+            client.close()
+        }
+        val active = credentials.activeIntegrationId()
+        if (active != null && active != connectionId) {
+            // The endpoint is shared with the still-active connection; restore
+            // only its server target instead of unregistering the install.
+            runCatching { PushRegistration.refreshCapabilities(appContext) }
+        } else {
+            PushDeviceStore(appContext).clear()
+        }
+    }
+
+    override fun cancelReminders(connectionId: String) {
+        MedicationReminderScheduler.cancelConnection(appContext, connectionId)
     }
 
     override fun cancelNotifications(connectionId: String) {
@@ -101,8 +122,9 @@ class ConnectionPurger(
         timelineCache.clear(connectionId)
         sideEffects.clearReminderCache(connectionId)
         sideEffects.purgeAlertRules(connectionId)
+        sideEffects.cancelReminders(connectionId)
         sideEffects.cancelNotifications(connectionId)
-        sideEffects.clearPushRegistration()
+        sideEffects.clearPushRegistration(connectionId)
     }
 
     private fun uploadsDir(): File = File(context.applicationContext.filesDir, EncryptedStagedFileStore.DIR_NAME)
