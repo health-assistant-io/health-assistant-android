@@ -27,6 +27,11 @@ import io.healthassistant.shared.data.repository.NotificationRepository
 import io.healthassistant.shared.data.repository.ObservationRepository
 import org.koin.compose.koinInject
 
+/** Keys the retained Home view model to the active connection. Without the
+ *  key, the start-destination VM survives a connection switch and keeps
+ *  observing the previous patient's caches/bridge. */
+internal fun homeViewModelKey(integrationId: String): String = "home-$integrationId"
+
 /**
  * Stateful owner of the Home tab (Phase D refactor).
  *
@@ -91,6 +96,7 @@ fun HomeRoute(
         }
     val vm: HomeViewModel =
         viewModel(
+            key = homeViewModelKey(client.integrationId),
             factory =
                 HomeViewModel.factory(
                     client,

@@ -53,6 +53,7 @@ fun OnboardingScreen(
     state: OnboardingUiState,
     connecting: Boolean = false,
     serverError: String? = null,
+    onCancel: (() -> Unit)? = null,
     onScan: () -> Unit,
     onCodeChange: (String) -> Unit,
     onSubmitCode: () -> Unit,
@@ -63,7 +64,20 @@ fun OnboardingScreen(
     onSubmitManual: () -> Unit,
     onModeChange: (UiMode) -> Unit = {},
 ) {
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.onboarding_title)) }) }) { padding ->
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.onboarding_title)) },
+                actions = {
+                    onCancel?.let {
+                        TextButton(onClick = it) {
+                            Text(stringResource(R.string.action_cancel))
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
         Column(
             modifier =
                 Modifier

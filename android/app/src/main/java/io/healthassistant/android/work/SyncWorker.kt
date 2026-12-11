@@ -267,6 +267,10 @@ class SyncWorker(
                     )
                 else -> SyncStatus.Success(synced)
             }
+        if (status is SyncStatus.Success) {
+            // Stamps the family screen's "last successful sync" per connection.
+            credentialStore.markSynced(credential.integrationId)
+        }
         sources.forEach { source -> monitorRepo?.recordSyncResult(source.id, perTypeSynced, status) }
         monitorRepo?.endProgress(perTypeSynced.toMap(), perTypeFailed.toMap())
         monitorRepo?.reportReadingWindow(null)

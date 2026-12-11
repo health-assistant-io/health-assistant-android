@@ -41,4 +41,15 @@ class WebAppLauncherTest {
         assertEquals("https://health.example", webAppUrl("https://health.example", ""))
         assertEquals("https://health.example", webAppUrl("https://health.example/", "  "))
     }
+
+    @Test
+    fun trusted_requires_https_and_the_configured_host() {
+        assertEquals(
+            "https://api.example.com/admin/tenant/access",
+            trustedWebAppUrl("https://api.example.com", "https://api.example.com:8000", "admin/tenant/access"),
+        )
+        assertNull(trustedWebAppUrl("http://api.example.com", "http://api.example.com:8000", "admin/tenant/access"))
+        assertNull(trustedWebAppUrl("https://evil.example", "https://api.example.com:8000", "admin/tenant/access"))
+        assertNull(trustedWebAppUrl("https://api.example.com", null, "admin/tenant/access"))
+    }
 }
