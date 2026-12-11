@@ -26,10 +26,11 @@ class StoreDeviceNotificationRules(
     private val context: Context,
     private val alerts: AlertRulesRepository,
     private val reminders: MedicationReminderRepository,
+    private val connectionId: String,
     private val medicationLabel: String,
 ) : DeviceNotificationRules {
     override fun observe(): Flow<List<DeviceNotificationRule>> =
-        combine(alerts.rules, reminders.prefs) { rules, prefs ->
+        combine(alerts.rulesFor(connectionId), reminders.prefs) { rules, prefs ->
             buildList {
                 add(
                     DeviceNotificationRule(

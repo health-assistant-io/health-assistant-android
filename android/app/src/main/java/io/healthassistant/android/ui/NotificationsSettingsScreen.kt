@@ -382,8 +382,8 @@ fun NotificationsSettingsRoute(
     val context = LocalContext.current
     val medicationLabel = stringResource(R.string.profile_med_reminders)
     val deviceRules =
-        remember(context, alertRules, reminders, medicationLabel) {
-            StoreDeviceNotificationRules(context, alertRules, reminders, medicationLabel)
+        remember(context, alertRules, reminders, client.integrationId, medicationLabel) {
+            StoreDeviceNotificationRules(context, alertRules, reminders, client.integrationId, medicationLabel)
         }
     val vm: NotificationsSettingsViewModel =
         viewModel(

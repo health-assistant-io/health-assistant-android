@@ -40,6 +40,7 @@ enum class AlertOp { GT, LT, GE, LE, OUT_OF_RANGE }
 @Serializable
 data class AlertRule(
     val id: String,
+    @SerialName("connection_id") val connectionId: String? = null,
     @SerialName("biomarker_code") val biomarkerCode: String,
     @SerialName("biomarker_name") val biomarkerName: String? = null,
     val op: AlertOp = AlertOp.GT,

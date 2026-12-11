@@ -17,7 +17,8 @@ import org.koin.core.context.GlobalContext
 /**
  * Deferred confirmation of an `access_revoked` push while offline. The push
  * never purges by itself; when the device is online this worker runs the same
- * signed probe the receiver would, and the purge still requires a 401.
+ * signed probe the receiver would, and the purge still requires the typed
+ * `integration_revoked` code (a 401 is only attention, never deletion).
  */
 class AccessRevocationProbeWorker(
     context: Context,
@@ -40,7 +41,7 @@ class AccessRevocationProbeWorker(
                 apiSecret = credential.apiSecret,
             )
         return try {
-            controller.probeHint(credential, client)
+            controller.probe(credential, client)
             Result.success()
         } finally {
             client.close()

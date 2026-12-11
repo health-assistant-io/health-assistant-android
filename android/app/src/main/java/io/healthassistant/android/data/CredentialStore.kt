@@ -125,6 +125,9 @@ class CredentialStore(
 
     fun isRevoked(integrationId: String): Boolean = integrationId in revokedIds()
 
+    /** The active id even while its revocation purge is still pending. */
+    fun activeIntegrationId(): String? = prefs.getString(KEY_ACTIVE, null)
+
     /** Durable mark list, swept at startup for interrupted purges. */
     fun revokedIds(): Set<String> = prefs.getStringSet(KEY_REVOKED, emptySet())?.toSet() ?: emptySet()
 

@@ -137,6 +137,34 @@ class AlertRulesRepositoryTest {
         }
 
     @Test
+    fun rules_are_scoped_and_purged_by_connection() =
+        runBlocking {
+            val repo = repository()
+            repo.upsert(rule("a").copy(connectionId = "conn-a"))
+            repo.upsert(rule("b").copy(connectionId = "conn-b"))
+
+            assertEquals(listOf("a"), repo.rulesFor("conn-a").first().map { it.id })
+            assertEquals(listOf("b"), repo.rulesFor("conn-b").first().map { it.id })
+
+            repo.purge("conn-a")
+
+            assertTrue(repo.rulesFor("conn-a").first().isEmpty())
+            assertEquals(listOf("b"), repo.rulesFor("conn-b").first().map { it.id })
+        }
+
+    @Test
+    fun legacy_unscoped_rules_are_adopted_by_the_active_connection() =
+        runBlocking {
+            val repo = repository()
+            repo.upsert(rule("legacy"))
+
+            repo.adoptLegacy("conn-a")
+
+            assertEquals(listOf("legacy"), repo.rulesFor("conn-a").first().map { it.id })
+            assertTrue(repo.rulesFor("conn-b").first().isEmpty())
+        }
+
+    @Test
     fun corrupted_payload_reads_as_no_rules() =
         runBlocking {
             val store =

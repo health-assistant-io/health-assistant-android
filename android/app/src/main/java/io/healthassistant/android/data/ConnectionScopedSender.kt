@@ -27,7 +27,7 @@ class ConnectionScopedSender(
             apiSecret = credential.apiSecret,
         )
     },
-    private val onUnauthorized: suspend (String) -> Unit = {},
+    private val onAttention: suspend (String) -> Unit = {},
 ) {
     private val clients = mutableMapOf<String, BridgeClient>()
 
@@ -44,15 +44,19 @@ class ConnectionScopedSender(
                         ?: return ReasonSender("connection_gone")
                 clients.getOrPut(connectionId) { clientFactory(credential) }
             }
-        return RevocationReportingSender(connectionId, BridgeSyncSender(client), onUnauthorized)
+        return RevocationReportingSender(connectionId, BridgeSyncSender(client), onAttention)
     }
 }
 
-/** Reports a 401 (revocation) from a row's own client; 403 is not data loss. */
+/**
+ * A 401 is an actionable credential-attention state, not data loss: it is
+ * reported and converted to a retryable result so queued writes are never
+ * dead-lettered. Only the typed revocation probe can purge.
+ */
 internal class RevocationReportingSender(
     private val connectionId: String,
     private val delegate: SyncSender,
-    private val onUnauthorized: suspend (String) -> Unit,
+    private val onAttention: suspend (String) -> Unit,
 ) : SyncSender {
     override suspend fun send(
         method: String,
@@ -61,7 +65,8 @@ internal class RevocationReportingSender(
     ): SendResult {
         val result = delegate.send(method, path, body)
         if (result is SendResult.Permanent && result.statusCode == 401) {
-            onUnauthorized(connectionId)
+            onAttention(connectionId)
+            return SendResult.Transient(result.statusCode, result.message)
         }
         return result
     }

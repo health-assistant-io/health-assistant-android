@@ -40,7 +40,7 @@ fun AlertRulesRoute(
     val vm: AlertRulesViewModel =
         viewModel(
             key = "alert_rules_${client.integrationId}",
-            factory = AlertRulesViewModel.factory(rulesRepository, biomarkerRepo, prefillCode),
+            factory = AlertRulesViewModel.factory(rulesRepository, biomarkerRepo, client.integrationId, prefillCode),
         )
 
     val state by vm.state.collectAsStateWithLifecycle()
