@@ -66,6 +66,48 @@ class PushHandshakeTest {
     }
 
     @Test
+    fun `the device IANA zone is sent verbatim`() {
+        listOf("Europe/Athens", "America/Los_Angeles").forEach { zone ->
+            val body =
+                PushHandshake
+                    .registrationBody(
+                        "device-1",
+                        "unifiedpush",
+                        "https://push.example/abc",
+                        null,
+                        remindersEnabled = true,
+                        timezone = zone,
+                    ).decodeToString()
+
+            assertTrue("$zone must be sent unchanged: $body", body.contains(""""timezone":"$zone""""))
+        }
+    }
+
+    @Test
+    fun `an absent timezone is omitted`() {
+        val body =
+            PushHandshake
+                .registrationBody("device-1", "unifiedpush", "https://push.example/abc", null, true)
+                .decodeToString()
+
+        assertFalse("no invented zone: $body", body.contains("timezone"))
+    }
+
+    @Test
+    fun `a repeated heartbeat body is byte-identical`() {
+        val first =
+            PushHandshake.registrationBody(
+                "device-1", "unifiedpush", "https://push.example/abc", "1.3.0", true, "Europe/Athens",
+            )
+        val second =
+            PushHandshake.registrationBody(
+                "device-1", "unifiedpush", "https://push.example/abc", "1.3.0", true, "Europe/Athens",
+            )
+
+        assertEquals("an idempotent upsert must not change the target", first.decodeToString(), second.decodeToString())
+    }
+
+    @Test
     fun `confirm body carries only the challenge`() {
         assertEquals(
             """{"challenge_id":"abc"}""",

@@ -89,6 +89,21 @@ class DoseActionService(
         return row
     }
 
+    /**
+     * W2.3.3 — record that [scheduledAtMs] was due, without queueing anything.
+     * Called by the reminder worker before it decides whether the local
+     * notification is suppressed, so quiet hours never lose the occurrence.
+     */
+    suspend fun recordDue(
+        medicationId: String,
+        scheduledAtMs: Long,
+    ) = log.recordDue(
+        connectionId = connectionId,
+        medicationId = medicationId,
+        scheduledAt = Instant.fromEpochMilliseconds(scheduledAtMs),
+        zone = zone,
+    )
+
     /** Settle this connection's local dose rows against the outbox. */
     suspend fun reconcile() = log.reconcile(connectionId)
 

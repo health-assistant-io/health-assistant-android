@@ -178,11 +178,22 @@ fun doseClientUuid(
     return if (action == DoseAction.SNOOZED && snoozedUntilMs != null) "$base-$snoozedUntilMs" else base
 }
 
+/**
+ * The local-only status for the **due** occurrence a reminder records at fire
+ * time. It is never queued and never sent to the server: it lets the local
+ * ledger say "this dose was due" without pretending it was taken, so adherence
+ * still counts a missed dose honestly.
+ */
+const val DOSE_STATUS_SCHEDULED = "scheduled"
+
 /** Local sync state of a mirrored dose row (the outbox is the truth). */
 enum class DoseSyncState {
     PENDING,
     SYNCED,
     DEAD_LETTER,
+
+    /** Recorded on this device only; there is deliberately no outbox item. */
+    LOCAL,
 }
 
 /**
@@ -325,6 +336,41 @@ class DoseLog(
             store.upsert(dead)
             return dead
         }
+        store.upsert(row)
+        return store.get(connectionId, id) ?: row
+    }
+
+    /**
+     * Record that one scheduled occurrence was **due** at [scheduledAt]. The row
+     * is local-only ([DoseSyncState.LOCAL], no outbox item, never sent to the
+     * server) and keyed by the occurrence so a worker replay upserts one row.
+     * A later Taken/Skipped/Snoozed row keeps its own id and supersedes this one
+     * in [DoseLedger] (taken wins; otherwise the newest row wins), so recording
+     * the due time can never fabricate adherence.
+     */
+    suspend fun recordDue(
+        connectionId: String,
+        medicationId: String,
+        scheduledAt: Instant,
+        zone: TimeZone,
+    ): LocalDoseRow {
+        val id = "due-$medicationId-${scheduledAt.toEpochMilliseconds()}"
+        store.get(connectionId, id)?.let { return it }
+        val now = clock()
+        val row =
+            LocalDoseRow(
+                clientUuid = id,
+                connectionId = connectionId,
+                medicationId = medicationId,
+                scheduledAtMs = scheduledAt.toEpochMilliseconds(),
+                scheduledLocalKey = DoseOccurrenceKeys.localKey(scheduledAt, zone),
+                scheduledZoneId = zone.id,
+                status = DOSE_STATUS_SCHEDULED,
+                source = "reminder",
+                syncState = DoseSyncState.LOCAL,
+                createdAtMs = now,
+                updatedAtMs = now,
+            )
         store.upsert(row)
         return store.get(connectionId, id) ?: row
     }

@@ -11,7 +11,9 @@ import io.healthassistant.android.data.PushDeviceStore
 import io.healthassistant.android.notifications.NotificationCategory
 import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.bridge.BridgeException
 import io.healthassistant.shared.push.PushHandshake
+import kotlinx.datetime.TimeZone
 import org.unifiedpush.android.connector.MessagingReceiver
 import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
@@ -116,6 +118,7 @@ class MobilePushReceiver : MessagingReceiver() {
                 endpointUrl = endpoint,
                 appVersion = appVersion(context),
                 remindersEnabled = MedicationReminderRepository(context).currentPrefs().enabled,
+                timezone = TimeZone.currentSystemDefault().id,
             )
         runCatching { client.requestText("POST", "/notifications/register-device", body) }
             .onFailure { Log.w(TAG, "register-device failed: ${it.message}") }
@@ -140,8 +143,15 @@ class MobilePushReceiver : MessagingReceiver() {
                 apiSecret = credential.apiSecret,
             )
         runCatching { client.requestText("POST", "/notifications/confirm-device", PushHandshake.confirmBody(challenge)) }
-            .onFailure { Log.w(TAG, "confirm-device failed: ${it.message}") }
-            .onSuccess { Log.i(TAG, "device endpoint confirmed") }
+            .onFailure { error ->
+                // The heartbeat may have confirmed the same one-time challenge
+                // in place already; a repeat is a harmless 409, not a failure.
+                if ((error as? BridgeException)?.statusCode == 409) {
+                    Log.i(TAG, "device endpoint already confirmed")
+                } else {
+                    Log.w(TAG, "confirm-device failed: ${error.message}")
+                }
+            }.onSuccess { Log.i(TAG, "device endpoint confirmed") }
     }
 
     private fun appVersion(context: Context): String =

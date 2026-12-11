@@ -27,6 +27,7 @@ class MedicationReminderTimeChangeReceiver : BroadcastReceiver() {
             -> {
                 Log.i(TAG, "clock/timezone changed — re-arming medication reminders")
                 MedicationReminderResync.request(context)
+                CapabilityHeartbeatScheduler.requestNow(context)
             }
         }
     }

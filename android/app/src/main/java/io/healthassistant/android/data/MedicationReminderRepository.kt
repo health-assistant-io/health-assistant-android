@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.healthassistant.shared.reminders.MedicationReminderPrefs
+import io.healthassistant.shared.reminders.QuietHoursWindow
 import io.healthassistant.shared.reminders.ReminderCache
 import io.healthassistant.shared.reminders.ReminderDose
 import kotlinx.coroutines.flow.Flow
@@ -41,10 +42,11 @@ private val Context.medReminderDataStore: DataStore<Preferences> by preferencesD
 class MedicationReminderRepository(
     context: Context,
     private val store: DataStore<Preferences> = context.applicationContext.medReminderDataStore,
+    private val isBound: (Context) -> Boolean = { CredentialStore(it).load() != null },
 ) {
     private val appContext = context.applicationContext
     private val bound: Boolean by lazy {
-        runCatching { CredentialStore(appContext).load() != null }.getOrDefault(false)
+        runCatching { isBound(appContext) }.getOrDefault(false)
     }
 
     val prefs: Flow<MedicationReminderPrefs> =
@@ -57,13 +59,52 @@ class MedicationReminderRepository(
     val cachedSchedules: Flow<List<ReminderDose>> =
         store.data.map { p -> ReminderCache.decode(p[CACHED_SCHEDULES]) }
 
+    /** W2.4 privacy — show the medication name on the lock screen (default off). */
+    val lockScreenNames: Flow<Boolean> = store.data.map { it[LOCK_SCREEN_NAMES] ?: false }
+
+    /** W2.3.3 — the local quiet-hours window; `null` is off. */
+    val quietHours: Flow<QuietHoursWindow?> = store.data.map { p -> decodeQuietHours(p) }
+
     suspend fun currentPrefs(): MedicationReminderPrefs = prefs.first()
 
     suspend fun currentCachedSchedules(): List<ReminderDose> = cachedSchedules.first()
 
+    suspend fun currentLockScreenNames(): Boolean = lockScreenNames.first()
+
+    suspend fun currentQuietHours(): QuietHoursWindow? = quietHours.first()
+
     suspend fun setEnabled(enabled: Boolean) {
         store.edit { it[ENABLED_V2] = enabled.toString() }
     }
+
+    suspend fun setLockScreenNames(enabled: Boolean) {
+        store.edit { it[LOCK_SCREEN_NAMES] = enabled }
+    }
+
+    /** Persist (or clear, with `null`) the local quiet-hours window. */
+    suspend fun setQuietHours(window: QuietHoursWindow?) {
+        store.edit { p ->
+            if (window == null) {
+                p.remove(QUIET_HOURS_START)
+                p.remove(QUIET_HOURS_END)
+                p.remove(QUIET_HOURS_ZONE)
+                p.remove(QUIET_HOURS_ALLOW)
+            } else {
+                p[QUIET_HOURS_START] = window.start.wire
+                p[QUIET_HOURS_END] = window.end.wire
+                p[QUIET_HOURS_ZONE] = window.timezone
+                p[QUIET_HOURS_ALLOW] = window.allowKinds.joinToString(",")
+            }
+        }
+    }
+
+    private fun decodeQuietHours(p: Preferences): QuietHoursWindow? =
+        QuietHoursWindow.parse(
+            start = p[QUIET_HOURS_START],
+            end = p[QUIET_HOURS_END],
+            timezone = p[QUIET_HOURS_ZONE],
+            allowKinds = p[QUIET_HOURS_ALLOW]?.split(",").orEmpty(),
+        )
 
     /** Cache the derived schedules for offline firing (never a second source of
      *  truth — the next read replaces them wholesale). */
@@ -76,5 +117,10 @@ class MedicationReminderRepository(
         val ENABLED_V2 = stringPreferencesKey("medication_reminders.enabled_v2")
         val LEGACY_ENABLED = booleanPreferencesKey("enabled")
         val CACHED_SCHEDULES = stringPreferencesKey("cached_schedules")
+        val LOCK_SCREEN_NAMES = booleanPreferencesKey("medication_reminders.lock_screen_names")
+        val QUIET_HOURS_START = stringPreferencesKey("quiet_hours.start")
+        val QUIET_HOURS_END = stringPreferencesKey("quiet_hours.end")
+        val QUIET_HOURS_ZONE = stringPreferencesKey("quiet_hours.timezone")
+        val QUIET_HOURS_ALLOW = stringPreferencesKey("quiet_hours.allow")
     }
 }

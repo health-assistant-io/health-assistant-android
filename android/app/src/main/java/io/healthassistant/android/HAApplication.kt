@@ -8,6 +8,7 @@ import io.healthassistant.android.data.DatabaseMigrator
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.di.appModule
 import io.healthassistant.android.notifications.NotificationChannels
+import io.healthassistant.android.work.CapabilityHeartbeatScheduler
 import io.healthassistant.android.work.MedicationReminderResync
 import io.healthassistant.android.work.SyncScheduler
 import kotlinx.coroutines.runBlocking
@@ -74,6 +75,10 @@ class HAApplication : Application() {
         // W2.1 — re-derive the medication reminder schedule from the records
         // (cached when offline) so a dose tick survives a reboot/reschedule.
         MedicationReminderResync.request(this)
+        // W2-exit — keep the server's app-binding fresh (daily) and report the
+        // real toggle + zone on first start after an upgrade.
+        CapabilityHeartbeatScheduler.schedule(this)
+        CapabilityHeartbeatScheduler.requestIfStale(this)
         NotificationChannels.createAll(this)
     }
 }

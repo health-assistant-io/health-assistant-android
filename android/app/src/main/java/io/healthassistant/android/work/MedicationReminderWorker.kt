@@ -8,6 +8,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import io.healthassistant.android.R
+import io.healthassistant.android.data.DoseActionService
 import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.shared.doses.DoseAction
@@ -17,10 +18,15 @@ import org.koin.core.context.GlobalContext
  * W2.1 (medication reminders) — fires **one** dose reminder.
  *
  * The scheduler arms this worker at the exact instant of a dose derived from the
- * medication record ([MedicationReminderScheduler]); the worker posts the
- * notification for that dose and then re-derives and re-arms the schedule. The
- * notification is deliberately action-free: "taken"/"snooze" write a synced dose
- * event and are W2.2's.
+ * medication record ([MedicationReminderScheduler]); the worker records the due
+ * occurrence locally, posts the notification for that dose, and then re-derives
+ * and re-arms the schedule. The notification is action-free here: "taken"/"snooze"
+ * write a synced dose event and are W2.2's.
+ *
+ * W2.3.3 — a local quiet window suppresses only the notification: the due
+ * occurrence is still recorded, so adherence and escalation stay honest.
+ * W2.4 — the copy is generic unless the patient opts in to names on the lock
+ * screen; the notification is `VISIBILITY_SECRET` otherwise.
  *
  * A stable notification id per (medication, dose instant) means a duplicated run
  * replaces the same notification instead of stacking a second one.
@@ -47,8 +53,37 @@ class MedicationReminderWorker(
         // WorkManager may run early in edge cases; never fire a dose ahead of time.
         if (System.currentTimeMillis() < atMs - EARLY_TOLERANCE_MS) return Result.retry()
 
-        Log.i(TAG, "posting one scheduled medication reminder")
-        MedicationReminderNotifications.postDose(applicationContext, medicationId, name, dosage, atMs, scheduledAtMs)
+        val content =
+            ReminderCopy.content(
+                showNames = repo.currentLockScreenNames(),
+                genericTitle = applicationContext.getString(R.string.medication_reminder_generic_title),
+                genericBody = applicationContext.getString(R.string.medication_reminder_generic_body),
+                specificTitle = applicationContext.getString(R.string.medication_reminder_title, name),
+                specificBody =
+                    dosage?.takeIf { it.isNotBlank() }
+                        ?: applicationContext.getString(R.string.medication_reminder_body, name),
+            )
+        val doseService = DoseActionService.fromContext(applicationContext)
+        val outcome =
+            MedicationReminderTick.run(
+                enabled = true,
+                quietHours = repo.currentQuietHours(),
+                nowMs = System.currentTimeMillis(),
+                zone = MedicationReminderResync.reminderZone(),
+                kindId = "medication",
+                source = "scheduled",
+                recordDue = { doseService?.recordDue(medicationId, scheduledAtMs) },
+                post = {
+                    MedicationReminderNotifications.postDose(
+                        applicationContext,
+                        medicationId,
+                        content,
+                        atMs,
+                        scheduledAtMs,
+                    )
+                },
+            )
+        Log.i(TAG, "dose tick recorded=${outcome.recordedDue} posted=${outcome.posted}")
         MedicationReminderResync.refreshAndSchedule(applicationContext, repo)
         return Result.success()
     }
@@ -81,8 +116,7 @@ object MedicationReminderNotifications {
     fun postDose(
         context: Context,
         medicationId: String,
-        name: String,
-        dosage: String?,
+        content: ReminderContent,
         atMs: Long,
         scheduledAtMs: Long = atMs,
     ) {
@@ -93,10 +127,14 @@ object MedicationReminderNotifications {
             NotificationCompat
                 .Builder(context, spec.id)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle(context.getString(R.string.medication_reminder_title, name))
-                .setContentText(
-                    dosage?.takeIf { it.isNotBlank() }
-                        ?: context.getString(R.string.medication_reminder_body, name),
+                .setContentTitle(content.title)
+                .setContentText(content.text)
+                .setVisibility(
+                    if (content.visibility == ReminderVisibility.PUBLIC) {
+                        NotificationCompat.VISIBILITY_PUBLIC
+                    } else {
+                        NotificationCompat.VISIBILITY_SECRET
+                    },
                 ).setContentIntent(NotificationChannels.contentIntent(context, spec, notifId))
                 .addAction(doseAction(context, medicationId, scheduledAtMs, DoseAction.TAKEN, R.string.dose_action_taken))
                 .addAction(doseAction(context, medicationId, scheduledAtMs, DoseAction.SKIPPED, R.string.dose_action_skipped))
