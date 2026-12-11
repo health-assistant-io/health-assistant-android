@@ -11,8 +11,10 @@ import io.healthassistant.android.data.DocumentUploadResult
 import io.healthassistant.android.data.DocumentUploader
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.data.BridgeReads
+import io.healthassistant.shared.data.DocumentMutations
 import io.healthassistant.shared.data.DocumentSummary
 import io.healthassistant.shared.data.ExaminationSummary
+import io.healthassistant.shared.data.RecordEdits
 import io.healthassistant.shared.data.repository.DocumentByteRepository
 import io.healthassistant.shared.data.repository.DocumentRepository
 import io.healthassistant.shared.data.repository.ExaminationRepository
@@ -48,6 +50,8 @@ data class ExaminationDetailUiState(
     val pendingUploads: List<PendingUpload> = emptyList(),
     /** A destructive action that could not run (never silently swallowed). */
     val mutationIssue: MutationIssue? = null,
+    /** Examinations a document can be moved to. */
+    val linkTargets: List<ExaminationSummary> = emptyList(),
 )
 
 /** A queued (or restart-seeded) document upload rendered as a pending row. */
@@ -113,6 +117,9 @@ class ExaminationDetailViewModel(
     private val extraction = MutableStateFlow<ExtractionStatusState?>(null)
     private val pendingUploads = MutableStateFlow<List<PendingUpload>>(emptyList())
     private val mutationIssue = MutableStateFlow<MutationIssue?>(null)
+    private val linkTargets = MutableStateFlow<List<ExaminationSummary>>(emptyList())
+    private val docMutations = DocumentMutations(queue)
+    private val edits = RecordEdits(queue)
 
     val state: StateFlow<ExaminationDetailUiState> =
         combine(
@@ -124,6 +131,7 @@ class ExaminationDetailViewModel(
             extraction,
             pendingUploads,
             mutationIssue,
+            linkTargets,
         ) { values ->
             @Suppress("UNCHECKED_CAST")
             val exam = values[0] as ExaminationSummary?
@@ -140,6 +148,9 @@ class ExaminationDetailViewModel(
             @Suppress("UNCHECKED_CAST")
             val uploads = values[6] as List<PendingUpload>
             val issue = values[7] as MutationIssue?
+
+            @Suppress("UNCHECKED_CAST")
+            val targets = values[8] as List<ExaminationSummary>
             val docState =
                 when {
                     docs.isNotEmpty() -> DocListState.Loaded
@@ -156,6 +167,7 @@ class ExaminationDetailViewModel(
                 extraction = extractionStatus,
                 pendingUploads = uploads,
                 mutationIssue = issue,
+                linkTargets = targets,
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, ExaminationDetailUiState())
 
@@ -163,6 +175,9 @@ class ExaminationDetailViewModel(
         viewModelScope.launch {
             seedPendingUploads()
             reload()
+        }
+        viewModelScope.launch {
+            linkTargets.value = runCatching { BridgeReads.listExaminations(client, 200) }.getOrDefault(emptyList())
         }
     }
 
@@ -280,7 +295,14 @@ class ExaminationDetailViewModel(
     fun deleteExam(onDeleted: () -> Unit) {
         viewModelScope.launch {
             mutationIssue.value = null
-            when (queue.delete("/examinations/$examId")) {
+            when (edits.deleteExamination(examId, offline = true)) {
+                is MutationOutcome.Queued -> {
+                    // Offline-capable delete: purge the cached row immediately so
+                    // the list never shows the row the user just removed.
+                    examRepo.onDeleted(examId)
+                    drainAfterQueue()
+                    onDeleted()
+                }
                 is MutationOutcome.Sent -> {
                     examRepo.onDeleted(examId)
                     onDeleted()
@@ -288,44 +310,104 @@ class ExaminationDetailViewModel(
                 is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
                 is MutationOutcome.Rejected -> mutationIssue.value = MutationIssue.REJECTED
                 is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
-                is MutationOutcome.Queued -> Unit
             }
         }
     }
 
-    /** `DELETE /documents/{id}` — hard delete. Drops the cached row + any
-     *  downloaded bytes instantly, then refreshes (picks up extraction-status
-     *  changes on the exam). Online-only: a transient failure surfaces
-     *  "needs connection" and is never queued. */
+    /** `DELETE /documents/{id}` — hard delete through the outbox. The local
+     *  byte + cached row are purged as soon as the delete is queued, so an
+     *  offline delete leaves nothing stale on the device; a second delivery
+     *  answering 404 is an idempotent success. */
     fun deleteDocument(docId: String) {
         viewModelScope.launch {
             mutationIssue.value = null
-            when (queue.delete("/documents/$docId")) {
-                is MutationOutcome.Sent -> {
-                    docRepo.onDeleted(docId)
-                    byteRepo.onDeleted(docId)
-                    reload()
+            val outcome =
+                docMutations.delete(docId, offline = true) { id ->
+                    docRepo.onDeleted(id)
+                    byteRepo.onDeleted(id)
                 }
-                is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
-                is MutationOutcome.Rejected -> mutationIssue.value = MutationIssue.REJECTED
-                is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
-                is MutationOutcome.Queued -> Unit
-            }
-        }
-    }
-
-    /** `POST /documents/{id}/extract` — trigger OCR/NLP. Online-only: a
-     *  transient failure surfaces "needs connection". Reloads on success so
-     *  the status chip reflects "Processing". */
-    fun reExtractDocument(docId: String) {
-        viewModelScope.launch {
-            mutationIssue.value = null
-            when (queue.attempt("POST", "/documents/$docId/extract", ByteArray(0))) {
+            when (outcome) {
+                is MutationOutcome.Queued -> {
+                    drainAfterQueue()
+                    awaitDrained(outcome.mutation.id)
+                }
                 is MutationOutcome.Sent -> reload()
                 is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
                 is MutationOutcome.Rejected -> mutationIssue.value = MutationIssue.REJECTED
                 is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
-                is MutationOutcome.Queued -> Unit
+            }
+        }
+    }
+
+    /** `POST /documents/{id}/extract` — trigger OCR/NLP through the outbox so
+     *  an offline tap is queued instead of dropped. */
+    fun reExtractDocument(docId: String) {
+        viewModelScope.launch {
+            mutationIssue.value = null
+            val outcome = docMutations.reExtract(docId)
+            when (outcome) {
+                is MutationOutcome.Queued -> {
+                    drainAfterQueue()
+                    awaitDrained(outcome.mutation.id)
+                }
+                is MutationOutcome.Sent -> reload()
+                is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
+                is MutationOutcome.Rejected -> mutationIssue.value = MutationIssue.REJECTED
+                is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
+            }
+        }
+    }
+
+    /** `PATCH /documents/{id}` — link this document to another examination. */
+    fun linkDocument(
+        docId: String,
+        examinationId: String,
+    ) {
+        viewModelScope.launch {
+            mutationIssue.value = null
+            when (val outcome = docMutations.link(docId, examinationId)) {
+                is MutationOutcome.Queued -> {
+                    drainAfterQueue()
+                    awaitDrained(outcome.mutation.id)
+                }
+                is MutationOutcome.Sent -> reload()
+                is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
+                is MutationOutcome.Rejected -> mutationIssue.value = MutationIssue.REJECTED
+                is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
+            }
+        }
+    }
+
+    /** `PATCH /documents/{id}` — include the document in extraction. */
+    fun includeInExtraction(docId: String) {
+        viewModelScope.launch {
+            mutationIssue.value = null
+            when (val outcome = docMutations.setExtractionInclusion(docId, true)) {
+                is MutationOutcome.Queued -> {
+                    drainAfterQueue()
+                    awaitDrained(outcome.mutation.id)
+                }
+                is MutationOutcome.Sent -> reload()
+                is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
+                is MutationOutcome.Rejected -> mutationIssue.value = MutationIssue.REJECTED
+                is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
+            }
+        }
+    }
+
+    /** `PATCH /documents/{id}` with an explicit null — detach from the exam. */
+    fun unlinkDocument(docId: String) {
+        viewModelScope.launch {
+            mutationIssue.value = null
+            when (val outcome = docMutations.unlink(docId)) {
+                is MutationOutcome.Queued -> {
+                    drainAfterQueue()
+                    awaitDrained(outcome.mutation.id)
+                }
+                is MutationOutcome.Sent -> reload()
+                is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
+                is MutationOutcome.Rejected -> mutationIssue.value = MutationIssue.REJECTED
+                is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
             }
         }
     }

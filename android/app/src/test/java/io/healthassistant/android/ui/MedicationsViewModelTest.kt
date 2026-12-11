@@ -141,39 +141,14 @@ class MedicationsViewModelTest {
         }
 
     @Test
-    fun `online delete goes through the queue and drops the cached row`() =
+    fun `delete queues the DELETE and purges the cached row immediately`() =
         runTest(dispatcher) {
             val store = InMemoryOutboxStore()
             val cache = FakeClinicalRecordCache()
             cache.storeMedications(listOf(medicationRow("m1", "Vitamin D")))
             val gateway = FakeClinicalRecordGateway(medications = listOf(medicationModel("m1", "Vitamin D")))
-            val sender = RecordingSender(SendResult.Success(), onSend = { gateway.medications = emptyList() })
-            val queue = MutationQueue(store, sender, idGenerator = { "del-1" }, clock = { 7L })
-            val repo = testClinicalRecordRepository(cache, gateway, online = true)
-            val vm = MedicationsViewModel(queue, repo)
-            advanceUntilIdle()
-
-            vm.delete("m1")
-            advanceUntilIdle()
-
-            assertEquals("DELETE", sender.calls.single().first)
-            assertEquals("/medications/m1", sender.calls.single().second)
-            assertTrue(
-                vm.state.value.medications
-                    .isEmpty(),
-            )
-            assertNull(vm.state.value.mutationIssue)
-        }
-
-    @Test
-    fun `delete without a connection surfaces the reason and keeps the row`() =
-        runTest(dispatcher) {
-            val store = InMemoryOutboxStore()
             val sender = RecordingSender(SendResult.Transient(503))
             val queue = MutationQueue(store, sender, idGenerator = { "del-1" }, clock = { 7L })
-            val cache = FakeClinicalRecordCache()
-            cache.storeMedications(listOf(medicationRow("m1", "Vitamin D")))
-            val gateway = FakeClinicalRecordGateway(medications = listOf(medicationModel("m1", "Vitamin D")))
             val repo = testClinicalRecordRepository(cache, gateway, online = false)
             val vm = MedicationsViewModel(queue, repo)
             advanceUntilIdle()
@@ -181,22 +156,23 @@ class MedicationsViewModelTest {
             vm.delete("m1")
             advanceUntilIdle()
 
-            assertEquals(MutationIssue.NEEDS_CONNECTION, vm.state.value.mutationIssue)
-            assertEquals(
-                "a failed delete must not drop the row",
-                listOf("m1"),
+            val item = store.get("del-1")!!
+            assertEquals("DELETE", item.method)
+            assertEquals("/medications/m1", item.path)
+            assertTrue(
+                "the cached row is purged before the drain",
                 vm.state.value.medications
-                    .map { it.id },
+                    .none { it.id == "m1" },
             )
-            assertNull("an online-only delete is not persisted", store.get("del-1"))
+            assertNull(vm.state.value.mutationIssue)
         }
 
     @Test
-    fun `a server conflict is surfaced and the row is kept`() =
+    fun `a dose edit conflict is surfaced and the row is kept`() =
         runTest(dispatcher) {
             val store = InMemoryOutboxStore()
             val sender = RecordingSender(SendResult.Permanent(409, "conflict"))
-            val queue = MutationQueue(store, sender, idGenerator = { "del-1" }, clock = { 7L })
+            val queue = MutationQueue(store, sender, idGenerator = { "edit-1" }, clock = { 7L })
             val cache = FakeClinicalRecordCache()
             cache.storeMedications(listOf(medicationRow("m1", "Vitamin D")))
             val gateway = FakeClinicalRecordGateway(medications = listOf(medicationModel("m1", "Vitamin D")))
@@ -204,7 +180,7 @@ class MedicationsViewModelTest {
             val vm = MedicationsViewModel(queue, repo)
             advanceUntilIdle()
 
-            vm.delete("m1")
+            vm.editDose("m1", "2000 IU")
             advanceUntilIdle()
 
             assertEquals(MutationIssue.CONFLICT, vm.state.value.mutationIssue)

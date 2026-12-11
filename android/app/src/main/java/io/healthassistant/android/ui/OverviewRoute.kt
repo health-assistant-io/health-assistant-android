@@ -51,7 +51,11 @@ fun OverviewRoute(
                 }
             }
         }
-    val vm: OverviewViewModel = viewModel(factory = OverviewViewModel.factory(repo, biomarkerRepo, selectionStore))
+    val vm: OverviewViewModel =
+        viewModel(
+            key = "overview-${client.integrationId}",
+            factory = OverviewViewModel.factory(repo, biomarkerRepo, selectionStore),
+        )
 
     val state by vm.state.collectAsStateWithLifecycle()
     val staleMeta by caches.meta.observe(CacheDomain.OBSERVATIONS).collectAsStateWithLifecycle(initialValue = null)

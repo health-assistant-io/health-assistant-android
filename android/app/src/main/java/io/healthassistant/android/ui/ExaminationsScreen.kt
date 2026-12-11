@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -109,6 +110,7 @@ fun ExaminationsRoute(
         }
     val vm: RecordsViewModel =
         viewModel(
+            key = "examinations-${client.integrationId}",
             factory =
                 RecordsViewModel.factory(
                     queue,
@@ -131,6 +133,7 @@ fun ExaminationsRoute(
         onRetry = { vm.reload() },
         onCreateExam = { date, notes -> vm.createExam(date, notes) },
         onAddReading = { type, value -> vm.addReading(type, value) },
+        onEditExam = { examId, date, notes -> vm.editExam(examId, date, notes) },
     )
 }
 
@@ -149,11 +152,14 @@ fun ExaminationsScreen(
     onRetry: () -> Unit = {},
     onCreateExam: (String, String) -> Unit,
     onAddReading: (HcType, Double) -> Unit,
+    onEditExam: (String, String?, String?) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     var fabMenuExpanded by remember { mutableStateOf(false) }
     var showExamDialog by remember { mutableStateOf(false) }
     var showReadingDialog by remember { mutableStateOf(false) }
+    var editingExam by remember { mutableStateOf<ExaminationSummary?>(null) }
+    val canEditExam = (state as? RecordsUiState.Loaded)?.examEditDisabled != true
 
     Scaffold(
         topBar = {
@@ -221,7 +227,11 @@ fun ExaminationsScreen(
                                     HorizontalDivider()
                                 }
                                 s.exams.forEach { exam ->
-                                    ExamCard(exam, onOpenExam)
+                                    ExamCard(
+                                        exam = exam,
+                                        onOpenExam = onOpenExam,
+                                        onEdit = if (canEditExam) ({ editingExam = exam }) else null,
+                                    )
                                     HorizontalDivider()
                                 }
                             }
@@ -286,6 +296,16 @@ fun ExaminationsScreen(
             onDismiss = { showReadingDialog = false },
         )
     }
+    editingExam?.let { exam ->
+        EditExamDialog(
+            exam = exam,
+            onConfirm = { date, notes ->
+                onEditExam(exam.id, date, notes)
+                editingExam = null
+            },
+            onDismiss = { editingExam = null },
+        )
+    }
 }
 
 @Composable
@@ -319,6 +339,7 @@ private fun PendingExamRow(pendingExam: PendingExamination) {
 private fun ExamCard(
     exam: ExaminationSummary,
     onOpenExam: (ExaminationSummary) -> Unit,
+    onEdit: (() -> Unit)? = null,
 ) {
     Column(
         Modifier
@@ -348,6 +369,11 @@ private fun ExamCard(
             }
             Spacer(Modifier.width(12.dp))
             ExtractionStatusChip(exam.extractionStatus)
+            onEdit?.let { edit ->
+                IconButton(onClick = edit) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Edit")
+                }
+            }
         }
     }
 }
@@ -424,6 +450,55 @@ private fun NewExamDialog(
             TextButton(onClick = {
                 onConfirm(selectedDate.format(DateTimeFormatter.ISO_LOCAL_DATE), notes)
             }) { Text("Create") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+/**
+ * W3.5.1 — edit an examination's date/notes. The caller only opens this when
+ * the bridge advertises the edit route (a `feature_disabled` answer hides the
+ * edit affordance); a blank date keeps the current one.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditExamDialog(
+    exam: ExaminationSummary,
+    onConfirm: (String?, String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var date by remember { mutableStateOf(exam.examinationDate.orEmpty()) }
+    var notes by remember { mutableStateOf(exam.notes.orEmpty()) }
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit examination") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = date,
+                    onValueChange = { date = it },
+                    label = { Text("Date") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Notes") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    maxLines = 4,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(date.trim().takeIf { it.isNotBlank() }, notes.trim().takeIf { it.isNotBlank() }) }) {
+                Text("Save")
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }

@@ -9,6 +9,7 @@ enum class MutationIssue {
     CONFLICT,
     REJECTED,
     NEEDS_CONNECTION,
+    FEATURE_DISABLED,
 }
 
 @StringRes
@@ -17,4 +18,5 @@ fun MutationIssue.messageRes(): Int =
         MutationIssue.CONFLICT -> R.string.mutation_conflict
         MutationIssue.REJECTED -> R.string.mutation_rejected
         MutationIssue.NEEDS_CONNECTION -> R.string.mutation_needs_connection
+        MutationIssue.FEATURE_DISABLED -> R.string.mutation_feature_disabled
     }

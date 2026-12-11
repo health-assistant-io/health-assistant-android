@@ -5,25 +5,35 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.LocalHospital
 import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,24 +48,35 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.android.R
+import io.healthassistant.android.data.MutationQueueProvider
+import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.bridge.Doctor
+import io.healthassistant.shared.data.RecordEdits
+import io.healthassistant.shared.sync.MutationOutcome
+import io.healthassistant.shared.sync.MutationQueue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 data class DoctorsUiState(
     val loading: Boolean = true,
     val doctors: List<Doctor> = emptyList(),
     val failed: Boolean = false,
+    val mutationIssue: MutationIssue? = null,
 )
 
-/** R6 — the tenant doctor directory (`GET /doctors`, tenant-scoped). */
+/** R6 — the tenant doctor directory (`GET /doctors`, tenant-scoped) with
+ *  W3.5.1 create/edit/delete through the outbox. */
 class DoctorsViewModel(
     private val client: BridgeClient,
+    private val queue: MutationQueue,
+    private val drainAfterQueue: () -> Unit = {},
 ) : ViewModel() {
     private val _state = MutableStateFlow(DoctorsUiState())
     val state: StateFlow<DoctorsUiState> = _state
+    private val edits = RecordEdits(queue)
 
     init {
         reload()
@@ -67,18 +88,108 @@ class DoctorsViewModel(
             val docs = runCatching { client.getDoctors().data }.getOrNull()
             _state.value =
                 if (docs == null) {
-                    DoctorsUiState(loading = false, failed = true)
+                    _state.value.copy(loading = false, failed = true)
                 } else {
-                    DoctorsUiState(loading = false, doctors = docs)
+                    _state.value.copy(loading = false, doctors = docs, failed = false)
                 }
         }
     }
 
-    companion object {
-        fun factory(client: BridgeClient) =
-            viewModelFactory {
-                initializer { DoctorsViewModel(client) }
+    fun add(
+        name: String,
+        specialty: String?,
+        phone: String?,
+        email: String?,
+    ) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(mutationIssue = null)
+            when (
+                val outcome =
+                    runCatching {
+                        edits.createDoctor(
+                            name.trim(),
+                            specialty?.trim()?.takeIf {
+                                it.isNotBlank()
+                            },
+                            phone?.trim()?.takeIf { it.isNotBlank() },
+                            email?.trim()?.takeIf { it.isNotBlank() },
+                        )
+                    }.getOrNull()
+            ) {
+                null, is MutationOutcome.Rejected -> _state.value = _state.value.copy(mutationIssue = MutationIssue.REJECTED)
+                is MutationOutcome.Conflict -> _state.value = _state.value.copy(mutationIssue = MutationIssue.CONFLICT)
+                is MutationOutcome.RetryLater -> _state.value = _state.value.copy(mutationIssue = MutationIssue.NEEDS_CONNECTION)
+                is MutationOutcome.Queued, is MutationOutcome.Sent -> {
+                    drainAfterQueue()
+                    reload()
+                }
             }
+        }
+    }
+
+    fun edit(
+        id: String,
+        name: String?,
+        specialty: String?,
+        phone: String?,
+        email: String?,
+    ) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(mutationIssue = null)
+            when (
+                val outcome =
+                    runCatching {
+                        edits.editDoctor(
+                            id,
+                            name?.trim()?.takeIf {
+                                it.isNotBlank()
+                            },
+                            specialty?.trim()?.takeIf {
+                                it.isNotBlank()
+                            },
+                            phone?.trim()?.takeIf { it.isNotBlank() },
+                            email?.trim()?.takeIf {
+                                it
+                                    .isNotBlank()
+                            },
+                        )
+                    }.getOrNull()
+            ) {
+                null, is MutationOutcome.Rejected -> _state.value = _state.value.copy(mutationIssue = MutationIssue.REJECTED)
+                is MutationOutcome.Conflict -> _state.value = _state.value.copy(mutationIssue = MutationIssue.CONFLICT)
+                is MutationOutcome.RetryLater -> _state.value = _state.value.copy(mutationIssue = MutationIssue.NEEDS_CONNECTION)
+                is MutationOutcome.Queued, is MutationOutcome.Sent -> {
+                    drainAfterQueue()
+                    reload()
+                }
+            }
+        }
+    }
+
+    fun delete(id: String) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(mutationIssue = null)
+            when (val outcome = edits.deleteDoctor(id, offline = true)) {
+                is MutationOutcome.Conflict -> _state.value = _state.value.copy(mutationIssue = MutationIssue.CONFLICT)
+                is MutationOutcome.Rejected -> _state.value = _state.value.copy(mutationIssue = MutationIssue.REJECTED)
+                is MutationOutcome.RetryLater -> _state.value = _state.value.copy(mutationIssue = MutationIssue.NEEDS_CONNECTION)
+                is MutationOutcome.Queued, is MutationOutcome.Sent -> {
+                    drainAfterQueue()
+                    reload()
+                }
+            }
+        }
+    }
+
+    companion object {
+        fun factory(
+            client: BridgeClient,
+            queue: MutationQueue,
+            drainAfterQueue: () -> Unit = {},
+        ) = viewModelFactory {
+            initializer { DoctorsViewModel(client, queue, drainAfterQueue) }
+        }
     }
 }
 
@@ -87,9 +198,23 @@ fun DoctorsRoute(
     client: BridgeClient,
     onBack: () -> Unit,
 ) {
-    val vm: DoctorsViewModel = viewModel(factory = DoctorsViewModel.factory(client))
+    val context = LocalContext.current
+    val queueProvider: MutationQueueProvider = koinInject()
+    val queue = remember(client) { queueProvider.forClient(client) }
+    val vm: DoctorsViewModel =
+        viewModel(
+            key = "doctors-${client.integrationId}",
+            factory = DoctorsViewModel.factory(client, queue, { SyncScheduler.syncNow(context) }),
+        )
     val state by vm.state.collectAsStateWithLifecycle()
-    DoctorsScreen(state = state, onBack = onBack, onRetry = vm::reload)
+    DoctorsScreen(
+        state = state,
+        onBack = onBack,
+        onRetry = vm::reload,
+        onAdd = { name, specialty, phone, email -> vm.add(name, specialty, phone, email) },
+        onEdit = { id, name, specialty, phone, email -> vm.edit(id, name, specialty, phone, email) },
+        onDelete = { vm.delete(it) },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,8 +223,14 @@ fun DoctorsScreen(
     state: DoctorsUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onAdd: (name: String, specialty: String?, phone: String?, email: String?) -> Unit = { _, _, _, _ -> },
+    onEdit: (id: String, name: String?, specialty: String?, phone: String?, email: String?) -> Unit = { _, _, _, _, _ -> },
+    onDelete: (id: String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Doctor?>(null) }
+    var pendingDelete by remember { mutableStateOf<Doctor?>(null) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -110,6 +241,11 @@ fun DoctorsScreen(
                     }
                 },
             )
+        },
+        floatingActionButton = {
+            FloatingActionButton(onClick = { adding = true }) {
+                Icon(Icons.Filled.Add, contentDescription = "Add doctor")
+            }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -170,12 +306,125 @@ fun DoctorsScreen(
                                                 }
                                             }) { Icon(Icons.Outlined.Phone, contentDescription = stringResource(R.string.doctors_call)) }
                                         }
+                                        IconButton(onClick = { editing = doctor }) {
+                                            Icon(Icons.Outlined.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                        IconButton(onClick = { pendingDelete = doctor }) {
+                                            Icon(
+                                                Icons.Outlined.DeleteOutline,
+                                                contentDescription = stringResource(R.string.action_remove),
+                                                tint = MaterialTheme.colorScheme.error,
+                                            )
+                                        }
                                     }
                                 },
                             )
                         }
                     }
             }
+            state.mutationIssue?.let { issue ->
+                Text(
+                    stringResource(issue.messageRes()),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
+                )
+            }
         }
     }
+
+    if (adding) {
+        DoctorEditDialog(
+            title = "Add doctor",
+            name = "",
+            specialty = "",
+            phone = "",
+            email = "",
+            confirmLabel = "Add",
+            onDismiss = { adding = false },
+            onSubmit = { name, specialty, phone, email ->
+                adding = false
+                onAdd(name, specialty, phone, email)
+            },
+        )
+    }
+    editing?.let { doctor ->
+        DoctorEditDialog(
+            title = "Edit doctor",
+            name = doctor.name,
+            specialty = doctor.specialty.orEmpty(),
+            phone = doctor.phone.orEmpty(),
+            email = doctor.email.orEmpty(),
+            confirmLabel = "Save",
+            onDismiss = { editing = null },
+            onSubmit = { name, specialty, phone, email ->
+                editing = null
+                onEdit(
+                    doctor.id,
+                    name,
+                    specialty.takeIf { it.isNotBlank() },
+                    phone.takeIf { it.isNotBlank() },
+                    email.takeIf { it.isNotBlank() },
+                )
+            },
+        )
+    }
+    pendingDelete?.let { doctor ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete ${doctor.name}?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    onDelete(doctor.id)
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun DoctorEditDialog(
+    title: String,
+    name: String,
+    specialty: String,
+    phone: String,
+    email: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onSubmit: (name: String, specialty: String, phone: String, email: String) -> Unit,
+) {
+    var nameText by remember { mutableStateOf(name) }
+    var specialtyText by remember { mutableStateOf(specialty) }
+    var phoneText by remember { mutableStateOf(phone) }
+    var emailText by remember { mutableStateOf(email) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                OutlinedTextField(value = nameText, onValueChange = {
+                    nameText = it
+                }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = specialtyText, onValueChange = {
+                    specialtyText = it
+                }, label = { Text("Specialty") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = phoneText, onValueChange = {
+                    phoneText = it
+                }, label = { Text("Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = emailText, onValueChange = {
+                    emailText = it
+                }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = nameText.isNotBlank(), onClick = {
+                onSubmit(nameText.trim(), specialtyText.trim(), phoneText.trim(), emailText.trim())
+            }) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

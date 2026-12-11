@@ -292,6 +292,7 @@ fun DocumentsScreen(
                             MutationIssue.CONFLICT -> stringResource(R.string.records_docs_load_failed)
                             MutationIssue.REJECTED -> stringResource(R.string.records_docs_load_failed)
                             MutationIssue.NEEDS_CONNECTION -> stringResource(R.string.records_doc_not_downloaded)
+                            MutationIssue.FEATURE_DISABLED -> stringResource(R.string.mutation_feature_disabled)
                         },
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,

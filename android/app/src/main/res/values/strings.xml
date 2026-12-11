@@ -616,6 +616,7 @@
     <string name="mutation_conflict">This record changed on the server. Refresh and try again.</string>
     <string name="mutation_rejected">The server rejected this change.</string>
     <string name="mutation_needs_connection">Needs a connection. Try again when online.</string>
+    <string name="mutation_feature_disabled">Editing isn\'t available on this server.</string>
     <string name="vaccines_title">Vaccines</string>
     <string name="vaccines_empty">No vaccinations recorded.</string>
     <string name="vaccines_load_failed">Couldn\'t load vaccinations.</string>

@@ -6,7 +6,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.data.ClinicalRecordBodies
+import io.healthassistant.shared.data.ExamEdit
+import io.healthassistant.shared.data.ExamEditState
 import io.healthassistant.shared.data.ExaminationSummary
+import io.healthassistant.shared.data.RecordEdits
 import io.healthassistant.shared.data.repository.ExaminationRepository
 import io.healthassistant.shared.data.repository.RefreshOutcome
 import io.healthassistant.shared.healthconnect.HcType
@@ -50,6 +53,8 @@ sealed interface RecordsUiState {
         val exams: List<ExaminationSummary>,
         val pending: List<PendingExamination> = emptyList(),
         val mutationIssue: MutationIssue? = null,
+        /** False once the bridge reports `feature_disabled` for `PUT /examinations/{id}`. */
+        val examEditDisabled: Boolean = false,
     ) : RecordsUiState
 
     data class Error(
@@ -98,6 +103,9 @@ class RecordsViewModel(
     private val examRepo: ExaminationRepository,
     private val loadFailedMsg: String,
     private val drainAfterQueue: () -> Unit = {},
+    /** Probe `PUT /examinations/{id}` on load so a flag-off server never shows
+     *  an edit affordance that would fail. Off in unit tests that do not care. */
+    private val probeEdit: Boolean = false,
 ) : ViewModel() {
     private val _upload = MutableStateFlow<UploadResult>(UploadResult.None)
     val upload: StateFlow<UploadResult> = _upload.asStateFlow()
@@ -107,20 +115,31 @@ class RecordsViewModel(
     private val refreshOutcome = MutableStateFlow<RefreshOutcome?>(null)
     private val pending = MutableStateFlow<List<PendingExamination>>(emptyList())
     private val mutationIssue = MutableStateFlow<MutationIssue?>(null)
+    private val editDisabled = MutableStateFlow(probeEdit)
+    private val edits = RecordEdits(queue)
 
     val state: StateFlow<RecordsUiState> =
-        combine(examRepo.observeAll(), refreshOutcome, pending, mutationIssue) { exams, outcome, pendingRows, issue ->
+        combine(
+            examRepo.observeAll(),
+            refreshOutcome,
+            pending,
+            mutationIssue,
+            editDisabled,
+        ) { exams, outcome, pendingRows, issue, disabled ->
             when {
                 exams.isNotEmpty() || pendingRows.isNotEmpty() ->
-                    RecordsUiState.Loaded(exams, pendingRows, issue)
+                    RecordsUiState.Loaded(exams, pendingRows, issue, disabled)
                 outcome == null -> RecordsUiState.Loading
-                outcome == RefreshOutcome.REFRESHED -> RecordsUiState.Loaded(exams)
+                outcome == RefreshOutcome.REFRESHED -> RecordsUiState.Loaded(exams, examEditDisabled = disabled)
                 else -> RecordsUiState.Error(loadFailedMsg)
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, RecordsUiState.Loading)
 
     init {
         viewModelScope.launch {
+            if (probeEdit) {
+                editDisabled.value = edits.probeExamEdit() != ExamEditState.AVAILABLE
+            }
             seedPending()
             reload()
         }
@@ -217,6 +236,46 @@ class RecordsViewModel(
         }
     }
 
+    /**
+     * W3.5.1 — edit an examination's notes/date through the outbox. The bridge
+     * route is flag-gated; a 404 `feature_disabled` hides the affordance and
+     * shows why instead of retrying a disabled write.
+     */
+    fun editExam(
+        examId: String,
+        date: String?,
+        notes: String?,
+    ) {
+        viewModelScope.launch {
+            mutationIssue.value = null
+            val outcome =
+                runCatching {
+                    edits.editExamination(
+                        id = examId,
+                        notes = notes?.trim()?.takeIf { it.isNotBlank() },
+                        date = date?.trim()?.takeIf { it.isNotBlank() },
+                    )
+                }.getOrNull()
+            when (outcome) {
+                null -> mutationIssue.value = MutationIssue.REJECTED
+                is MutationOutcome.Queued -> {
+                    drainAfterQueue()
+                    awaitDrained(outcome.mutation.id)
+                }
+                is MutationOutcome.Sent -> reload()
+                is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
+                is MutationOutcome.Rejected ->
+                    if (ExamEdit.stateOf(outcome) == ExamEditState.DISABLED) {
+                        editDisabled.value = true
+                        mutationIssue.value = MutationIssue.FEATURE_DISABLED
+                    } else {
+                        mutationIssue.value = MutationIssue.REJECTED
+                    }
+                is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
+            }
+        }
+    }
+
     private suspend fun awaitDrained(id: String) {
         for (attempt in 0 until DRAIN_POLL_ATTEMPTS) {
             delay(DRAIN_POLL_INTERVAL_MS)
@@ -281,7 +340,7 @@ class RecordsViewModel(
             loadFailedMsg: String,
             drainAfterQueue: () -> Unit = {},
         ) = viewModelFactory {
-            initializer { RecordsViewModel(queue, client, examRepo, loadFailedMsg, drainAfterQueue) }
+            initializer { RecordsViewModel(queue, client, examRepo, loadFailedMsg, drainAfterQueue, probeEdit = true) }
         }
     }
 }

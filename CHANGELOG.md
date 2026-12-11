@@ -26,6 +26,24 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
   cancelled, and is refused locally over 25 MiB. Document screens block
   screenshots, and disconnecting clears downloaded document bytes and viewer
   copies.
+- **Record editing matches what the web can do.** Examination notes/date,
+  medication dose/stop, allergy, vaccine, clinical-event, doctor and document
+  edits/creates/deletes go through the durable outbox where the server offers
+  an idempotency key: a duplicate delivery returns the existing row and clears
+  the pending state, an offline edit/delete drains later, and a write that does
+  not belong to the active patient is dead-lettered with a reason instead of
+  being sent with the wrong connection. Offline deletes purge the cached row
+  immediately. The examination edit is probed on load and hidden, with an
+  explanation, when ``BRIDGE_EXAM_UPDATE_ENABLED`` is off.
+- **Two appends stay online-only on purpose:** clinical-event occurrences and
+  doctor creates have no server dedup key, so they use the non-retrying path —
+  a lost connection shows "needs a connection" rather than retrying into a
+  duplicate row.
+- **Documents can be changed, not only opened.** Delete (offline-capable),
+  re-extract, link/unlink an examination and include-in-extraction go through
+  the outbox. Filename/date/type are not part of the shipped bridge
+  `DocumentUpdate`; a document is never moved to another patient (there is no
+  wire field for it).
 
 ## [v1.3.0-rc.4] - 2026-12-11
 

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.android.data.PullSyncRepository
 import io.healthassistant.bridge.Medication
 import io.healthassistant.shared.data.ClinicalRecordBodies
+import io.healthassistant.shared.data.RecordEdits
 import io.healthassistant.shared.data.displayName
 import io.healthassistant.shared.data.repository.ClinicalRecordRepository
 import io.healthassistant.shared.data.repository.RefreshOutcome
@@ -103,6 +104,7 @@ class MedicationsViewModel(
     private val refreshOutcome = MutableStateFlow<RefreshOutcome?>(null)
     private val pending = MutableStateFlow<List<PendingMedication>>(emptyList())
     private val panel = MutableStateFlow(Panel())
+    private val edits = RecordEdits(queue)
 
     val state: StateFlow<MedicationsUiState> =
         combine(
@@ -292,28 +294,59 @@ class MedicationsViewModel(
         }
     }
 
-    /** Soft-delete a medication. Online-only: on success the cached row drops
-     *  instantly; without a connection (or on a server conflict) the row stays
-     *  and the reason is surfaced. */
+    /** Delete a medication through the outbox. The cached row is purged as soon
+     *  as the delete is queued (offline-safe), so a transient failure never
+     *  leaves a row the user removed. */
     fun delete(id: String) {
         viewModelScope.launch {
             panel.value = panel.value.copy(issue = null)
-            val outcome = runCatching { queue.delete("/medications/$id") }.getOrNull()
-            if (outcome == null) {
-                panel.value = panel.value.copy(issue = MutationIssue.REJECTED)
-            } else {
-                when (outcome) {
-                    is MutationOutcome.Sent -> {
-                        repo.onMedicationDeleted(id)
-                        reschedule()
-                    }
-                    is MutationOutcome.Conflict -> panel.value = panel.value.copy(issue = MutationIssue.CONFLICT)
-                    is MutationOutcome.Rejected -> panel.value = panel.value.copy(issue = MutationIssue.REJECTED)
-                    is MutationOutcome.RetryLater -> panel.value = panel.value.copy(issue = MutationIssue.NEEDS_CONNECTION)
-                    is MutationOutcome.Queued -> Unit
+            when (val outcome = edits.deleteMedication(id, offline = true)) {
+                is MutationOutcome.Queued -> {
+                    repo.onMedicationDeleted(id)
+                    reschedule()
+                    drainAfterQueue()
+                    awaitDrained(outcome.mutation.id)
                 }
+                is MutationOutcome.Sent -> {
+                    repo.onMedicationDeleted(id)
+                    reschedule()
+                    reload()
+                }
+                is MutationOutcome.Conflict -> panel.value = panel.value.copy(issue = MutationIssue.CONFLICT)
+                is MutationOutcome.Rejected -> panel.value = panel.value.copy(issue = MutationIssue.REJECTED)
+                is MutationOutcome.RetryLater -> panel.value = panel.value.copy(issue = MutationIssue.NEEDS_CONNECTION)
             }
-            reload()
+        }
+    }
+
+    /** Edit the dose text through the outbox; a transient failure queues it,
+     *  a server refusal is shown (never silently dropped). */
+    fun editDose(
+        medicationId: String,
+        dosage: String?,
+    ) {
+        submitEdit { edits.editMedicationDose(medicationId, dosage) }
+    }
+
+    /** Stop a medication through the outbox (`PUT` status `STOPPED`). */
+    fun stop(medicationId: String) {
+        submitEdit { edits.stopMedication(medicationId) }
+    }
+
+    private fun submitEdit(block: suspend () -> MutationOutcome) {
+        viewModelScope.launch {
+            panel.value = panel.value.copy(issue = null)
+            when (val outcome = runCatching { block() }.getOrNull()) {
+                null -> panel.value = panel.value.copy(issue = MutationIssue.REJECTED)
+                is MutationOutcome.Queued -> {
+                    drainAfterQueue()
+                    awaitDrained(outcome.mutation.id)
+                }
+                is MutationOutcome.Sent -> reload()
+                is MutationOutcome.Conflict -> panel.value = panel.value.copy(issue = MutationIssue.CONFLICT)
+                is MutationOutcome.Rejected -> panel.value = panel.value.copy(issue = MutationIssue.REJECTED)
+                is MutationOutcome.RetryLater -> panel.value = panel.value.copy(issue = MutationIssue.NEEDS_CONNECTION)
+            }
         }
     }
 

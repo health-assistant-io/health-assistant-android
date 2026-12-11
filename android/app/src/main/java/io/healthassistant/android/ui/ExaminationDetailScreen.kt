@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -97,12 +100,17 @@ fun ExaminationDetailScreen(
     onDeleteExam: () -> Unit,
     onDeleteDocument: (String) -> Unit,
     onReExtractDocument: (String) -> Unit,
+    onUnlinkDocument: (String) -> Unit = {},
+    onLinkDocument: (String, String) -> Unit = { _, _ -> },
+    onIncludeInExtraction: (String) -> Unit = {},
+    linkTargets: List<ExaminationSummary> = emptyList(),
     onUpload: () -> Unit,
     pendingUploads: List<PendingUpload> = emptyList(),
     mutationIssue: MutationIssue? = null,
 ) {
     var showDeleteExamDialog by remember { mutableStateOf(false) }
     var showDeleteDocDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var movingDoc by remember { mutableStateOf<String?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
     var docMenuFor by remember { mutableStateOf<String?>(null) }
 
@@ -314,6 +322,9 @@ fun ExaminationDetailScreen(
                                 onDelete = { showDeleteDocDialog = doc.id to (doc.filename ?: "document") },
                                 onReExtract = { onReExtractDocument(doc.id) },
                                 onViewText = { onViewDocumentText(doc) },
+                                onUnlink = { onUnlinkDocument(doc.id) },
+                                onMove = { movingDoc = doc.id },
+                                onIncludeInExtraction = { onIncludeInExtraction(doc.id) },
                             )
                             HorizontalDivider()
                         }
@@ -374,6 +385,38 @@ fun ExaminationDetailScreen(
                 androidx.compose.material3.TextButton(onClick = { showDeleteDocDialog = null }) {
                     Text("Cancel")
                 }
+            },
+        )
+    }
+
+    // Move-document picker — link/unlink is a PATCH through the outbox.
+    movingDoc?.let { docId ->
+        val targets = linkTargets.filterNot { it.id == exam?.id }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { movingDoc = null },
+            title = { Text("Move to another examination") },
+            text = {
+                if (targets.isEmpty()) {
+                    Text("No other examinations available.")
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                        items(targets, key = { it.id }) { target ->
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    movingDoc = null
+                                    onLinkDocument(docId, target.id)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(target.examinationDate ?: target.id)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { movingDoc = null }) { Text("Cancel") }
             },
         )
     }
@@ -460,6 +503,9 @@ private fun DocumentRow(
     onDelete: () -> Unit,
     onReExtract: () -> Unit,
     onViewText: () -> Unit,
+    onUnlink: () -> Unit = {},
+    onMove: () -> Unit = {},
+    onIncludeInExtraction: () -> Unit = {},
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
@@ -529,6 +575,28 @@ private fun DocumentRow(
                     onClick = {
                         menuExpanded = false
                         onReExtract()
+                    },
+                )
+                androidx.compose.material3.HorizontalDivider()
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Move to another examination") },
+                    onClick = {
+                        menuExpanded = false
+                        onMove()
+                    },
+                )
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Detach from this examination") },
+                    onClick = {
+                        menuExpanded = false
+                        onUnlink()
+                    },
+                )
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text("Include in extraction") },
+                    onClick = {
+                        menuExpanded = false
+                        onIncludeInExtraction()
                     },
                 )
                 androidx.compose.material3.HorizontalDivider()
@@ -618,6 +686,7 @@ fun ExaminationDetailRoute(
         }
     val vm: ExaminationDetailViewModel =
         viewModel(
+            key = "exam-detail-${client.integrationId}-$examId",
             factory =
                 ExaminationDetailViewModel.factory(
                     client,
@@ -661,6 +730,10 @@ fun ExaminationDetailRoute(
         onDeleteExam = { vm.deleteExam(onBack) },
         onDeleteDocument = { docId -> vm.deleteDocument(docId) },
         onReExtractDocument = { docId -> vm.reExtractDocument(docId) },
+        onUnlinkDocument = { docId -> vm.unlinkDocument(docId) },
+        onLinkDocument = { docId, target -> vm.linkDocument(docId, target) },
+        onIncludeInExtraction = { docId -> vm.includeInExtraction(docId) },
+        linkTargets = state.linkTargets,
         onUpload = { picker.launch(arrayOf("*/*")) },
         pendingUploads = state.pendingUploads,
         mutationIssue = state.mutationIssue,

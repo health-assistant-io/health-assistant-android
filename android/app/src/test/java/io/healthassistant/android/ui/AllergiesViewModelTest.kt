@@ -94,38 +94,14 @@ class AllergiesViewModelTest {
         }
 
     @Test
-    fun `online delete goes through the queue and drops the cached row`() =
+    fun `delete queues the DELETE and purges the cached row immediately`() =
         runTest(dispatcher) {
             val store = InMemoryOutboxStore()
             val cache = FakeClinicalRecordCache()
             cache.storeAllergies(listOf(allergyRow("a1", "Peanuts")))
             val gateway = FakeClinicalRecordGateway(allergies = listOf(allergyModel("a1", "Peanuts")))
-            val sender = RecordingSender(SendResult.Success(), onSend = { gateway.allergies = emptyList() })
-            val queue = MutationQueue(store, sender, idGenerator = { "del-1" }, clock = { 7L })
-            val repo = testClinicalRecordRepository(cache, gateway, online = true)
-            val vm = AllergiesViewModel(queue, repo)
-            advanceUntilIdle()
-
-            vm.delete("a1")
-            advanceUntilIdle()
-
-            assertEquals("DELETE", sender.calls.single().first)
-            assertEquals("/allergies/a1", sender.calls.single().second)
-            assertTrue(
-                vm.state.value.allergies
-                    .isEmpty(),
-            )
-        }
-
-    @Test
-    fun `delete without a connection surfaces the reason and keeps the row`() =
-        runTest(dispatcher) {
-            val store = InMemoryOutboxStore()
             val sender = RecordingSender(SendResult.Transient(503))
             val queue = MutationQueue(store, sender, idGenerator = { "del-1" }, clock = { 7L })
-            val cache = FakeClinicalRecordCache()
-            cache.storeAllergies(listOf(allergyRow("a1", "Peanuts")))
-            val gateway = FakeClinicalRecordGateway(allergies = listOf(allergyModel("a1", "Peanuts")))
             val repo = testClinicalRecordRepository(cache, gateway, online = false)
             val vm = AllergiesViewModel(queue, repo)
             advanceUntilIdle()
@@ -133,12 +109,34 @@ class AllergiesViewModelTest {
             vm.delete("a1")
             advanceUntilIdle()
 
-            assertEquals(MutationIssue.NEEDS_CONNECTION, vm.state.value.mutationIssue)
-            assertEquals(
-                listOf("a1"),
+            val item = store.get("del-1")!!
+            assertEquals("DELETE", item.method)
+            assertEquals("/allergies/a1", item.path)
+            assertNull(
+                "the cached row is purged before the drain",
                 vm.state.value.allergies
-                    .map { it.id },
+                    .firstOrNull { it.id == "a1" },
             )
-            assertNull(store.get("del-1"))
+        }
+
+    @Test
+    fun `edit goes through the outbox as a PUT`() =
+        runTest(dispatcher) {
+            val store = InMemoryOutboxStore()
+            val sender = RecordingSender(SendResult.Success())
+            val queue = MutationQueue(store, sender, idGenerator = { "edit-1" }, clock = { 7L })
+            val repo = testClinicalRecordRepository(FakeClinicalRecordCache(), FakeClinicalRecordGateway(), online = true)
+            val vm = AllergiesViewModel(queue, repo)
+            advanceUntilIdle()
+
+            vm.edit("a1", "Latex", "high", "RESOLVED")
+            advanceUntilIdle()
+
+            val call = sender.calls.single()
+            assertEquals("PUT", call.first)
+            assertEquals("/allergies/a1", call.second)
+            val body = call.third.decodeToString()
+            assertTrue(body.contains("\"clinical_status\":\"RESOLVED\""))
+            assertTrue(body.contains("\"criticality\":\"HIGH\""))
         }
 }

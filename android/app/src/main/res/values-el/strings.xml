@@ -581,6 +581,7 @@
     <string name="mutation_conflict">Αυτή η εγγραφή άλλαξε στον διακομιστή. Ανανεώστε και δοκιμάστε ξανά.</string>
     <string name="mutation_rejected">Ο διακομιστής απέρριψε αυτή την αλλαγή.</string>
     <string name="mutation_needs_connection">Απαιτείται σύνδεση. Δοκιμάστε ξανά όταν είστε συνδεδεμένοι.</string>
+    <string name="mutation_feature_disabled">Η επεξεργασία δεν είναι διαθέσιμη σε αυτόν τον διακομιστή.</string>
 
     <string name="vaccines_title">Εμβόλια</string>
     <string name="vaccines_empty">Κανένα καταγεγραμμένο εμβόλιο.</string>

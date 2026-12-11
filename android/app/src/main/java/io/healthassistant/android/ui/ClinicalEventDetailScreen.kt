@@ -47,14 +47,13 @@ import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.ui.components.RichText
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.data.ClinicalEventDetail
+import io.healthassistant.shared.data.RecordEdits
 import io.healthassistant.shared.data.parseClinicalEventDetail
 import io.healthassistant.shared.sync.MutationOutcome
 import io.healthassistant.shared.sync.MutationQueue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.koin.compose.koinInject
 
 /** UI state for the clinical-event detail screen. */
@@ -84,6 +83,7 @@ class ClinicalEventDetailViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(ClinicalEventDetailUiState())
     val state: StateFlow<ClinicalEventDetailUiState> = _state
+    private val edits = RecordEdits(queue)
 
     init {
         reload()
@@ -114,19 +114,14 @@ class ClinicalEventDetailViewModel(
     ) {
         _state.value = _state.value.copy(loggingOccurrence = true, mutationIssue = null)
         viewModelScope.launch {
-            val payload =
-                buildJsonObject {
-                    put("occurred_at", occurredAt)
-                    severity?.takeIf { it.isNotBlank() }?.let { put("severity", it) }
-                    intensity?.let { put("intensity", it) }
-                    notes?.takeIf { it.isNotBlank() }?.let { put("notes", it) }
-                }
             val outcome =
                 runCatching {
-                    queue.attempt(
-                        "POST",
-                        "/clinical-events/$eventId/occurrences",
-                        payload.toString().encodeToByteArray(),
+                    edits.logOccurrence(
+                        eventId = eventId,
+                        occurredAt = occurredAt,
+                        severity = severity?.takeIf { it.isNotBlank() },
+                        intensity = intensity,
+                        notes = notes?.takeIf { it.isNotBlank() },
                     )
                 }.getOrNull()
             _state.value =
@@ -141,6 +136,22 @@ class ClinicalEventDetailViewModel(
             // must keep the event on screen and show the reason, not flip the
             // whole detail into its load-error state.
             if (outcome is MutationOutcome.Sent) reload()
+        }
+    }
+
+    /** Resolve the event through the outbox (`PUT` status `RESOLVED`). */
+    fun resolve() {
+        _state.value = _state.value.copy(mutationIssue = null)
+        viewModelScope.launch {
+            val outcome = runCatching { edits.editClinicalEvent(eventId, status = "RESOLVED") }.getOrNull()
+            _state.value =
+                when (outcome) {
+                    null, is MutationOutcome.Rejected -> _state.value.copy(mutationIssue = MutationIssue.REJECTED)
+                    is MutationOutcome.Conflict -> _state.value.copy(mutationIssue = MutationIssue.CONFLICT)
+                    is MutationOutcome.RetryLater -> _state.value.copy(mutationIssue = MutationIssue.NEEDS_CONNECTION)
+                    is MutationOutcome.Queued, is MutationOutcome.Sent -> _state.value
+                }
+            if (outcome is MutationOutcome.Sent || outcome is MutationOutcome.Queued) reload()
         }
     }
 
@@ -168,7 +179,7 @@ fun ClinicalEventDetailRoute(
     val queue = remember(client) { queueProvider.forClient(client) }
     val vm: ClinicalEventDetailViewModel =
         viewModel(
-            key = "event_detail_$eventId",
+            key = "event_detail_${client.integrationId}_$eventId",
             factory = ClinicalEventDetailViewModel.factory(client, queue, eventId),
         )
     val state by vm.state.collectAsStateWithLifecycle()
@@ -178,6 +189,7 @@ fun ClinicalEventDetailRoute(
         onBack = onBack,
         onRetry = vm::reload,
         onLogOccurrence = vm::logOccurrence,
+        onResolve = vm::resolve,
     )
 }
 
@@ -188,6 +200,7 @@ fun ClinicalEventDetailScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onLogOccurrence: (String, String?, Int?, String?) -> Unit,
+    onResolve: () -> Unit = {},
 ) {
     var showLogDialog by remember { mutableStateOf(false) }
     val event = state.event
@@ -257,6 +270,9 @@ fun ClinicalEventDetailScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.outline,
                             )
+                        }
+                        if (event.status?.uppercase() != "RESOLVED") {
+                            TextButton(onClick = onResolve) { Text("Mark resolved") }
                         }
                         event.description?.takeIf { it.isNotBlank() }?.let { desc ->
                             Spacer(Modifier.height(16.dp))
