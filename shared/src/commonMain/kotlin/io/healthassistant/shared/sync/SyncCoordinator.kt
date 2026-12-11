@@ -107,22 +107,27 @@ class SyncCoordinator(
         val isSync = { it: OutboxItem -> it.method == "POST" && it.path == "/sync" }
 
         if (groupSync) {
+            // Group per row connection: a batch may hold rows of several
+            // patients, and a batch request must never be signed for the wrong
+            // one. A null row resolves to a refusing sender and is dead-lettered.
             val syncs = batch.filter(isSync)
-            if (syncs.isNotEmpty()) {
-                when (val outcome = sendGrouped(syncs, now)) {
+            for ((_, group) in syncs.groupBy { it.connectionId }) {
+                val groupSender = config.senderForItem?.invoke(group.first()) ?: sender
+                when (val outcome = sendGrouped(group, now, groupSender)) {
                     is Outcome.Synced -> {
-                        store.markSynced(syncs.map { it.id }); synced += syncs.size; config.onSyncedItems?.invoke(syncs)
+                        store.markSynced(group.map { it.id }); synced += group.size; config.onSyncedItems?.invoke(group)
                         outcome.value?.takeIf { !it.isEmpty }?.let { config.onSyncOutcome?.invoke(it) }
                     }
-                    is Outcome.Retry -> { syncs.forEach { store.markRetry(it.id, outcome.until) }; retried += syncs.size }
+                    is Outcome.Retry -> { group.forEach { store.markRetry(it.id, outcome.until) }; retried += group.size }
                     is Outcome.RateLimited -> {
-                        syncs.forEach { store.markRetry(it.id, outcome.until) }
-                        retried += syncs.size
+                        group.forEach { store.markRetry(it.id, outcome.until) }
+                        retried += group.size
                         rateLimitedUntil = outcome.until
                     }
-                    is Outcome.Dead -> { syncs.forEach { store.markDead(it.id, outcome.reason) }; dead += syncs.size; config.onDeadItems?.invoke(syncs) }
+                    is Outcome.Dead -> { group.forEach { store.markDead(it.id, outcome.reason) }; dead += group.size; config.onDeadItems?.invoke(group) }
                 }
-                attempted += syncs.map { it.id }
+                attempted += group.map { it.id }
+                if (rateLimitedUntil != null) break
             }
             if (rateLimitedUntil == null) {
                 for (item in batch.filterNot(isSync)) {
@@ -158,8 +163,12 @@ class SyncCoordinator(
         data class Dead(val reason: String) : Outcome()
     }
 
-    private suspend fun sendGrouped(items: List<OutboxItem>, now: Long): Outcome =
-        when (val r = sender.send("POST", "/sync", mergeSync(items))) {
+    private suspend fun sendGrouped(
+        items: List<OutboxItem>,
+        now: Long,
+        sendBy: SyncSender,
+    ): Outcome =
+        when (val r = sendBy.send("POST", "/sync", mergeSync(items))) {
             is SendResult.Success -> Outcome.Synced(r.outcome)
             is SendResult.Transient -> classifyTransient(r, items.maxOf { it.attempts } + 1, now)
             is SendResult.Permanent -> Outcome.Dead("permanent (${r.statusCode}): ${r.message}")

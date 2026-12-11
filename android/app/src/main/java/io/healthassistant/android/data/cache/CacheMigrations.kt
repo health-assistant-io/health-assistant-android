@@ -346,8 +346,9 @@ object CacheMigrations {
     /**
      * W3 — v12 → v13 adds `connection_id` to the outbox so a queued write is
      * sent through the client of the patient it was made for. Additive only:
-     * pre-existing rows stay NULL and fall back to the active connection on the
-     * next drain; new document writes always set the column.
+     * pre-existing rows stay NULL because their patient cannot be proven; the
+     * drain dead-letters a NULL row (`connection_unknown`) instead of guessing
+     * the active patient. New document writes always set the column.
      */
     val MIGRATION_12_13: Migration =
         object : Migration(12, 13) {

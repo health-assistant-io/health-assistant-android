@@ -146,7 +146,7 @@ class DocumentsViewModel(
 
     fun cancelUpload(id: String) {
         viewModelScope.launch {
-            uploader.cancel(id)
+            uploader.cancel(id, activeConnectionId.value)
             pendingUploads.value = pendingUploads.value.filterNot { it.id == id }
         }
     }

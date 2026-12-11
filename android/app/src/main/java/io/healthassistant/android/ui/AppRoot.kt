@@ -34,6 +34,7 @@ import io.healthassistant.android.alerts.AlertEngineHost
 import io.healthassistant.android.chat.ChatRoute
 import io.healthassistant.android.data.ConnectionRepository
 import io.healthassistant.android.data.CredentialStore
+import io.healthassistant.android.data.DocumentPurge
 import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.data.ServerReachabilityMonitor
 import io.healthassistant.android.debug.DebugCommand
@@ -94,6 +95,7 @@ fun AppRoot(
     val syncSettingsRepository: SyncSettingsRepository = koinInject()
     val queueProvider: MutationQueueProvider = koinInject()
     val alertEngineHost: AlertEngineHost = koinInject()
+    val documentByteStore: io.healthassistant.shared.data.cache.DocumentByteStore = koinInject()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -170,6 +172,7 @@ fun AppRoot(
             },
             onRemove = { id ->
                 store.remove(id)
+                DocumentPurge.purge(context, documentByteStore)
                 connections = store.loadAll()
                 activeCred = store.load()
                 if (activeCred == null) showSwitcher = false
@@ -457,6 +460,7 @@ fun AppRoot(
                     onOpenAbout = { navController.navigate(HARoutes.ABOUT) },
                     onDisconnect = {
                         activeCred?.let { store.remove(it.integrationId) }
+                        DocumentPurge.purge(context, documentByteStore)
                         connections = store.loadAll()
                         activeCred = store.load()
                     },

@@ -65,7 +65,9 @@ class DocumentRepository(
         return try {
             val docs = gateway.listAll()
             cache.storeAllSynced(docs, CacheRefreshMeta.success(CacheDomain.DOCUMENTS, System.currentTimeMillis()))
-            cache.reconcileAll(docs.map { it.id })
+            // The bridge caps GET /documents at 500 with no offset. A full page
+            // may be truncated, so never reconcile deletions against it.
+            if (docs.size < SNAPSHOT_LIMIT) cache.reconcileAll(docs.map { it.id })
             RefreshOutcome.REFRESHED
         } catch (e: Exception) {
             meta.recordRefresh(CacheRefreshMeta.failure(CacheDomain.DOCUMENTS, e.message))
@@ -77,5 +79,11 @@ class DocumentRepository(
     suspend fun clear() {
         cache.clear()
         meta.clearDomain(CacheDomain.DOCUMENTS)
+    }
+
+    companion object {
+        /** `GET /documents` maximum page size; a page this large is treated as
+         *  possibly truncated and is never used to reconcile deletions. */
+        const val SNAPSHOT_LIMIT = 500
     }
 }

@@ -22,6 +22,8 @@ import io.healthassistant.shared.source.HealthDataSource
  */
 class HealthSyncPipeline(
     private val outbox: OutboxStore,
+    /** The patient these readings belong to, stamped on every queued row. */
+    private val connectionId: String? = null,
 ) {
     /** Outcome of one read-and-enqueue pass. */
     data class Result(
@@ -53,7 +55,7 @@ class HealthSyncPipeline(
         val latest = mutableMapOf<HcType, RawSample>()
         for (sample in read.samples) {
             val record = HealthConnectMapper.map(sample)
-            outbox.enqueue(SyncItems.recordItem(clientVersion, sourceSystem, record))
+            outbox.enqueue(SyncItems.recordItem(clientVersion, sourceSystem, record, connectionId = connectionId))
             perType[sample.hcType] = (perType[sample.hcType] ?: 0) + 1
             latest[sample.hcType] = latest[sample.hcType]?.takeIf { isLater(it, sample) } ?: sample
         }

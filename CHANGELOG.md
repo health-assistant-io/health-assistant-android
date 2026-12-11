@@ -6,6 +6,17 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+### Added
+
+- **A documents hub for the whole patient.** Records › Documents lists every
+  document of the active patient, including letters and PDFs that have no
+  examination. Filter by type, date and extraction state, search by filename,
+  open or download a file, and jump to the linked examination. Upload a new
+  letter or PDF without inventing an examination; it survives a restart, can be
+  cancelled, and is refused locally over 25 MiB. Document screens block
+  screenshots, and disconnecting clears downloaded document bytes and viewer
+  copies.
+
 ## [v1.3.0-rc.4] - 2026-12-11
 
 ### Added

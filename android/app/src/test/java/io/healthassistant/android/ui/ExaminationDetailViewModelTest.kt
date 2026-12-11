@@ -121,7 +121,10 @@ class ExaminationDetailViewModelTest {
             targetConnectionId: String?,
         ): DocumentUploadResult = enqueue("standalone", uri, resolver)
 
-        override suspend fun cancel(id: String) = store.cancel(id)
+        override suspend fun cancel(
+            id: String,
+            connectionId: String?,
+        ) = store.cancel(id)
     }
 
     @Test

@@ -130,6 +130,7 @@ interface OutboxDao {
         """
         SELECT id, method, path, created_at FROM outbox
         WHERE status = :status AND path LIKE :prefix || '%'
+          AND (:connectionId IS NULL OR connection_id = :connectionId)
         ORDER BY created_at ASC LIMIT :limit
         """,
     )
@@ -137,6 +138,7 @@ interface OutboxDao {
         status: OutboxStatus,
         prefix: String,
         limit: Int,
+        connectionId: String?,
     ): List<PendingPreviewRow>
 
     @Query(

@@ -64,6 +64,8 @@ interface OutboxStore {
     suspend fun pendingPreviews(
         pathPrefix: String,
         limit: Int,
+        /** When set, only rows of this patient are returned. */
+        connectionId: String? = null,
     ): List<PendingPreview>
 
     /** Revive every DEAD_LETTER item back to PENDING (attempts reset); returns how many. */
@@ -188,11 +190,15 @@ class InMemoryOutboxStore : OutboxStore {
     override suspend fun pendingPreviews(
         pathPrefix: String,
         limit: Int,
+        connectionId: String?,
     ): List<PendingPreview> =
         mutex.withLock {
             items.values
-                .filter { it.status == OutboxStatus.PENDING && it.path.startsWith(pathPrefix) }
-                .sortedBy { it.createdAt }
+                .filter {
+                    it.status == OutboxStatus.PENDING &&
+                        it.path.startsWith(pathPrefix) &&
+                        (connectionId == null || it.connectionId == connectionId)
+                }.sortedBy { it.createdAt }
                 .take(limit)
                 .map { PendingPreview(it.id, it.method, it.path, it.createdAt) }
         }

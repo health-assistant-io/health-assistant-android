@@ -44,8 +44,12 @@ interface DocumentUploader {
         targetConnectionId: String? = null,
     ): DocumentUploadResult
 
-    /** Drop a queued upload (and its staged bytes) before it drains. */
-    suspend fun cancel(id: String)
+    /** Drop a queued upload (and its staged bytes) before it drains. A row
+     *  belonging to another patient is not touched. */
+    suspend fun cancel(
+        id: String,
+        connectionId: String? = null,
+    )
 }
 
 /**
@@ -87,7 +91,10 @@ class DocumentUploadQueue(
         targetConnectionId: String?,
     ): DocumentUploadResult = enqueuePicked(uri, resolver, targetConnectionId, path = "/documents")
 
-    override suspend fun cancel(id: String) = repository.cancel(id)
+    override suspend fun cancel(
+        id: String,
+        connectionId: String?,
+    ) = repository.cancel(id, connectionId)
 
     private suspend fun enqueuePicked(
         uri: Uri,
@@ -102,17 +109,31 @@ class DocumentUploadQueue(
             val bytes =
                 runCatching {
                     resolver.openInputStream(uri)?.use { input ->
-                        val out = ByteArrayOutputStream()
-                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                        var total = 0L
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read <= 0) break
-                            total += read
-                            if (total > uploadCapBytes) return@withContext DocumentUploadResult.TooLarge
-                            out.write(buffer, 0, read)
+                        if (declaredSize != null && declaredSize >= 0) {
+                            // One buffer sized from the picker, then prove the
+                            // file did not lie about its length.
+                            val buffer = ByteArray(declaredSize.toInt())
+                            var offset = 0
+                            while (offset < buffer.size) {
+                                val read = input.read(buffer, offset, buffer.size - offset)
+                                if (read < 0) break
+                                offset += read
+                            }
+                            if (input.read() != -1) return@withContext DocumentUploadResult.TooLarge
+                            if (offset == buffer.size) buffer else buffer.copyOf(offset)
+                        } else {
+                            val out = ByteArrayOutputStream()
+                            val chunk = ByteArray(DEFAULT_BUFFER_SIZE)
+                            var total = 0L
+                            while (true) {
+                                val read = input.read(chunk)
+                                if (read <= 0) break
+                                total += read
+                                if (total > uploadCapBytes) return@withContext DocumentUploadResult.TooLarge
+                                out.write(chunk, 0, read)
+                            }
+                            out.toByteArray()
                         }
-                        out.toByteArray()
                     } ?: error("Couldn't read the file.")
                 }.getOrElse { e ->
                     return@withContext DocumentUploadResult.Failed(e.message ?: "Couldn't read the file.")

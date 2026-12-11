@@ -144,6 +144,20 @@ class DocumentUploadTest {
         }
 
     @Test
+    fun `a forged tiny declared size cannot bypass the cap`() =
+        runTest {
+            val outcome =
+                repository(InMemoryOutboxStore(), FakeStaging(), FakeRouter(), cap = 4).upload(
+                    bytes = "123456".encodeToByteArray(),
+                    filename = "lie.pdf",
+                    contentType = "application/pdf",
+                    declaredSize = 2,
+                )
+
+            assertEquals(DocumentUploadOutcome.TooLarge, outcome)
+        }
+
+    @Test
     fun `cancelling drops the row and its staged bytes`() =
         runTest {
             val store = InMemoryOutboxStore()
@@ -155,6 +169,23 @@ class DocumentUploadTest {
 
             assertNull(store.get("doc-1"))
             assertNull(staging.files["stage://doc-1"])
+        }
+
+    @Test
+    fun `another connection cannot cancel the upload`() =
+        runTest {
+            val store = InMemoryOutboxStore()
+            val staging = FakeStaging()
+            val repo = repository(store, staging, FakeRouter())
+            repo.upload(bytes = bytes, filename = "letter.pdf", contentType = "application/pdf")
+
+            repo.cancel("doc-1", connectionId = "conn-b")
+
+            assertEquals("the row survives a foreign cancel", "conn-a", store.get("doc-1")?.connectionId)
+            assertTrue("the staged bytes survive a foreign cancel", staging.files.containsKey("stage://doc-1"))
+
+            repo.cancel("doc-1", connectionId = "conn-a")
+            assertNull(store.get("doc-1"))
         }
 
     @Test
@@ -200,7 +231,7 @@ class DocumentUploadTest {
 
             val item = store.get("doc-1")!!
             assertEquals(OutboxStatus.DEAD_LETTER, item.status)
-            assertTrue("413 is surfaced in the dead reason", item.deadReason.orEmpty().contains("413"))
+            assertEquals("permanent (413): payload_too_large", item.deadReason)
             assertEquals("a 413 is permanent, so it is attempted once", 1, sender.calls)
         }
 }

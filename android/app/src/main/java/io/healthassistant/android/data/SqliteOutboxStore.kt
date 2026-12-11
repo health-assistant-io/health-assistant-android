@@ -257,14 +257,22 @@ class SqliteOutboxStore(
     override suspend fun pendingPreviews(
         pathPrefix: String,
         limit: Int,
+        connectionId: String?,
     ): List<PendingPreview> =
         withContext(Dispatchers.IO) {
+            val (selection, args) =
+                if (connectionId == null) {
+                    "status=? AND path LIKE ?" to arrayOf(OutboxStatus.PENDING.name, "$pathPrefix%")
+                } else {
+                    "status=? AND path LIKE ? AND connection_id=?" to
+                        arrayOf(OutboxStatus.PENDING.name, "$pathPrefix%", connectionId)
+                }
             readableDatabase
                 .query(
                     "outbox",
                     arrayOf("id", "method", "path", "created_at"),
-                    "status=? AND path LIKE ?",
-                    arrayOf(OutboxStatus.PENDING.name, "$pathPrefix%"),
+                    selection,
+                    args,
                     null,
                     null,
                     "created_at ASC",

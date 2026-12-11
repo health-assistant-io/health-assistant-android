@@ -2,6 +2,7 @@ package io.healthassistant.android.work
 
 import android.content.Context
 import androidx.work.Constraints
+import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ListenableWorker
@@ -10,17 +11,22 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.WorkerParameters
 import io.healthassistant.android.settings.SyncSettingsRepository
 import java.util.concurrent.TimeUnit
 
 /** Schedules the [SyncWorker]: a periodic network-constrained drain + an on-demand
- * expedited "Sync now". Also schedules the [PullSyncWorker] (Phase G — two-way
+ * expedited "Sync now". Both passes enqueue the single drain chain, so WorkManager
+ * never runs two drains side by side. Also schedules the [PullSyncWorker] (Phase G — two-way
  * incremental pull of server-side clinical mutations via `GET /changes`) and
  * the [DocumentCacheEvictor] (offline-first M4 — daily document byte-cache
  * size enforcement). */
 object SyncScheduler {
     private const val PERIODIC = "ha_sync_periodic"
-    private const val ON_DEMAND = "ha_sync_now"
+
+    /** One unique name for the on-demand chain; [SyncWorker.drainLock] is the
+     *  process-wide gate that also serializes it against the periodic pass. */
+    private const val DRAIN = "ha_sync_drain"
     private const val PULL_PERIODIC = "ha_pull_periodic"
     private const val PULL_ON_DEMAND = "ha_pull_now"
     private const val DOC_EVICTOR_PERIODIC = "ha_doc_evictor_periodic"
@@ -45,7 +51,7 @@ object SyncScheduler {
                 WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
             is PeriodicSyncAction.Schedule -> {
                 val request =
-                    PeriodicWorkRequestBuilder<SyncWorker>(action.intervalMinutes.toLong(), TimeUnit.MINUTES)
+                    PeriodicWorkRequestBuilder<PeriodicDrainTriggerWorker>(action.intervalMinutes.toLong(), TimeUnit.MINUTES)
                         .setConstraints(networkConstraint)
                         .build()
                 WorkManager
@@ -58,7 +64,7 @@ object SyncScheduler {
     fun syncNow(context: Context) {
         // KEEP: a "Sync now" tap does NOT cancel an in-flight sync (the running
         // pass continues; the tap is a no-op while one is already in progress).
-        enqueue<SyncWorker>(context, ON_DEMAND, ExistingWorkPolicy.KEEP)
+        enqueue<SyncWorker>(context, DRAIN, ExistingWorkPolicy.KEEP)
     }
 
     /** Chain another pass from the worker itself (more backlog / more history to
@@ -69,7 +75,7 @@ object SyncScheduler {
         context: Context,
         initialDelayMs: Long = 0L,
     ) {
-        enqueue<SyncWorker>(context, ON_DEMAND, ExistingWorkPolicy.APPEND_OR_REPLACE, initialDelayMs)
+        enqueue<SyncWorker>(context, DRAIN, ExistingWorkPolicy.APPEND_OR_REPLACE, initialDelayMs)
     }
 
     /** Phase G — schedule the periodic `/changes` pull (30 min, network-constrained).
@@ -129,5 +135,20 @@ object SyncScheduler {
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
         WorkManager.getInstance(context).enqueueUniqueWork(name, policy, request)
+    }
+}
+
+/**
+ * Periodic cadence trigger. It does not drain itself: it enqueues the one
+ * [SyncWorker] drain chain, so the periodic and on-demand passes share one
+ * unique work name and can never be scheduled concurrently.
+ */
+class PeriodicDrainTriggerWorker(
+    context: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        SyncScheduler.syncNow(applicationContext)
+        return Result.success()
     }
 }

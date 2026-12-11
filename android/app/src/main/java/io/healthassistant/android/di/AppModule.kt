@@ -65,7 +65,7 @@ val appModule: Module =
         single { UiPreferencesRepository(get()) }
         single { OnboardingPrefsRepository(get()) }
         single { DashboardPrefsRepository(get()) }
-        single<OutboxStore> { RoomOutboxStore(get<ObservationDatabase>().outboxDao()) }
+        single<OutboxStore> { RoomOutboxStore(get()) }
         single { MutationQueueProvider(get(), get()) }
 
         // Phase G — two-way incremental sync cursor store + the observable

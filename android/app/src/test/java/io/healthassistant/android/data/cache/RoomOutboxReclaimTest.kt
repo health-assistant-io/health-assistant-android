@@ -30,7 +30,7 @@ class RoomOutboxReclaimTest {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, ObservationDatabase::class.java).allowMainThreadQueries().build()
-        store = RoomOutboxStore(db.outboxDao())
+        store = RoomOutboxStore(db)
     }
 
     @After

@@ -129,8 +129,14 @@ User mutations go through `MutationQueue` rather than calling the bridge inline.
 document uploads (LARGE lane, exam-linked or standalone `POST /documents`) and
 destructive exam/document actions (online-only).** Every outbox row carries the
 target `connectionId`; the drain resolves that row's client, so a write queued for
-another patient is never sent with the previously active patient's credential.
-Every mutation gets a **client-generated UUID** as its outbox id
+another patient is never sent with the previously active patient's credential. A
+row with no `connectionId` predates the column and is dead-lettered
+`connection_unknown` rather than guessed. Grouped `/sync` batches are split per
+`connectionId`, so one request never mixes two patients. Claiming is one Room
+transaction, the periodic work only enqueues the same one-time drain chain, and a
+process-wide drain mutex serializes the passes — so two workers cannot claim or
+send the same row. Every mutation gets a **client-generated UUID**
+as its outbox id
 (the idempotency key); `create`/`update`/`delete` return a typed
 `MutationOutcome` and `status(id)` exposes the id, state and any conflict for the
 Sync screen.
@@ -138,9 +144,11 @@ Sync screen.
 **Pending rows survive a process restart.** The ViewModel's pending list is not
 the source of truth: on `init`, medications, allergies and examinations seed
 their "pending" rows from the outbox with a payload-free query
-(`OutboxStore.pendingPreviews(pathPrefix, limit)` → `PendingPreview(id, method,
-path, createdAt)`). Only the id and route are read — never the body/PHI — so a
-restarted app still shows that a create is queued. If the row drained while the
+(`OutboxStore.pendingPreviews(pathPrefix, limit, connectionId)` →
+`PendingPreview(id, method, path, createdAt)`). The connection id is part of the
+SQL predicate, so another patient's queued row is never even loaded. Only the id
+and route are read — never the body/PHI — so a restarted app still shows that a
+create is queued. If the row drained while the
 app was closed it is gone from the store and disappears on the first refresh;
 a row still PENDING stays visible.
 

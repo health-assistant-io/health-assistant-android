@@ -102,9 +102,16 @@ class DocumentUploadRepository(
         return DocumentUploadOutcome.Queued(id, filename.ifBlank { "upload.bin" })
     }
 
-    /** Cancel a queued upload and delete its staged bytes. */
-    suspend fun cancel(id: String) {
-        store.get(id)?.contentRef?.let(staging::delete)
+    /** Cancel a queued upload and delete its staged bytes. When
+     *  [connectionId] is set, a row belonging to another patient is left
+     *  untouched. */
+    suspend fun cancel(
+        id: String,
+        connectionId: String? = null,
+    ) {
+        val item = store.get(id) ?: return
+        if (connectionId != null && item.connectionId != connectionId) return
+        item.contentRef?.let(staging::delete)
         store.cancel(id)
     }
 

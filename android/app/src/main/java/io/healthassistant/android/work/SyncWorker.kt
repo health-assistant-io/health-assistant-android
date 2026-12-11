@@ -34,6 +34,8 @@ import io.healthassistant.shared.sync.OutboxStore
 import io.healthassistant.shared.sync.SyncCoordinator
 import io.healthassistant.shared.sync.SyncItems
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.koin.core.Koin
 import org.koin.core.context.GlobalContext
 
@@ -62,7 +64,9 @@ class SyncWorker(
     context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = drainLock.withLock { drainOnce() }
+
+    private suspend fun drainOnce(): Result {
         val credentialStore = CredentialStore(applicationContext)
         val credential =
             credentialStore.load()
@@ -91,9 +95,9 @@ class SyncWorker(
                 integrationId = credential.integrationId,
                 apiSecret = credential.apiSecret,
             )
-        val pipeline = HealthSyncPipeline(outbox)
+        val pipeline = HealthSyncPipeline(outbox, credential.integrationId)
         val stagedUploads = LargeDocumentFiles(EncryptedStagedFileStore(applicationContext))
-        val scopedSender = ConnectionScopedSender(credentialStore, client, credential.integrationId)
+        val scopedSender = ConnectionScopedSender(credentialStore::loadAll, client, credential.integrationId)
 
         val settings = settingsRepo?.current()
         val sources = registry?.syncEnabled(settings ?: SyncSettings()).orEmpty()
@@ -333,6 +337,10 @@ class SyncWorker(
         const val DRAIN_BUDGET_MS = 300_000L // 5 min — one pass drains heavily before chaining
         const val READ_BUDGET_MS = 15_000L // walk empty read windows for up to 15s within one pass
         const val READ_RESUME_THRESHOLD = 1_000 // don't read more while the backlog exceeds this
+
+        /** Serializes periodic and on-demand passes in-process; the outbox
+         *  claim is also one SQL transaction, so a row is claimed once. */
+        val drainLock = Mutex()
     }
 }
 

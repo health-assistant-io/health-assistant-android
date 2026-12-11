@@ -595,6 +595,7 @@ fun ExaminationDetailRoute(
     onOpenInBrowser: () -> Unit,
     onPreviewImage: (docId: String, filename: String?) -> Unit,
 ) {
+    SecureDocumentScreen()
     val context = LocalContext.current
     val db: ObservationDatabase = koinInject()
     val byteStore: DocumentByteStore = koinInject()
@@ -683,6 +684,7 @@ fun DocumentPreviewRoute(
     filename: String?,
     onBack: () -> Unit,
 ) {
+    SecureDocumentScreen()
     val context = LocalContext.current
     val db: ObservationDatabase = koinInject()
     val byteStore: DocumentByteStore = koinInject()

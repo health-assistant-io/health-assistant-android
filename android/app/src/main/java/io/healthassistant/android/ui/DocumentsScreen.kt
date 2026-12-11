@@ -74,6 +74,7 @@ fun DocumentsRoute(
     onPreviewImage: (docId: String, filename: String?) -> Unit,
     onConnectionChanged: () -> Unit = {},
 ) {
+    SecureDocumentScreen()
     val context = androidx.compose.ui.platform.LocalContext.current
     val db: ObservationDatabase = koinInject()
     val byteStore: DocumentByteStore = koinInject()
@@ -93,6 +94,7 @@ fun DocumentsRoute(
         }
     val vm: DocumentsViewModel =
         viewModel(
+            key = "documents-${client.integrationId}",
             factory =
                 DocumentsViewModel.factory(
                     docRepo = docRepo,

@@ -1,5 +1,7 @@
 package io.healthassistant.android.data
 
+import androidx.room.withTransaction
+import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.data.cache.OutboxDao
 import io.healthassistant.android.data.cache.toEntity
 import io.healthassistant.android.data.cache.toItem
@@ -16,9 +18,8 @@ import io.healthassistant.shared.sync.PendingPreview
  * the exact same op semantics so the shared [io.healthassistant.shared.sync.SyncCoordinator]
  * drains identically:
  *
- * - `claim` flips PENDING → IN_FLIGHT inside the read (a transaction-wrapped
- *   variant lives in the DAO; here the candidates are read, then bulk-statused,
- *   which is atomic enough for a single-writer drain).
+ * - `claim` runs the candidate read + PENDING → IN_FLIGHT flip in ONE Room
+ *   transaction, so two workers racing the same row cannot both win it.
  * - `markRetry` advances `attempts` + backoff; `markDead`/`revive` flip state;
  *   `pendingCount`/`deadLetters` back the Sync screen.
  *
@@ -26,8 +27,10 @@ import io.healthassistant.shared.sync.PendingPreview
  * runs before this store is handed to the sync engine.
  */
 class RoomOutboxStore(
-    private val dao: OutboxDao,
+    private val db: ObservationDatabase,
 ) : OutboxStore {
+    private val dao: OutboxDao get() = db.outboxDao()
+
     override suspend fun enqueue(item: OutboxItem) = dao.upsert(item.toEntity())
 
     override suspend fun get(id: String): OutboxItem? = dao.get(id)?.toItem()
@@ -36,19 +39,20 @@ class RoomOutboxStore(
         lane: OutboxLane,
         limit: Int,
         now: Long,
-    ): List<OutboxItem> {
-        val candidates =
-            dao.claimCandidates(lane, OutboxStatus.PENDING, now, limit)
-        if (candidates.isEmpty()) return emptyList()
-        // Flip PENDING → IN_FLIGHT and write a claim lease so a later drain can
-        // reclaim an item stranded by a process death mid-send.
-        dao.markInFlight(
-            candidates.map { it.id },
-            OutboxStatus.IN_FLIGHT,
-            now + OutboxStore.IN_FLIGHT_LEASE_MS,
-        )
-        return candidates.map { it.copy(status = OutboxStatus.IN_FLIGHT).toItem() }
-    }
+    ): List<OutboxItem> =
+        db.withTransaction {
+            val candidates =
+                dao.claimCandidates(lane, OutboxStatus.PENDING, now, limit)
+            if (candidates.isEmpty()) {
+                emptyList()
+            } else {
+                val leaseUntil = now + OutboxStore.IN_FLIGHT_LEASE_MS
+                dao.markInFlight(candidates.map { it.id }, OutboxStatus.IN_FLIGHT, leaseUntil)
+                candidates.map {
+                    it.copy(status = OutboxStatus.IN_FLIGHT, nextAttemptAt = leaseUntil).toItem()
+                }
+            }
+        }
 
     override suspend fun reclaimInFlight(now: Long): Int = dao.reclaimInFlight(OutboxStatus.PENDING, OutboxStatus.IN_FLIGHT, now)
 
@@ -96,8 +100,9 @@ class RoomOutboxStore(
     override suspend fun pendingPreviews(
         pathPrefix: String,
         limit: Int,
+        connectionId: String?,
     ): List<PendingPreview> =
-        dao.pendingPreviews(OutboxStatus.PENDING, pathPrefix, limit).map {
+        dao.pendingPreviews(OutboxStatus.PENDING, pathPrefix, limit, connectionId).map {
             PendingPreview(it.id, it.method, it.path, it.createdAt)
         }
 

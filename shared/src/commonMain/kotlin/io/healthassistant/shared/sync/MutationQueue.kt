@@ -85,6 +85,8 @@ class MutationQueue(
     private val idGenerator: () -> String,
     private val clock: () -> Long,
     private val conflictCodes: Set<Int> = setOf(409, 412),
+    /** The patient this queue writes for; scopes pending previews. */
+    private val connectionId: String? = null,
 ) {
     /**
      * Queue a create (client-wins). The generated client UUID is passed to
@@ -183,7 +185,7 @@ class MutationQueue(
     suspend fun pending(
         pathPrefix: String,
         limit: Int = 50,
-    ): List<PendingPreview> = store.pendingPreviews(pathPrefix, limit)
+    ): List<PendingPreview> = store.pendingPreviews(pathPrefix, limit, connectionId)
 
     /** Payload-free DEAD_LETTER rows on [pathPrefix] so a refusal survives a
      *  process restart and stays visible instead of looking queued forever. */
@@ -204,6 +206,7 @@ class MutationQueue(
         payload = body,
         lane = OutboxLane.DEFAULT,
         createdAt = clock(),
+        connectionId = connectionId,
     )
 
     private fun OutboxItem.queued(kind: MutationKind) =

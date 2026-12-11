@@ -31,7 +31,8 @@ class MutationQueueTest {
         store: OutboxStore,
         sender: SyncSender,
         id: String = "client-uuid",
-    ) = MutationQueue(store, sender, idGenerator = { id }, clock = { 1234L })
+        connectionId: String? = null,
+    ) = MutationQueue(store, sender, idGenerator = { id }, clock = { 1234L }, connectionId = connectionId)
 
     @Test
     fun `create is queued in the default lane with the client UUID`() =
@@ -61,6 +62,16 @@ class MutationQueueTest {
             assertEquals(1234L, item.createdAt)
             assertTrue("body is stored byte-for-byte", item.payload.contentEquals(body))
             assertTrue("create must not hit the network inline", sender.calls.isEmpty())
+        }
+
+    @Test
+    fun `create stamps the queue connection on the outbox row`() =
+        runBlocking {
+            val store = InMemoryOutboxStore()
+
+            queue(store, FakeSender(), connectionId = "conn-a").create("/medications") { ByteArray(0) }
+
+            assertEquals("conn-a", store.get("client-uuid")?.connectionId)
         }
 
     @Test
@@ -183,6 +194,22 @@ class MutationQueueTest {
             assertEquals("POST", previews.first().method)
             assertEquals("/examinations", previews.first().path)
             assertEquals(10L, previews.first().createdAt)
+        }
+
+    @Test
+    fun `pending previews are scoped to the queue's connection`() =
+        runBlocking {
+            val store = InMemoryOutboxStore()
+            store.enqueue(
+                OutboxItem(id = "a", method = "POST", path = "/documents", connectionId = "conn-a", createdAt = 1L),
+            )
+            store.enqueue(
+                OutboxItem(id = "b", method = "POST", path = "/documents", connectionId = "conn-b", createdAt = 2L),
+            )
+
+            val forB = queue(store, FakeSender(), connectionId = "conn-b").pending("/documents")
+
+            assertEquals(listOf("b"), forB.map { it.id })
         }
 
     @Test

@@ -22,6 +22,7 @@ class MutationQueueProvider(
             sender = BridgeSyncSender(client),
             idGenerator = { UUID.randomUUID().toString() },
             clock = { System.currentTimeMillis() },
+            connectionId = client.integrationId,
         )
 
     fun documentUploads(context: Context): DocumentUploadQueue =
