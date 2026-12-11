@@ -132,6 +132,7 @@
     <!-- ============================================================ -->
     <string name="onboarding_title">Connect</string>
     <string name="onboarding_connection_failed">Connection failed</string>
+    <string name="revocation_access_removed">Access to this record was removed on the server. Cached data was deleted from this device.</string>
     <string name="onboarding_heading">Connect to Health Assistant</string>
     <string name="onboarding_subtitle">Scan the QR code on your server\'s bridge-instance screen, or paste the connection code.</string>
     <string name="onboarding_reassurance">Your data stays on your own server — it\'s never sent anywhere else.</string>

@@ -2,9 +2,13 @@ package io.healthassistant.android.work
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import io.healthassistant.android.data.AccessRevocationController
+import io.healthassistant.android.data.AccessRevokedPush
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.data.PushDeviceStore
@@ -12,8 +16,10 @@ import io.healthassistant.android.notifications.NotificationCategory
 import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.bridge.BridgeException
+import io.healthassistant.shared.onboarding.ConnectionCredential
 import io.healthassistant.shared.push.PushHandshake
 import kotlinx.datetime.TimeZone
+import org.koin.core.context.GlobalContext
 import org.unifiedpush.android.connector.MessagingReceiver
 import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
@@ -66,7 +72,58 @@ class MobilePushReceiver : MessagingReceiver() {
             kotlinx.coroutines.runBlocking { confirmWithBridge(context, challenge) }
             return
         }
+
+        val credentialStore = CredentialStore(context)
+        val credential =
+            credentialStore.load()
+                ?: run {
+                    Log.i(TAG, "no active connection; push ignored")
+                    return
+                }
+
+        if (AccessRevokedPush.isProbeHint(text)) {
+            val reportedId = AccessRevokedPush.reportedConnectionId(text)
+            val target =
+                reportedId?.let { id -> credentialStore.loadAll().firstOrNull { it.integrationId == id } }
+                    ?: if (reportedId == null) credential else null
+            if (target != null) {
+                if (isOnline(context)) {
+                    kotlinx.coroutines.runBlocking {
+                        runCatching { probeHint(target) }
+                            .onFailure { Log.w(TAG, "revocation probe will retry: ${it.javaClass.simpleName}") }
+                    }
+                } else {
+                    AccessRevocationProbeWorker.enqueue(context, target.integrationId)
+                }
+            }
+        }
+
+        if (CredentialStore(context).load() == null) {
+            Log.i(TAG, "connection purged; notification not posted")
+            return
+        }
         PushNotifications.postFromEnvelope(context, text)
+    }
+
+    private suspend fun probeHint(credential: ConnectionCredential) {
+        val controller = GlobalContext.getOrNull()?.get<AccessRevocationController>() ?: return
+        val client =
+            BridgeClient(
+                baseUrl = credential.baseUrl,
+                integrationId = credential.integrationId,
+                apiSecret = credential.apiSecret,
+            )
+        try {
+            controller.probeHint(credential, client)
+        } finally {
+            client.close()
+        }
+    }
+
+    private fun isOnline(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = cm.activeNetwork ?: return false
+        return cm.getNetworkCapabilities(network)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     }
 
     override fun onUnregistered(

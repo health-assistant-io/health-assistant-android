@@ -13,6 +13,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import io.healthassistant.android.data.AppLockManager
+import io.healthassistant.android.data.DocumentOpener
 import io.healthassistant.android.settings.UiPreferences
 import io.healthassistant.android.settings.UiPreferencesRepository
 import io.healthassistant.android.ui.AppLockRoute
@@ -59,7 +60,10 @@ class MainActivity : AppCompatActivity() {
         val observer =
             LifecycleEventObserver { _: LifecycleOwner, event: Lifecycle.Event ->
                 when (event) {
-                    Lifecycle.Event.ON_STOP -> lock.onBackgrounded()
+                    Lifecycle.Event.ON_STOP -> {
+                        lock.onBackgrounded()
+                        DocumentOpener.purgeViewerCopies(this@MainActivity)
+                    }
                     Lifecycle.Event.ON_START -> lock.onForeground()
                     else -> Unit
                 }

@@ -40,6 +40,9 @@ object DocumentOpener {
     private const val ACTION_VIEWER_CHOSEN = "io.healthassistant.android.VIEWER_CHOSEN"
     private const val EXTRA_MIME = "mime"
 
+    /** Viewer copies are transient: five minutes after the last open. */
+    const val VIEWER_TTL_MS = 5L * 60L * 1000L
+
     /** Write [bytes] to the documents cache + return the cache file. */
     fun cacheBytes(
         context: Context,
@@ -47,18 +50,51 @@ object DocumentOpener {
         bytes: ByteArray,
         filename: String?,
     ): File {
+        purgeExpired(context)
         val dir = File(context.cacheDir, CACHE_DIR).apply { mkdirs() }
         val file = File(dir, cacheFileName(docId, filename))
         file.writeBytes(bytes)
+        file.setLastModified(System.currentTimeMillis())
         return file
     }
 
-    /** The viewer-cache filename for [docId], shared with the purge path so a
-     *  disconnect can delete exactly this connection's copies. */
+    /** Drop viewer copies older than [ttlMs] (checked on every open/write). */
+    fun purgeExpired(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+        ttlMs: Long = VIEWER_TTL_MS,
+    ) {
+        val dir = File(context.applicationContext.cacheDir, CACHE_DIR)
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && nowMs - file.lastModified() > ttlMs) file.delete()
+        }
+    }
+
+    /** Drop every viewer copy (app background, screen lock, app lock). */
+    fun purgeViewerCopies(context: Context) {
+        File(context.applicationContext.cacheDir, CACHE_DIR).listFiles()?.forEach { it.delete() }
+    }
+
+    /** Every viewer copy is keyed by document id, so two patients' same-named
+     *  `scan.pdf` never overwrite each other and a rename cannot defeat a purge. */
+    fun viewerPrefix(docId: String): String = "${sanitizeId(docId)}__"
+
     fun cacheFileName(
         docId: String,
         filename: String?,
-    ): String = sanitizeFilename(filename) ?: "$docId.bin"
+    ): String = viewerPrefix(docId) + (sanitizeFilename(filename) ?: "document.bin")
+
+    /** Delete every viewer copy of [docId] (prefix purge, not a filename match). */
+    fun purgeDocumentCopies(
+        context: Context,
+        docId: String,
+    ) {
+        val prefix = viewerPrefix(docId)
+        File(context.applicationContext.cacheDir, CACHE_DIR)
+            .listFiles()
+            ?.filter { it.isFile && it.name.startsWith(prefix) }
+            ?.forEach { it.delete() }
+    }
 
     /**
      * Launch a document viewer for [file]. This is the single entry point —
@@ -74,6 +110,7 @@ object DocumentOpener {
         file: File,
         contentType: String?,
     ): LaunchResult {
+        purgeExpired(context)
         val mime = contentType ?: guessContentType(file.name) ?: "*/*"
         val baseIntent = buildBaseIntent(context, file, mime) ?: return LaunchResult.NoViewer
 
@@ -244,6 +281,13 @@ object DocumentOpener {
         if (base.isEmpty()) return null
         return base.map { c -> if (c.isLetterOrDigit() || c in ".-_ ") c else '_' }.joinToString("").take(120)
     }
+
+    private fun sanitizeId(id: String): String =
+        id
+            .map { c -> if (c.isLetterOrDigit() || c in "-_") c else '_' }
+            .joinToString("")
+            .take(80)
+            .ifEmpty { "document" }
 
     /** Result of a [launch] call. */
     sealed interface LaunchResult {

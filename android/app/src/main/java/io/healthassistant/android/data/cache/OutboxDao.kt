@@ -103,6 +103,12 @@ interface OutboxDao {
     @Query("DELETE FROM outbox")
     suspend fun clear()
 
+    @Query("SELECT * FROM outbox WHERE connection_id = :connectionId")
+    suspend fun forConnection(connectionId: String): List<OutboxEntity>
+
+    @Query("DELETE FROM outbox WHERE connection_id = :connectionId")
+    suspend fun deleteForConnection(connectionId: String): Int
+
     @Query("SELECT COUNT(*) FROM outbox WHERE lane = :lane AND status = :status")
     suspend fun count(
         lane: OutboxLane,

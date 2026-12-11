@@ -60,4 +60,7 @@ interface MedicationSupplyDao {
         medicationId: String,
         notifiedAtMs: Long,
     )
+
+    @Query("DELETE FROM medication_supply WHERE connectionId = :connectionId")
+    suspend fun clearAll(connectionId: String)
 }

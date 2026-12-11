@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import io.healthassistant.android.data.cache.FileDocumentByteStore
 import io.healthassistant.android.data.cache.ObservationDatabase
+import io.healthassistant.android.data.cache.PlainDocumentFileCodec
 import io.healthassistant.android.data.cache.RoomCaches
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.data.ExaminationSummary
@@ -46,7 +47,7 @@ class DataStorageViewModelTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, ObservationDatabase::class.java).allowMainThreadQueries().build()
         caches = RoomCaches(db, CONN)
-        byteStore = FileDocumentByteStore(context)
+        byteStore = FileDocumentByteStore(context, PlainDocumentFileCodec())
     }
 
     @After
