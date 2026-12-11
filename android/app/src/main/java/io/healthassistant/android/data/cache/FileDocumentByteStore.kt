@@ -53,14 +53,16 @@ class EncryptedDocumentFileCodec(
  * leaves a torn file; LRU order is the file's last-modified time, refreshed on
  * every write.
  *
- * A plaintext file left by an older install is migrated on first read (read,
- * re-encrypt, atomically replace). If migration fails the plaintext copy is
- * deleted and the read returns null, so unencrypted PHI never stays at rest.
+ * Encrypted files live under `.enc`; a `.bin` file left by an older install is
+ * plaintext and is migrated on first read (read, re-encrypt, atomically
+ * replace, delete the plaintext). A `.enc` that fails to decrypt is fail-closed:
+ * it is never re-encrypted (a transient decrypt failure must not corrupt it),
+ * and losing the Keystore key makes those bytes unrecoverable — the app deletes
+ * them and re-downloads instead.
  *
- * The filename is the document id (a server UUID) with an `.bin` suffix —
- * never user input, so no traversal risk; [open] consumers read via
- * FileProvider which needs a recognizable name, so the caller copies/renames
- * when handing off to a viewer.
+ * The filename is the document id (a server UUID), never user input, so no
+ * traversal risk; [open] consumers read via FileProvider which needs a
+ * recognizable name, so the caller copies/renames when handing off to a viewer.
  */
 class FileDocumentByteStore(
     context: Context,
@@ -69,16 +71,21 @@ class FileDocumentByteStore(
     private val dir: File = File(context.applicationContext.filesDir, DIR_NAME)
 
     override fun read(docId: String): ByteArray? {
-        val file = fileFor(docId)
-        if (!file.isFile) return null
-        runCatching { codec.read(file) }.getOrNull()?.let { return it }
-        val legacy = runCatching { file.readBytes() }.getOrNull() ?: return null
+        val encrypted = fileFor(docId)
+        if (encrypted.isFile) {
+            return runCatching { codec.read(encrypted) }.getOrNull()
+        }
+        val legacy = legacyFileFor(docId)
+        if (!legacy.isFile) return null
+        val bytes = runCatching { legacy.readBytes() }.getOrNull() ?: return null
         return runCatching {
-            write(docId, legacy)
-            require(fileFor(docId).isFile && codec.read(fileFor(docId)).contentEquals(legacy))
-            legacy
+            write(docId, bytes)
+            require(encrypted.isFile && codec.read(encrypted).contentEquals(bytes))
+            legacy.delete()
+            bytes
         }.getOrElse {
-            file.delete()
+            encrypted.delete()
+            legacy.delete()
             null
         }
     }
@@ -104,6 +111,7 @@ class FileDocumentByteStore(
 
     override fun delete(docId: String) {
         fileFor(docId).delete()
+        legacyFileFor(docId).delete()
     }
 
     override fun totalBytes(): Long = listFiles().sumOf { it.length() }
@@ -124,17 +132,25 @@ class FileDocumentByteStore(
         listFiles().forEach { it.delete() }
     }
 
-    /** The backing file for [docId] — for FileProvider-based viewer launch. */
-    fun fileFor(docId: String): File = File(dir, "${sanitize(docId)}.bin")
+    /** The encrypted backing file for [docId]. */
+    fun fileFor(docId: String): File = File(dir, "${sanitize(docId)}$ENCRYPTED_SUFFIX")
 
-    private fun listFiles(): List<File> = dir.listFiles()?.filter { it.isFile && !it.name.endsWith(TMP_SUFFIX) } ?: emptyList()
+    /** A pre-encryption plaintext file; read once and migrated, then deleted. */
+    internal fun legacyFileFor(docId: String): File = File(dir, "${sanitize(docId)}.bin")
 
-    private fun docIdOf(file: File): String = file.name.removeSuffix(".bin")
+    private fun listFiles(): List<File> =
+        dir
+            .listFiles()
+            ?.filter { it.isFile && (it.name.endsWith(ENCRYPTED_SUFFIX) || it.name.endsWith(".bin")) }
+            ?: emptyList()
+
+    private fun docIdOf(file: File): String = file.name.removeSuffix(ENCRYPTED_SUFFIX).removeSuffix(".bin")
 
     private fun sanitize(id: String): String = id.map { c -> if (c.isLetterOrDigit() || c in "-_") c else '_' }.joinToString("").take(80)
 
     private companion object {
         const val DIR_NAME = "ha_docs"
+        const val ENCRYPTED_SUFFIX = ".enc"
         const val TMP_SUFFIX = ".tmp"
     }
 }

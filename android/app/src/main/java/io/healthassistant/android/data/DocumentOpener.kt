@@ -75,12 +75,26 @@ object DocumentOpener {
         File(context.applicationContext.cacheDir, CACHE_DIR).listFiles()?.forEach { it.delete() }
     }
 
-    /** The viewer-cache filename for [docId], shared with the purge path so a
-     *  disconnect can delete exactly this connection's copies. */
+    /** Every viewer copy is keyed by document id, so two patients' same-named
+     *  `scan.pdf` never overwrite each other and a rename cannot defeat a purge. */
+    fun viewerPrefix(docId: String): String = "${sanitizeId(docId)}__"
+
     fun cacheFileName(
         docId: String,
         filename: String?,
-    ): String = sanitizeFilename(filename) ?: "$docId.bin"
+    ): String = viewerPrefix(docId) + (sanitizeFilename(filename) ?: "document.bin")
+
+    /** Delete every viewer copy of [docId] (prefix purge, not a filename match). */
+    fun purgeDocumentCopies(
+        context: Context,
+        docId: String,
+    ) {
+        val prefix = viewerPrefix(docId)
+        File(context.applicationContext.cacheDir, CACHE_DIR)
+            .listFiles()
+            ?.filter { it.isFile && it.name.startsWith(prefix) }
+            ?.forEach { it.delete() }
+    }
 
     /**
      * Launch a document viewer for [file]. This is the single entry point —
@@ -267,6 +281,13 @@ object DocumentOpener {
         if (base.isEmpty()) return null
         return base.map { c -> if (c.isLetterOrDigit() || c in ".-_ ") c else '_' }.joinToString("").take(120)
     }
+
+    private fun sanitizeId(id: String): String =
+        id
+            .map { c -> if (c.isLetterOrDigit() || c in "-_") c else '_' }
+            .joinToString("")
+            .take(80)
+            .ifEmpty { "document" }
 
     /** Result of a [launch] call. */
     sealed interface LaunchResult {

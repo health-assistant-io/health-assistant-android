@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,5 +26,22 @@ class DocumentByteStoreEncryptionTest {
         val raw = store.fileFor("doc-1").readBytes().decodeToString()
         assertFalse("the plaintext must not be readable at rest", raw.contains("PDF-PHI-marker"))
         assertTrue("the file is sealed", raw.startsWith("SEALED:"))
+    }
+
+    @Test
+    fun `a transient decrypt failure is fail-closed and never re-encrypts ciphertext`() {
+        val store = FileDocumentByteStore(context, SealedDocumentFileCodec())
+        val corrupted = "not-valid-ciphertext".encodeToByteArray()
+        store.fileFor("broken").apply {
+            parentFile?.mkdirs()
+            writeBytes(corrupted)
+        }
+
+        assertNull(store.read("broken"))
+        assertArrayEquals(
+            "ciphertext is left untouched for a later retry",
+            corrupted,
+            store.fileFor("broken").readBytes(),
+        )
     }
 }

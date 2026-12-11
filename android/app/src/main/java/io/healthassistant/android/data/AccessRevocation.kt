@@ -19,20 +19,29 @@ data class AccessRevokedEvent(
 /**
  * The single revocation path for a bridge connection: mark it revoked, erase
  * all its on-device data through [ConnectionPurger], and only then remove the
- * credential. A 401/403 from any client (the sync sender reports the row's
- * connection id) and the core `access_revoked` push both land here. Idempotent,
- * so an interrupted purge can be retried.
+ * credential. A destructive purge is only ever decided by an authenticated
+ * **401** response — never by a 403 (not permitted, not revocation) and never
+ * by an unauthenticated push. Idempotent, so an interrupted purge can be
+ * retried by [sweepPending] at startup.
  */
 class AccessRevocationController(
     private val markRevoked: (String) -> Unit,
     private val purge: suspend (String) -> Unit,
     private val removeCredential: (String) -> Unit,
+    private val revokedIds: () -> Set<String> = { emptySet() },
 ) {
     private val mutex = Mutex()
     private val purged = mutableSetOf<String>()
 
     private val _revoked = MutableStateFlow<AccessRevokedEvent?>(null)
     val revoked: StateFlow<AccessRevokedEvent?> = _revoked.asStateFlow()
+
+    /** Re-runs every purge interrupted after the durable mark. */
+    suspend fun sweepPending() {
+        revokedIds().forEach { connectionId ->
+            runCatching { revoke(connectionId) }
+        }
+    }
 
     suspend fun revoke(connectionId: String) {
         mutex.withLock {
@@ -49,39 +58,52 @@ class AccessRevocationController(
         }
     }
 
-    /** Returns true when [status] is a revocation signal and the purge started. */
+    /** Returns true only for 401; 403 is "not permitted", not a revocation. */
     suspend fun revokeOnHttpStatus(
         connectionId: String?,
         status: Int,
     ): Boolean {
-        if (connectionId == null || status != 401 && status != 403) return false
+        if (connectionId == null || status != 401) return false
         revoke(connectionId)
         return true
     }
 
-    /** Returns true when [error] is a 401/403 [BridgeException]. */
+    /** Returns true only when [error] is a 401 [BridgeException]. */
     suspend fun revokeOnBridgeFailure(
         connectionId: String?,
         error: Throwable,
     ): Boolean = revokeOnHttpStatus(connectionId, (error as? BridgeException)?.statusCode ?: -1)
 
     /**
-     * Signed probe of a connection that currently looks healthy. A 401/403
-     * here means the credential was revoked server-side while the app kept the
-     * old cache; every other failure is ignored (offline is not revocation).
+     * The only path from a push hint to a purge: a signed read of this exact
+     * credential. A 401 confirms revocation; 403 and every transport failure
+     * leave the data untouched.
      */
-    suspend fun checkActive(
+    suspend fun probeHint(
         credential: ConnectionCredential,
         client: BridgeClient,
-    ) {
+    ): Boolean =
         try {
             client.requestText("GET", "/notifications/unread-count")
+            false
         } catch (e: BridgeException) {
             revokeOnBridgeFailure(credential.integrationId, e)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            false
         }
+
+    /**
+     * Signed probe of a connection that currently looks healthy. A 401 here
+     * means the credential was revoked server-side while the app kept the old
+     * cache; every other failure is ignored (offline is not revocation).
+     */
+    suspend fun checkActive(
+        credential: ConnectionCredential,
+        client: BridgeClient,
+    ) {
+        probeHint(credential, client)
     }
 
     /** The UI has shown the one clear notice; a later revocation can be shown. */
@@ -91,28 +113,27 @@ class AccessRevocationController(
 }
 
 /**
- * The core `access_revoked` push contract: a `SECURITY_EVENT` notification with
- * the fixed, non-PHI body "Access to your record changed" and payload code
- * `access_revoked`. The reported connection id is read from the payload when
- * present, otherwise the push belongs to the active connection.
+ * The core access-revocation push is a **hint only**. It must carry
+ * `purge == true`; the app never purges from the payload. The hint names a
+ * connection to probe (payload/connection id, or the active credential when
+ * absent); only a signed 401 from that credential can start the purge.
  */
 object AccessRevokedPush {
     const val CODE = "access_revoked"
     const val BODY = "Access to your record changed"
     const val TYPE = "SECURITY_EVENT"
 
-    fun isAccessRevoked(rawJson: String): Boolean {
+    fun isProbeHint(rawJson: String): Boolean {
         val envelope = runCatching { JSONObject(rawJson) }.getOrNull() ?: return false
         val payload = envelope.optJSONObject("payload")
+        if (!purgeRequested(envelope, payload)) return false
         if (payload?.optString("code") == CODE || envelope.optString("code") == CODE) return true
         return envelope.optString("type").equals(TYPE, ignoreCase = true) &&
             (envelope.optString("body") == BODY || payload?.optString("body") == BODY)
     }
 
-    fun reportedConnectionId(
-        rawJson: String,
-        activeConnectionId: String?,
-    ): String? {
+    /** The connection id to probe. Never a purge target by itself. */
+    fun reportedConnectionId(rawJson: String): String? {
         val envelope = runCatching { JSONObject(rawJson) }.getOrNull() ?: return null
         val payload = envelope.optJSONObject("payload")
         return sequenceOf(
@@ -124,18 +145,11 @@ object AccessRevokedPush {
             envelope.optString("connectionId"),
             envelope.optString("integration_id"),
             envelope.optString("integrationId"),
-        ).firstOrNull { !it.isNullOrBlank() } ?: activeConnectionId
+        ).firstOrNull { !it.isNullOrBlank() }
     }
 
-    /** Purges the reported connection before the receiver returns. */
-    suspend fun handle(
-        rawJson: String,
-        activeConnectionId: String?,
-        controller: AccessRevocationController,
-    ): Boolean {
-        if (!isAccessRevoked(rawJson)) return false
-        val connectionId = reportedConnectionId(rawJson, activeConnectionId) ?: return false
-        controller.revoke(connectionId)
-        return true
-    }
+    private fun purgeRequested(
+        envelope: JSONObject,
+        payload: JSONObject?,
+    ): Boolean = payload?.optBoolean("purge", false) == true || envelope.optBoolean("purge", false)
 }

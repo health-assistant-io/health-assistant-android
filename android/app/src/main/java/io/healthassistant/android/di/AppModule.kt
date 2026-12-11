@@ -6,6 +6,7 @@ import io.healthassistant.android.alerts.AlertEngineHost
 import io.healthassistant.android.alerts.AlertRulesRepository
 import io.healthassistant.android.alerts.AndroidAlertNotifier
 import io.healthassistant.android.data.AccessRevocationController
+import io.healthassistant.android.data.AndroidConnectionPurgeSideEffects
 import io.healthassistant.android.data.AndroidTimelineCache
 import io.healthassistant.android.data.AppLockManager
 import io.healthassistant.android.data.CapabilitySyncState
@@ -136,6 +137,7 @@ val appModule: Module =
                 get<DocumentByteStore>(),
                 get<StagedFileStore>(),
                 AndroidTimelineCache.store(get()),
+                AndroidConnectionPurgeSideEffects(get()),
             )
         }
         single {
@@ -143,6 +145,7 @@ val appModule: Module =
                 markRevoked = get<CredentialStore>()::markRevoked,
                 purge = get<ConnectionPurger>()::purge,
                 removeCredential = get<CredentialStore>()::remove,
+                revokedIds = get<CredentialStore>()::revokedIds,
             )
         }
 

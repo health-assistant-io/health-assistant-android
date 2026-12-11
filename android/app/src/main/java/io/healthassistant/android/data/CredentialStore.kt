@@ -125,6 +125,9 @@ class CredentialStore(
 
     fun isRevoked(integrationId: String): Boolean = integrationId in revokedIds()
 
+    /** Durable mark list, swept at startup for interrupted purges. */
+    fun revokedIds(): Set<String> = prefs.getStringSet(KEY_REVOKED, emptySet())?.toSet() ?: emptySet()
+
     fun remove(integrationId: String) {
         val remaining = loadAll().filterNot { it.integrationId == integrationId }
         val ed = prefs.edit().putString(KEY_LIST, encode(remaining))
@@ -149,8 +152,6 @@ class CredentialStore(
         } catch (e: Exception) {
             JSONObject()
         }
-
-    private fun revokedIds(): Set<String> = prefs.getStringSet(KEY_REVOKED, emptySet())?.toSet() ?: emptySet()
 
     private fun encode(list: List<ConnectionCredential>): String {
         val arr = JSONArray()

@@ -3,6 +3,7 @@ package io.healthassistant.android.data
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +27,18 @@ class ViewerCachePurgeTest {
 
         assertFalse("an old viewer copy is gone", expired.exists())
         assertTrue("a fresh viewer copy survives", fresh.exists())
+    }
+
+    @Test
+    fun `same filename for two documents gets distinct keyed copies and a prefix purge`() {
+        val a = DocumentOpener.cacheBytes(context, "doc-a", "a".encodeToByteArray(), "scan.pdf")
+        val b = DocumentOpener.cacheBytes(context, "doc-b", "b".encodeToByteArray(), "scan.pdf")
+        assertNotEquals("same filename must not collide", a.name, b.name)
+
+        DocumentOpener.purgeDocumentCopies(context, "doc-a")
+
+        assertFalse(a.exists())
+        assertTrue("the other document's copy survives", b.exists())
     }
 
     @Test

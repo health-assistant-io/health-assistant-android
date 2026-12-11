@@ -3,6 +3,7 @@ package io.healthassistant.android
 import android.app.Application
 import android.os.StrictMode
 import io.healthassistant.android.BuildConfig
+import io.healthassistant.android.data.AccessRevocationController
 import io.healthassistant.android.data.AppLockManager
 import io.healthassistant.android.data.DatabaseMigrator
 import io.healthassistant.android.data.cache.ObservationDatabase
@@ -67,6 +68,9 @@ class HAApplication : Application() {
                 get<ObservationDatabase>().outboxDao()
             }
         }
+        // A revoked connection is marked durably before its purge; re-run any
+        // purge interrupted by a crash before any screen reads the cache.
+        runBlocking { get<AccessRevocationController>().sweepPending() }
         appLockManager = get()
         runBlocking { SyncScheduler.schedulePeriodic(this@HAApplication) }
         SyncScheduler.schedulePullPeriodic(this)

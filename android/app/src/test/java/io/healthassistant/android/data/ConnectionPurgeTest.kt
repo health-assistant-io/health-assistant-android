@@ -43,6 +43,7 @@ class ConnectionPurgeTest {
     private lateinit var byteStore: FileDocumentByteStore
     private val staged = FakeStagedFileStore()
     private val timeline = FakeTimelineCache()
+    private val sideEffects = FakeSideEffects()
 
     @Before
     fun setUp() {
@@ -66,12 +67,12 @@ class ConnectionPurgeTest {
             seed("conn-b", "b")
             byteStore.write("doc-a", "a-bytes".encodeToByteArray())
             byteStore.write("doc-b", "b-bytes".encodeToByteArray())
-            val viewerA = DocumentOpener.cacheBytes(context, "doc-a", ByteArray(1), "a.pdf")
-            val viewerB = DocumentOpener.cacheBytes(context, "doc-b", ByteArray(1), "b.pdf")
+            val viewerA = DocumentOpener.cacheBytes(context, "doc-a", ByteArray(1), "scan.pdf")
+            val viewerB = DocumentOpener.cacheBytes(context, "doc-b", ByteArray(1), "scan.pdf")
             timeline.saved += "conn-a"
             timeline.saved += "conn-b"
 
-            ConnectionPurger(context, db, byteStore, staged, timeline).purge("conn-b")
+            ConnectionPurger(context, db, byteStore, staged, timeline, sideEffects).purge("conn-b")
 
             assertEquals(1, db.cacheDao().rowCount("conn-a"))
             assertEquals(0, db.cacheDao().rowCount("conn-b"))
@@ -109,6 +110,9 @@ class ConnectionPurgeTest {
             assertTrue("A's viewer copy survives", viewerA.exists())
             assertTrue("B's timeline snapshot is gone", "conn-b" !in timeline.saved)
             assertTrue("A's timeline snapshot survives", "conn-a" in timeline.saved)
+            assertTrue("the plaintext reminder cache is cleared", sideEffects.reminderCleared)
+            assertTrue("posted notifications are cancelled", sideEffects.notificationsCancelled)
+            assertTrue("the push registration is cleared", sideEffects.pushCleared)
         }
 
     private suspend fun seed(
@@ -377,6 +381,24 @@ class ConnectionPurgeTest {
 
         override fun delete(contentRef: String) {
             files.remove(contentRef)
+        }
+    }
+
+    private class FakeSideEffects : ConnectionPurgeSideEffects {
+        var reminderCleared = false
+        var pushCleared = false
+        var notificationsCancelled = false
+
+        override suspend fun clearReminderCache() {
+            reminderCleared = true
+        }
+
+        override suspend fun clearPushRegistration() {
+            pushCleared = true
+        }
+
+        override fun cancelNotifications() {
+            notificationsCancelled = true
         }
     }
 

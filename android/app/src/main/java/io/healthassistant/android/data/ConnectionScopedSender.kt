@@ -48,7 +48,7 @@ class ConnectionScopedSender(
     }
 }
 
-/** Reports a 401/403 from a row's own client before the sender returns it. */
+/** Reports a 401 (revocation) from a row's own client; 403 is not data loss. */
 internal class RevocationReportingSender(
     private val connectionId: String,
     private val delegate: SyncSender,
@@ -60,7 +60,7 @@ internal class RevocationReportingSender(
         body: ByteArray,
     ): SendResult {
         val result = delegate.send(method, path, body)
-        if (result is SendResult.Permanent && result.statusCode in setOf(401, 403)) {
+        if (result is SendResult.Permanent && result.statusCode == 401) {
             onUnauthorized(connectionId)
         }
         return result

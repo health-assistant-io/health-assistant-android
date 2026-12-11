@@ -18,13 +18,15 @@ class PlaintextMigrationTest {
     fun `first read migrates a plaintext file and leaves only ciphertext`() {
         val store = FileDocumentByteStore(context, SealedDocumentFileCodec())
         val legacyBytes = "legacy-plaintext-PHI".encodeToByteArray()
-        store.fileFor("legacy").apply {
+        val legacy = store.legacyFileFor("legacy")
+        legacy.apply {
             parentFile?.mkdirs()
             writeBytes(legacyBytes)
         }
 
         assertArrayEquals(legacyBytes, store.read("legacy"))
         assertArrayEquals("a second read uses the encrypted copy", legacyBytes, store.read("legacy"))
+        assertFalse("the plaintext file is deleted", legacy.exists())
         val raw = store.fileFor("legacy").readBytes().decodeToString()
         assertFalse(raw.contains("legacy-plaintext-PHI"))
         assertTrue(raw.startsWith("SEALED:"))

@@ -112,6 +112,11 @@ class MedicationReminderRepository(
         store.edit { it[CACHED_SCHEDULES] = ReminderCache.encode(doses) }
     }
 
+    /** Drop the plaintext medication-name cache on a connection purge. */
+    suspend fun clearCachedSchedules() {
+        store.edit { it.remove(CACHED_SCHEDULES) }
+    }
+
     private companion object {
         /** Current key — a distinct name so the legacy Boolean is never cast. */
         val ENABLED_V2 = stringPreferencesKey("medication_reminders.enabled_v2")
