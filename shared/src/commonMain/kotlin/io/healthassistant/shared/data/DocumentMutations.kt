@@ -17,12 +17,12 @@ import io.healthassistant.shared.sync.MutationQueue
  *   keys the shipped `DocumentUpdate` accepts (`examination_id`,
  *   `include_in_extraction`). Filename/date/type are not part of W3.0.3 and a
  *   payload with them is a 422.
- * - **A patient move is refused** at this boundary: there is no queue path that
- *   carries a `patient_id`, and [moveToPatient] returns a visible rejection.
+ * - **A patient move is refused structurally**: no method or correction type
+ *   carries a `patient_id`, so the compiler — not a runtime check — makes a
+ *   move impossible to enqueue.
  */
 class DocumentMutations(
     private val queue: MutationQueue,
-    private val idGenerator: () -> String = { "document-mutation" },
 ) {
     /** [onPurged] runs when the delete is queued or accepted, never on a
      *  conflict/refusal — the local copy is only dropped once the delete is
@@ -67,18 +67,4 @@ class DocumentMutations(
             method = "PATCH",
         )
 
-    /** Explicit refusal — the bridge has no patient-move field. */
-    suspend fun moveToPatient(
-        docId: String,
-        patientId: String,
-    ): MutationOutcome =
-        MutationOutcome.Rejected(
-            id = idGenerator(),
-            statusCode = 422,
-            message = "$PATIENT_MOVE_REFUSED: document $docId cannot be moved to patient $patientId",
-        )
-
-    companion object {
-        const val PATIENT_MOVE_REFUSED = "patient_move_refused"
-    }
 }

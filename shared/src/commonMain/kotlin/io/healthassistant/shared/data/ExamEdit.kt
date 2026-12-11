@@ -37,4 +37,21 @@ object ExamEdit {
                 }
             is MutationOutcome.Conflict, is MutationOutcome.RetryLater -> ExamEditState.UNKNOWN
         }
+
+    /**
+     * Classification for the startup probe: a harmless `PUT` with an empty body
+     * answers **400** on a flag-on bridge (validation happens before the row is
+     * loaded) and **404** on a flag-off bridge or one that never shipped the
+     * route. Any 404 therefore hides the edit; only 2xx / non-404 refusals prove
+     * it is live. An offline probe is [ExamEditState.UNKNOWN] (hidden until a
+     * later probe succeeds).
+     */
+    fun probeStateOf(outcome: MutationOutcome): ExamEditState =
+        when (outcome) {
+            is MutationOutcome.Sent -> ExamEditState.AVAILABLE
+            is MutationOutcome.Rejected ->
+                if (outcome.statusCode == 404) ExamEditState.DISABLED else ExamEditState.AVAILABLE
+            is MutationOutcome.Conflict -> ExamEditState.AVAILABLE
+            is MutationOutcome.Queued, is MutationOutcome.RetryLater -> ExamEditState.UNKNOWN
+        }
 }

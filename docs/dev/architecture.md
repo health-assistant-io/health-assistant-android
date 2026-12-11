@@ -128,8 +128,10 @@ User mutations go through `MutationQueue` rather than calling the bridge inline.
 **Medications, allergies and examination creates are wired (C0.5), as are
 document uploads (LARGE lane, exam-linked or standalone `POST /documents`),
 the W3.5 record edit paths (examination notes/date, medication dose/schedule/
-stop, allergy, vaccine, clinical-event occurrence and doctor) and the document
-operations (delete, re-extract, link/unlink, metadata correction).** Every outbox row carries the
+stop, allergy, vaccine, clinical-event create/resolve/delete, doctor
+edit/delete and document operations delete/re-extract/link/unlink/include).**
+Clinical-event occurrences and doctor creates are the two deliberate
+exceptions (see below). Every outbox row carries the
 target `connectionId`; the drain resolves that row's client, so a write queued for
 another patient is never sent with the previously active patient's credential. A
 row with no `connectionId` predates the column and is dead-lettered
@@ -154,9 +156,11 @@ create is queued. If the row drained while the
 app was closed it is gone from the store and disappears on the first refresh;
 a row still PENDING stays visible.
 
-- **Creates — client-wins.** Always queued. `create(path, buildBody)` generates the
-  client UUID and passes it to `buildBody` so it is the item id *and* the body's
-  idempotency key; a retried create is a no-op server-side.
+- **Creates — client-wins.** Queued when the route accepts a client id.
+  `create(path, buildBody)` generates the client UUID and passes it to
+  `buildBody` so it is the item id *and* the body's idempotency key; a retried
+  create is a no-op server-side. The two routes without a server dedup key use
+  `attempt` instead (below).
 - **Edits — server-wins with a visible conflict.** Attempted immediately. A
   `409`/`412` returns `Conflict` and is not queued, so a stale local edit never
   overwrites the server; the caller refetches. A transient failure queues the
@@ -171,15 +175,16 @@ a row still PENDING stays visible.
 - **Only idempotent mutations enter the queue.** A route qualifies when the
   bridge dedups on a client `id`/`client_request_id` (examination, medication,
   allergy and clinical-event creates; updates and deletes keyed by row id).
-  Clinical-event **occurrences** (`POST /clinical-events/{id}/occurrences`)
-  append a row per delivery and have no server dedup key; they are queued once
-  with the outbox UUID carried in the body for traceability. A crash between a
-  successful send and the settle can still duplicate the append — the server
-  owns that residual (the queue itself never sends a row twice).
+- **Two routes stay online-only on purpose.** Clinical-event **occurrences**
+  (`POST /clinical-events/{id}/occurrences`) append a row per delivery, and
+  `POST /doctors` ignores the client `id`, so neither has a server dedup key.
+  Both use `MutationQueue.attempt`: a transient failure surfaces "needs a
+  connection" and is never retried into a duplicate row.
 - **Exam edit flag fallback.** `PUT /examinations/{id}` is gated by
-  `BRIDGE_EXAM_UPDATE_ENABLED`. A flag-off bridge answers 404
-  `feature_disabled`; the app hides the edit affordance and surfaces
-  `MutationIssue.FEATURE_DISABLED` instead of retrying a disabled write.
+  `BRIDGE_EXAM_UPDATE_ENABLED`. On load the app probes with an empty body
+  (validation answers 400 on a live route, 404 on a disabled/absent one) and
+  hides the edit affordance immediately for any 404; an in-flight refusal also
+  surfaces `MutationIssue.FEATURE_DISABLED`, never a silent retry.
 
 ### The drain loop
 

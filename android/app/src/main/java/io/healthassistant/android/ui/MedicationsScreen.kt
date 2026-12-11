@@ -138,6 +138,7 @@ fun MedicationsRoute(
         }
     val vm: MedicationsViewModel =
         viewModel(
+            key = "medications-${client.integrationId}",
             factory =
                 MedicationsViewModel.factory(
                     queue,
@@ -159,6 +160,8 @@ fun MedicationsRoute(
         onBack = onBack,
         onAdd = { name, dosage -> vm.add(name, dosage) },
         onDelete = { vm.delete(it) },
+        onEditDose = { id, dosage -> vm.editDose(id, dosage) },
+        onStop = { vm.stop(it) },
         onEditSchedule = { id, times, days, asNeeded, everyNDays ->
             vm.editSchedule(id, times, days, asNeeded, everyNDays)
         },
@@ -190,6 +193,8 @@ fun MedicationsScreen(
     onBack: () -> Unit,
     onAdd: (name: String, dosage: String?) -> Unit,
     onDelete: (id: String) -> Unit,
+    onEditDose: (id: String, dosage: String?) -> Unit = { _, _ -> },
+    onStop: (id: String) -> Unit = {},
     onEditSchedule: (id: String, times: List<DoseTime>, days: Set<Int>, asNeeded: Boolean, everyNDays: Int?) -> Unit =
         { _, _, _, _, _ -> },
     onDoseAction: (id: String, scheduledAtMs: Long, action: DoseAction) -> Unit = { _, _, _ -> },
@@ -204,6 +209,8 @@ fun MedicationsScreen(
     var selected by remember { mutableStateOf<Medication?>(null) }
     var editingSchedule by remember { mutableStateOf<Medication?>(null) }
     var editingSupply by remember { mutableStateOf<Medication?>(null) }
+    var editingDose by remember { mutableStateOf<Medication?>(null) }
+    var stopping by remember { mutableStateOf<Medication?>(null) }
     // W2.2 — the due occurrence moves out of the 6 h window while the sheet is
     // open; re-derive on a minute tick so the actions do not go stale.
     val now by produceState(initialValue = Clock.System.now()) {
@@ -430,6 +437,12 @@ fun MedicationsScreen(
                             TextButton(onClick = { editingSupply = med }) {
                                 Text(stringResource(R.string.medications_supply_edit))
                             }
+                            TextButton(onClick = { editingDose = med }) {
+                                Text("Edit dose")
+                            }
+                            TextButton(onClick = { stopping = med }) {
+                                Text("Stop", color = MaterialTheme.colorScheme.error)
+                            }
                             TextButton(
                                 onClick = {
                                     val toMs = now.toEpochMilliseconds()
@@ -521,6 +534,42 @@ fun MedicationsScreen(
                 editingSupply = null
                 onSaveSupply(med.id, count, threshold)
             },
+        )
+    }
+
+    editingDose?.let { med ->
+        var dosageText by remember(med.id) { mutableStateOf(med.dosage.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { editingDose = null },
+            title = { Text("Edit dose") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = dosageText,
+                    onValueChange = { dosageText = it },
+                    label = { Text(stringResource(R.string.medications_dosage_label)) },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    editingDose = null
+                    onEditDose(med.id, dosageText.trim().takeIf { it.isNotEmpty() })
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editingDose = null }) { Text("Cancel") } },
+        )
+    }
+    stopping?.let { med ->
+        AlertDialog(
+            onDismissRequest = { stopping = null },
+            title = { Text("Stop ${med.displayName ?: "medication"}?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    stopping = null
+                    onStop(med.id)
+                }) { Text("Stop", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { stopping = null }) { Text("Cancel") } },
         )
     }
 }

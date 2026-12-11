@@ -30,6 +30,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -55,6 +56,7 @@ class RecordsViewModelTest {
     private fun vm(
         queue: MutationQueue,
         repo: ExaminationRepository,
+        probe: Boolean = false,
         drains: () -> Unit = {},
     ) = RecordsViewModel(
         queue = queue,
@@ -62,6 +64,7 @@ class RecordsViewModelTest {
         examRepo = repo,
         loadFailedMsg = "load failed",
         drainAfterQueue = drains,
+        probeEdit = probe,
     )
 
     @Test
@@ -195,6 +198,40 @@ class RecordsViewModelTest {
         }
 
     @Test
+    fun `a flag-off probe hides the exam edit before any attempt`() =
+        runTest(dispatcher) {
+            val queue =
+                MutationQueue(
+                    InMemoryOutboxStore(),
+                    RecordingSender(SendResult.Permanent(404, "feature_disabled")),
+                    idGenerator = { "unused" },
+                    clock = { 7L },
+                )
+            val repo = testExaminationRepository(FakeExaminationCache(), FakeExaminationGateway(), online = true)
+            val vm = vm(queue, repo, probe = true)
+            advanceUntilIdle()
+
+            assertTrue("the edit affordance is hidden on load", vm.state.value.loadedExamEditDisabled())
+        }
+
+    @Test
+    fun `a live probe shows the exam edit`() =
+        runTest(dispatcher) {
+            val queue =
+                MutationQueue(
+                    InMemoryOutboxStore(),
+                    RecordingSender(SendResult.Permanent(400, "No updatable fields supplied.")),
+                    idGenerator = { "unused" },
+                    clock = { 7L },
+                )
+            val repo = testExaminationRepository(FakeExaminationCache(), FakeExaminationGateway(), online = true)
+            val vm = vm(queue, repo, probe = true)
+            advanceUntilIdle()
+
+            assertFalse("a 400 proves the route is live", vm.state.value.loadedExamEditDisabled())
+        }
+
+    @Test
     fun `RecordsViewModel never posts an examination directly`() {
         val source = sourceFile("src/main/java/io/healthassistant/android/ui/RecordsViewModel.kt").readText()
         assertTrue(
@@ -206,6 +243,8 @@ class RecordsViewModelTest {
     private fun RecordsUiState.loadedPending(): List<PendingExamination> = (this as? RecordsUiState.Loaded)?.pending.orEmpty()
 
     private fun RecordsUiState.loadedIssue(): MutationIssue? = (this as? RecordsUiState.Loaded)?.mutationIssue
+
+    private fun RecordsUiState.loadedExamEditDisabled(): Boolean = (this as? RecordsUiState.Loaded)?.examEditDisabled ?: false
 
     private fun sourceFile(path: String): File {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile

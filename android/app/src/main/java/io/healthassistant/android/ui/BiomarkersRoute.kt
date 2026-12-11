@@ -43,7 +43,10 @@ fun BiomarkersRoute(
             BiomarkerCatalogRepository(caches.biomarkers, BridgeBiomarkerGateway(client), connectivity, caches.meta)
         }
     val vm: BiomarkersViewModel =
-        viewModel(factory = BiomarkersViewModel.factory(repo, biomarkerRepo))
+        viewModel(
+            key = "biomarkers-${client.integrationId}",
+            factory = BiomarkersViewModel.factory(repo, biomarkerRepo),
+        )
     val state by vm.state.collectAsStateWithLifecycle()
     val staleMeta by caches.meta.observe(CacheDomain.OBSERVATIONS).collectAsStateWithLifecycle(initialValue = null)
     val online = rememberConnectivity() == Connectivity.Online

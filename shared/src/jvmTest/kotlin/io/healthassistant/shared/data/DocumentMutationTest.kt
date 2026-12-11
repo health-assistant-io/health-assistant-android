@@ -68,28 +68,13 @@ class DocumentMutationTest {
         }
 
     @Test
-    fun `a metadata correction never carries a patient or filename`() {
+    fun `a metadata correction can never express a patient or filename`() {
         val body = obj(ClinicalRecordBodies.documentMetadataBody(examinationId = "e1", includeInExtraction = true))
         assertEquals(setOf("examination_id", "include_in_extraction"), body.keys)
-        assertFalse(body.containsKey("patient_id"))
+        assertFalse("a patient move has no wire field to travel on", body.containsKey("patient_id"))
         assertFalse(body.containsKey("filename"))
         assertFalse(body.containsKey("date"))
     }
-
-    @Test
-    fun `a patient move is refused and never queued`() =
-        runBlocking {
-            val store = InMemoryOutboxStore()
-            val sender = RecordingSender()
-            val docs = DocumentMutations(queue(store, sender))
-
-            val outcome = docs.moveToPatient("d1", "patient-2") as MutationOutcome.Rejected
-
-            assertEquals(422, outcome.statusCode)
-            assertTrue(outcome.message!!.contains(DocumentMutations.PATIENT_MOVE_REFUSED))
-            assertTrue("nothing is queued for a move", store.snapshot().isEmpty())
-            assertTrue(sender.calls.isEmpty())
-        }
 
     @Test
     fun `a second delete answering 404 is an idempotent success`() =

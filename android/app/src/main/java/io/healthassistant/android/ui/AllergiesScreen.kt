@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -80,7 +81,10 @@ fun AllergiesRoute(
             ClinicalRecordRepository(caches.records, BridgeClinicalRecordGateway(client), connectivity, caches.meta)
         }
     val vm: AllergiesViewModel =
-        viewModel(factory = AllergiesViewModel.factory(queue, repo, { SyncScheduler.syncNow(context) }, pullSync))
+        viewModel(
+            key = "allergies-${client.integrationId}",
+            factory = AllergiesViewModel.factory(queue, repo, { SyncScheduler.syncNow(context) }, pullSync),
+        )
     val state by vm.state.collectAsStateWithLifecycle()
     val staleMeta by caches.meta.observe(CacheDomain.ALLERGIES).collectAsStateWithLifecycle(initialValue = null)
     val online = rememberConnectivity() == Connectivity.Online
@@ -91,6 +95,7 @@ fun AllergiesRoute(
         onRetry = { vm.reload() },
         onBack = onBack,
         onAdd = { name, criticality -> vm.add(name, criticality) },
+        onEdit = { id, name, criticality, status -> vm.edit(id, name, criticality, status) },
         onDelete = { vm.delete(it) },
     )
 }
@@ -104,10 +109,12 @@ fun AllergiesScreen(
     onRetry: () -> Unit = {},
     onBack: () -> Unit,
     onAdd: (name: String, criticality: String?) -> Unit,
+    onEdit: (id: String, name: String, criticality: String?, clinicalStatus: String?) -> Unit = { _, _, _, _ -> },
     onDelete: (id: String) -> Unit,
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Allergy?>(null) }
+    var editing by remember { mutableStateOf<Allergy?>(null) }
     var selected by remember { mutableStateOf<Allergy?>(null) }
     val mutationMessage = state.mutationIssue?.let { stringResource(it.messageRes()) }
     val pendingLabel = stringResource(R.string.records_pending)
@@ -187,15 +194,27 @@ fun AllergiesScreen(
                                 },
                                 modifier = Modifier.clickable { selected = allergy },
                                 trailingContent = {
-                                    IconButton(
-                                        onClick = { pendingDelete = allergy },
-                                        modifier = Modifier.size(40.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.Outlined.DeleteOutline,
-                                            contentDescription = stringResource(R.string.action_remove),
-                                            tint = MaterialTheme.colorScheme.error,
-                                        )
+                                    androidx.compose.foundation.layout.Row {
+                                        IconButton(
+                                            onClick = { editing = allergy },
+                                            modifier = Modifier.size(40.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.Edit,
+                                                contentDescription = "Edit",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { pendingDelete = allergy },
+                                            modifier = Modifier.size(40.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.DeleteOutline,
+                                                contentDescription = stringResource(R.string.action_remove),
+                                                tint = MaterialTheme.colorScheme.error,
+                                            )
+                                        }
                                     }
                                 },
                             )
@@ -254,6 +273,20 @@ fun AllergiesScreen(
         )
     }
 
+    editing?.let { allergy ->
+        AllergyEditDialog(
+            name = allergy.displayName.orEmpty(),
+            criticality = allergy.criticality.orEmpty(),
+            clinicalStatus = allergy.clinicalStatus.orEmpty(),
+            busy = state.submitting,
+            onDismiss = { editing = null },
+            onSubmit = { name, criticality, status ->
+                editing = null
+                onEdit(allergy.id, name, criticality, status)
+            },
+        )
+    }
+
     selected?.let { allergy ->
         RecordDetailSheet(
             title = allergy.displayName ?: allergy.id,
@@ -269,6 +302,57 @@ fun AllergiesScreen(
             onDismiss = { selected = null },
         )
     }
+}
+
+/** W3.5.1 — edit an allergy's name, severity and clinical status. */
+@Composable
+fun AllergyEditDialog(
+    name: String,
+    criticality: String,
+    clinicalStatus: String,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (name: String, criticality: String?, clinicalStatus: String?) -> Unit,
+) {
+    var nameText by remember { mutableStateOf(name) }
+    var criticalityText by remember { mutableStateOf(criticality) }
+    var statusText by remember { mutableStateOf(clinicalStatus) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit allergy") },
+        text = {
+            Column {
+                OutlinedTextField(value = nameText, onValueChange = { nameText = it }, label = { Text("Allergen") }, singleLine = true)
+                Spacer(Modifier.size(8.dp))
+                OutlinedTextField(
+                    value = criticalityText,
+                    onValueChange = { criticalityText = it },
+                    label = { Text("Severity (low / high)") },
+                    singleLine = true,
+                )
+                Spacer(Modifier.size(8.dp))
+                OutlinedTextField(
+                    value = statusText,
+                    onValueChange = { statusText = it },
+                    label = { Text("Status (active / resolved)") },
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = nameText.isNotBlank() && !busy,
+                onClick = {
+                    onSubmit(
+                        nameText.trim(),
+                        criticalityText.trim().takeIf { it.isNotEmpty() },
+                        statusText.trim().takeIf { it.isNotEmpty() },
+                    )
+                },
+            ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** Phase H — a simple two-field add dialog (allergen required, severity optional). */

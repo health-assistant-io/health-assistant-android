@@ -73,7 +73,11 @@ fun InboxRoute(
         remember(client) {
             NotificationRepository(caches.notifications, BridgeNotificationGateway(client), connectivity, caches.meta)
         }
-    val vm: InboxViewModel = viewModel(factory = InboxViewModel.factory(repo))
+    val vm: InboxViewModel =
+        viewModel(
+            key = "inbox-${client.integrationId}",
+            factory = InboxViewModel.factory(repo),
+        )
     val state by vm.state.collectAsStateWithLifecycle()
     val staleMeta by caches.meta.observe(CacheDomain.NOTIFICATIONS).collectAsStateWithLifecycle(initialValue = null)
     val online = rememberConnectivity() == Connectivity.Online

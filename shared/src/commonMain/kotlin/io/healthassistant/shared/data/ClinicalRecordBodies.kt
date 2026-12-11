@@ -223,7 +223,9 @@ object ClinicalRecordBodies {
                 id?.takeIf { it.isNotBlank() }?.let { put("id", it) }
                 put("vaccine_code", buildJsonObject { put("text", name.trim()) })
                 administeredAt?.trim()?.takeIf { it.isNotBlank() }?.let { put("administered_at", it) }
-                put("status", "COMPLETED")
+                // `ImmunizationStatus` is the lowercase FHIR R4 set (completed /
+                // entered-in-error / not-done); "COMPLETED" is a 422/400.
+                put("status", "completed")
             },
         )
 
@@ -237,9 +239,28 @@ object ClinicalRecordBodies {
         encode(
             buildJsonObject {
                 name?.trim()?.takeIf { it.isNotBlank() }?.let { put("vaccine_code", buildJsonObject { put("text", it) }) }
-                status?.trim()?.takeIf { it.isNotBlank() }?.let { put("status", it.uppercase()) }
+                // `ImmunizationStatus` is lowercase (FHIR R4); do not uppercase.
+                status?.trim()?.takeIf { it.isNotBlank() }?.let { put("status", it.lowercase()) }
                 administeredAt?.trim()?.takeIf { it.isNotBlank() }?.let { put("administered_at", it) }
                 note?.trim()?.takeIf { it.isNotBlank() }?.let { put("note", it) }
+            },
+        )
+
+    /** `POST /clinical-events` body. `id` is the outbox UUID the server persists
+     *  as `external_id` (idempotent create); `title` and `status` are required. */
+    fun clinicalEventCreateBody(
+        title: String,
+        description: String? = null,
+        onsetDate: String? = null,
+        id: String? = null,
+    ): ByteArray =
+        encode(
+            buildJsonObject {
+                id?.takeIf { it.isNotBlank() }?.let { put("id", it) }
+                put("title", title.trim())
+                put("status", "ACTIVE")
+                description?.trim()?.takeIf { it.isNotBlank() }?.let { put("description", it) }
+                onsetDate?.trim()?.takeIf { it.isNotBlank() }?.let { put("onset_date", it) }
             },
         )
 
@@ -262,8 +283,8 @@ object ClinicalRecordBodies {
     /**
      * `POST /clinical-events/{id}/occurrences` body. `occurred_at` is required
      * server-side; the optional fields mirror `ClinicalEventOccurrenceCreate`.
-     * [clientUuid] is the outbox idempotency key (kept in the body for
-     * traceability — the API's occurrence shape ignores unknown keys).
+     * The route appends and has no dedup key, so the caller sends it with
+     * `MutationQueue.attempt` (online-only, never retried automatically).
      */
     fun clinicalEventOccurrenceBody(
         occurredAt: String,
@@ -271,7 +292,6 @@ object ClinicalRecordBodies {
         severity: String? = null,
         intensity: Int? = null,
         notes: String? = null,
-        clientUuid: String? = null,
     ): ByteArray =
         encode(
             buildJsonObject {
@@ -280,7 +300,6 @@ object ClinicalRecordBodies {
                 severity?.trim()?.takeIf { it.isNotBlank() }?.let { put("severity", it) }
                 intensity?.takeIf { it in 1..10 }?.let { put("intensity", it) }
                 notes?.trim()?.takeIf { it.isNotBlank() }?.let { put("notes", it) }
-                clientUuid?.takeIf { it.isNotBlank() }?.let { put("client_uuid", it) }
             },
         )
 

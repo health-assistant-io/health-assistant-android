@@ -38,7 +38,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -162,7 +161,7 @@ class ExaminationDetailViewModelTest {
         }
 
     @Test
-    fun `offline delete surfaces needs connection and does not drop the row`() =
+    fun `an offline exam delete is queued and pops immediately`() =
         runTest(dispatcher) {
             val store = InMemoryOutboxStore()
             val sender = RecordingSender(SendResult.Transient(503))
@@ -174,12 +173,12 @@ class ExaminationDetailViewModelTest {
             viewModel.deleteExam { deleted = true }
             advanceUntilIdle()
 
-            assertEquals(MutationIssue.NEEDS_CONNECTION, viewModel.state.value.mutationIssue)
-            assertFalse("a failed delete must not pop the screen as if it succeeded", deleted)
-            assertNull("destructive actions are never queued", store.get("del-1"))
-            assertEquals(1, sender.calls.size)
-            assertEquals("DELETE", sender.calls.single().first)
-            assertEquals("/examinations/exam-1", sender.calls.single().second)
+            assertTrue("a queued delete pops the screen", deleted)
+            assertNull(viewModel.state.value.mutationIssue)
+            val item = store.get("del-1")!!
+            assertEquals("DELETE", item.method)
+            assertEquals("/examinations/exam-1", item.path)
+            assertTrue("nothing was sent inline", sender.calls.isEmpty())
         }
 
     @Test
@@ -199,6 +198,57 @@ class ExaminationDetailViewModelTest {
             assertEquals("POST", item.method)
             assertEquals("/documents/doc-1/extract", item.path)
             assertTrue("it drains later, not inline", sender.calls.isEmpty())
+        }
+
+    @Test
+    fun `link and unlink go through the outbox as PATCH`() =
+        runTest(dispatcher) {
+            val store = InMemoryOutboxStore()
+            val sender = RecordingSender(SendResult.Success())
+            val queue = MutationQueue(store, sender, idGenerator = { "link-1" }, clock = { 7L })
+            val viewModel = vm(queue, FakeUploader(store))
+            advanceUntilIdle()
+
+            viewModel.linkDocument("doc-1", "exam-2")
+            advanceUntilIdle()
+            assertEquals("PATCH", sender.calls.last().first)
+            assertEquals("/documents/doc-1", sender.calls.last().second)
+            assertTrue(
+                sender.calls
+                    .last()
+                    .third
+                    .decodeToString()
+                    .contains("\"examination_id\":\"exam-2\""),
+            )
+
+            viewModel.unlinkDocument("doc-1")
+            advanceUntilIdle()
+            assertEquals("PATCH", sender.calls.last().first)
+            assertTrue(
+                "an unlink sends an explicit null",
+                sender.calls
+                    .last()
+                    .third
+                    .decodeToString()
+                    .contains("\"examination_id\":null"),
+            )
+        }
+
+    @Test
+    fun `an offline document delete purges and queues the DELETE`() =
+        runTest(dispatcher) {
+            val store = InMemoryOutboxStore()
+            val sender = RecordingSender(SendResult.Transient(503))
+            val queue = MutationQueue(store, sender, idGenerator = { "del-doc-1" }, clock = { 7L })
+            val viewModel = vm(queue, FakeUploader(store))
+            advanceUntilIdle()
+
+            viewModel.deleteDocument("doc-1")
+            advanceUntilIdle()
+
+            val item = store.get("del-doc-1")!!
+            assertEquals("DELETE", item.method)
+            assertEquals("/documents/doc-1", item.path)
         }
 
     @Test

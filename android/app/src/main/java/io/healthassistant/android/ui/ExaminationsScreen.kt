@@ -110,6 +110,7 @@ fun ExaminationsRoute(
         }
     val vm: RecordsViewModel =
         viewModel(
+            key = "examinations-${client.integrationId}",
             factory =
                 RecordsViewModel.factory(
                     queue,

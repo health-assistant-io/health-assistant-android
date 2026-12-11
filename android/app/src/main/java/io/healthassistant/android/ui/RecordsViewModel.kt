@@ -103,6 +103,9 @@ class RecordsViewModel(
     private val examRepo: ExaminationRepository,
     private val loadFailedMsg: String,
     private val drainAfterQueue: () -> Unit = {},
+    /** Probe `PUT /examinations/{id}` on load so a flag-off server never shows
+     *  an edit affordance that would fail. Off in unit tests that do not care. */
+    private val probeEdit: Boolean = false,
 ) : ViewModel() {
     private val _upload = MutableStateFlow<UploadResult>(UploadResult.None)
     val upload: StateFlow<UploadResult> = _upload.asStateFlow()
@@ -112,7 +115,7 @@ class RecordsViewModel(
     private val refreshOutcome = MutableStateFlow<RefreshOutcome?>(null)
     private val pending = MutableStateFlow<List<PendingExamination>>(emptyList())
     private val mutationIssue = MutableStateFlow<MutationIssue?>(null)
-    private val editDisabled = MutableStateFlow(false)
+    private val editDisabled = MutableStateFlow(probeEdit)
     private val edits = RecordEdits(queue)
 
     val state: StateFlow<RecordsUiState> =
@@ -134,6 +137,9 @@ class RecordsViewModel(
 
     init {
         viewModelScope.launch {
+            if (probeEdit) {
+                editDisabled.value = edits.probeExamEdit() != ExamEditState.AVAILABLE
+            }
             seedPending()
             reload()
         }
@@ -334,7 +340,7 @@ class RecordsViewModel(
             loadFailedMsg: String,
             drainAfterQueue: () -> Unit = {},
         ) = viewModelFactory {
-            initializer { RecordsViewModel(queue, client, examRepo, loadFailedMsg, drainAfterQueue) }
+            initializer { RecordsViewModel(queue, client, examRepo, loadFailedMsg, drainAfterQueue, probeEdit = true) }
         }
     }
 }

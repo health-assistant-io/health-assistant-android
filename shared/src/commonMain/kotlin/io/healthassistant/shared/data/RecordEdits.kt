@@ -38,6 +38,16 @@ class RecordEdits(private val queue: MutationQueue) {
         offline: Boolean = false,
     ): MutationOutcome = queue.delete("/examinations/$id", queue = offline)
 
+    /**
+     * Probe whether `PUT /examinations/{id}` is enabled without mutating a
+     * real row: an empty body is rejected by validation (400) before the row is
+     * loaded on a flag-on bridge, and a flag-off bridge answers 404. The probe
+     * is never persisted. The caller hides the edit affordance on
+     * [ExamEditState.DISABLED].
+     */
+    suspend fun probeExamEdit(): ExamEditState =
+        ExamEdit.probeStateOf(queue.attempt("PUT", "/examinations/$PROBE_EXAM_ID", "{}".encodeToByteArray()))
+
     // --- medications ------------------------------------------------------
 
     suspend fun editMedicationDose(
@@ -93,6 +103,15 @@ class RecordEdits(private val queue: MutationQueue) {
 
     // --- clinical events --------------------------------------------------
 
+    suspend fun createClinicalEvent(
+        title: String,
+        description: String? = null,
+        onsetDate: String? = null,
+    ): MutationOutcome =
+        queue.create("/clinical-events") { id ->
+            ClinicalRecordBodies.clinicalEventCreateBody(title, description, onsetDate, id)
+        }
+
     suspend fun editClinicalEvent(
         id: String,
         title: String? = null,
@@ -105,6 +124,12 @@ class RecordEdits(private val queue: MutationQueue) {
             ClinicalRecordBodies.clinicalEventUpdateBody(title, description, status, resolvedDate),
         )
 
+    /**
+     * Occurrences append a row per delivery and the server has no dedup key,
+     * so this uses the online-only [MutationQueue.attempt]: a transient failure
+     * surfaces "needs a connection" instead of retrying and duplicating the
+     * occurrence later.
+     */
     suspend fun logOccurrence(
         eventId: String,
         occurredAt: String,
@@ -113,16 +138,17 @@ class RecordEdits(private val queue: MutationQueue) {
         intensity: Int? = null,
         notes: String? = null,
     ): MutationOutcome =
-        queue.create("/clinical-events/$eventId/occurrences") { id ->
+        queue.attempt(
+            "POST",
+            "/clinical-events/$eventId/occurrences",
             ClinicalRecordBodies.clinicalEventOccurrenceBody(
                 occurredAt = occurredAt,
                 title = title,
                 severity = severity,
                 intensity = intensity,
                 notes = notes,
-                clientUuid = id,
-            )
-        }
+            ),
+        )
 
     suspend fun deleteClinicalEvent(
         id: String,
@@ -131,13 +157,24 @@ class RecordEdits(private val queue: MutationQueue) {
 
     // --- doctors ----------------------------------------------------------
 
+    /**
+     * `POST /doctors` has no server-side dedup key (`_create_doctor` ignores
+     * `id`), so it is deliberately **online-only** via [MutationQueue.attempt]:
+     * the app never retries a lost create automatically and so cannot create a
+     * second doctor row. The caller refetches after a success and surfaces
+     * "needs a connection" otherwise.
+     */
     suspend fun createDoctor(
         name: String,
         specialty: String? = null,
         phone: String? = null,
         email: String? = null,
     ): MutationOutcome =
-        queue.create("/doctors") { id -> ClinicalRecordBodies.doctorCreateBody(name, specialty, phone, email, id) }
+        queue.attempt(
+            "POST",
+            "/doctors",
+            ClinicalRecordBodies.doctorCreateBody(name, specialty, phone, email),
+        )
 
     suspend fun editDoctor(
         id: String,
@@ -153,4 +190,8 @@ class RecordEdits(private val queue: MutationQueue) {
         id: String,
         offline: Boolean = false,
     ): MutationOutcome = queue.delete("/doctors/$id", queue = offline)
+
+    private companion object {
+        const val PROBE_EXAM_ID = "exam-edit-probe"
+    }
 }

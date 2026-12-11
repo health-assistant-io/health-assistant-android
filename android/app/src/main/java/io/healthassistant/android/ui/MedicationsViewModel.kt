@@ -294,28 +294,28 @@ class MedicationsViewModel(
         }
     }
 
-    /** Soft-delete a medication. Online-only: on success the cached row drops
-     *  instantly; without a connection (or on a server conflict) the row stays
-     *  and the reason is surfaced. */
+    /** Delete a medication through the outbox. The cached row is purged as soon
+     *  as the delete is queued (offline-safe), so a transient failure never
+     *  leaves a row the user removed. */
     fun delete(id: String) {
         viewModelScope.launch {
             panel.value = panel.value.copy(issue = null)
-            val outcome = runCatching { queue.delete("/medications/$id") }.getOrNull()
-            if (outcome == null) {
-                panel.value = panel.value.copy(issue = MutationIssue.REJECTED)
-            } else {
-                when (outcome) {
-                    is MutationOutcome.Sent -> {
-                        repo.onMedicationDeleted(id)
-                        reschedule()
-                    }
-                    is MutationOutcome.Conflict -> panel.value = panel.value.copy(issue = MutationIssue.CONFLICT)
-                    is MutationOutcome.Rejected -> panel.value = panel.value.copy(issue = MutationIssue.REJECTED)
-                    is MutationOutcome.RetryLater -> panel.value = panel.value.copy(issue = MutationIssue.NEEDS_CONNECTION)
-                    is MutationOutcome.Queued -> Unit
+            when (val outcome = edits.deleteMedication(id, offline = true)) {
+                is MutationOutcome.Queued -> {
+                    repo.onMedicationDeleted(id)
+                    reschedule()
+                    drainAfterQueue()
+                    awaitDrained(outcome.mutation.id)
                 }
+                is MutationOutcome.Sent -> {
+                    repo.onMedicationDeleted(id)
+                    reschedule()
+                    reload()
+                }
+                is MutationOutcome.Conflict -> panel.value = panel.value.copy(issue = MutationIssue.CONFLICT)
+                is MutationOutcome.Rejected -> panel.value = panel.value.copy(issue = MutationIssue.REJECTED)
+                is MutationOutcome.RetryLater -> panel.value = panel.value.copy(issue = MutationIssue.NEEDS_CONNECTION)
             }
-            reload()
         }
     }
 

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.android.data.PullSyncRepository
 import io.healthassistant.bridge.Allergy
 import io.healthassistant.shared.data.ClinicalRecordBodies
+import io.healthassistant.shared.data.RecordEdits
 import io.healthassistant.shared.data.displayName
 import io.healthassistant.shared.data.repository.ClinicalRecordRepository
 import io.healthassistant.shared.data.repository.RefreshOutcome
@@ -72,6 +73,7 @@ class AllergiesViewModel(
     private val refreshOutcome = MutableStateFlow<RefreshOutcome?>(null)
     private val pending = MutableStateFlow<List<PendingAllergy>>(emptyList())
     private val mutationIssue = MutableStateFlow<MutationIssue?>(null)
+    private val edits = RecordEdits(queue)
 
     val state: StateFlow<AllergiesUiState> =
         combine(
@@ -164,25 +166,60 @@ class AllergiesViewModel(
         }
     }
 
-    /** Soft-delete an allergy. Online-only: on success the cached row drops
-     *  instantly; without a connection (or on a conflict) the row stays and the
-     *  reason is surfaced. */
+    /** Edit an allergy through the outbox (name / criticality / clinical status). */
+    fun edit(
+        id: String,
+        name: String?,
+        criticality: String?,
+        clinicalStatus: String?,
+    ) {
+        viewModelScope.launch {
+            submitting.value = true
+            mutationIssue.value = null
+            val outcome =
+                runCatching {
+                    edits.editAllergy(
+                        id = id,
+                        name = name?.trim()?.takeIf { it.isNotBlank() },
+                        criticality = criticality?.trim()?.takeIf { it.isNotBlank() },
+                        clinicalStatus = clinicalStatus?.trim()?.takeIf { it.isNotBlank() },
+                    )
+                }.getOrNull()
+            submitting.value = false
+            when (outcome) {
+                null -> mutationIssue.value = MutationIssue.REJECTED
+                is MutationOutcome.Queued -> {
+                    drainAfterQueue()
+                    awaitDrained(outcome.mutation.id)
+                }
+                is MutationOutcome.Sent -> reload()
+                is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
+                is MutationOutcome.Rejected -> mutationIssue.value = MutationIssue.REJECTED
+                is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
+            }
+        }
+    }
+
+    /** Delete an allergy through the outbox. The cached row is purged as soon as
+     *  the delete is queued (offline-safe), so a transient failure never leaves
+     *  a row the user removed. */
     fun delete(id: String) {
         viewModelScope.launch {
             mutationIssue.value = null
-            val outcome = runCatching { queue.delete("/allergies/$id") }.getOrNull()
-            if (outcome == null) {
-                mutationIssue.value = MutationIssue.REJECTED
-            } else {
-                when (outcome) {
-                    is MutationOutcome.Sent -> repo.onAllergyDeleted(id)
-                    is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
-                    is MutationOutcome.Rejected -> mutationIssue.value = MutationIssue.REJECTED
-                    is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
-                    is MutationOutcome.Queued -> Unit
+            when (val outcome = edits.deleteAllergy(id, offline = true)) {
+                is MutationOutcome.Queued -> {
+                    repo.onAllergyDeleted(id)
+                    drainAfterQueue()
+                    awaitDrained(outcome.mutation.id)
                 }
+                is MutationOutcome.Sent -> {
+                    repo.onAllergyDeleted(id)
+                    reload()
+                }
+                is MutationOutcome.Conflict -> mutationIssue.value = MutationIssue.CONFLICT
+                is MutationOutcome.Rejected -> mutationIssue.value = MutationIssue.REJECTED
+                is MutationOutcome.RetryLater -> mutationIssue.value = MutationIssue.NEEDS_CONNECTION
             }
-            reload()
         }
     }
 
