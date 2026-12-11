@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.healthassistant.android.R
 import io.healthassistant.android.data.DocumentOpener
 import io.healthassistant.android.data.DocumentUploadResult
 import io.healthassistant.android.data.DocumentUploader
@@ -442,9 +443,9 @@ class ExaminationDetailViewModel(
             if (bytes == null) {
                 val msg =
                     if (byteRepo.canDownload()) {
-                        "Couldn't download document."
+                        context.getString(R.string.documents_download_failed)
                     } else {
-                        "Not downloaded yet — connect to view."
+                        context.getString(R.string.records_doc_not_downloaded)
                     }
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 return@launch
@@ -453,7 +454,12 @@ class ExaminationDetailViewModel(
             when (DocumentOpener.launch(context, file, doc.effectiveContentType)) {
                 is DocumentOpener.LaunchResult.Launched -> { /* success */ }
                 is DocumentOpener.LaunchResult.NoViewer -> {
-                    Toast.makeText(context, "No viewer for ${doc.effectiveContentType}.", Toast.LENGTH_LONG).show()
+                    Toast
+                        .makeText(
+                            context,
+                            context.getString(R.string.documents_no_viewer, doc.effectiveContentType),
+                            Toast.LENGTH_LONG,
+                        ).show()
                 }
             }
         }
@@ -471,14 +477,14 @@ class ExaminationDetailViewModel(
             when (val result = uploadQueue.enqueue(examId, uri, context.contentResolver)) {
                 is DocumentUploadResult.Queued -> {
                     pendingUploads.value = pendingUploads.value + PendingUpload(result.id, result.filename)
-                    Toast.makeText(context, "Queued ${result.filename}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.documents_upload_queued, result.filename), Toast.LENGTH_SHORT).show()
                     drainAfterQueue()
                     awaitDrained(result.id)
                 }
                 DocumentUploadResult.TooLarge ->
-                    Toast.makeText(context, "File too large (25 MB cap).", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, context.getString(R.string.documents_upload_too_large), Toast.LENGTH_LONG).show()
                 is DocumentUploadResult.Failed ->
-                    Toast.makeText(context, "Upload failed: ${result.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, context.getString(R.string.documents_upload_failed, result.message), Toast.LENGTH_LONG).show()
             }
         }
     }

@@ -36,13 +36,62 @@ enum class HATab(
  * The tabs the shell may show. A timeline the server turned off (or this
  * credential may not read) is hidden rather than shown as an empty feed; the
  * Records hub carries the explanation. [SurfaceAvailability.UNKNOWN] keeps the
- * tab while the probe is in flight or the device is offline.
+ * tab while the probe is in flight or the device is offline. SIMPLE mode drops
+ * the Timeline and Family (management / advanced) tabs.
  */
-fun visibleTabs(timeline: SurfaceAvailability): List<HATab> =
+fun visibleTabs(
+    timeline: SurfaceAvailability,
+    simpleMode: Boolean = false,
+): List<HATab> =
     HATab.entries.filter { tab ->
-        tab != HATab.Timeline ||
-            (timeline != SurfaceAvailability.DISABLED && timeline != SurfaceAvailability.NOT_PERMITTED)
+        when (tab) {
+            HATab.Timeline ->
+                !simpleMode && timeline != SurfaceAvailability.DISABLED && timeline != SurfaceAvailability.NOT_PERMITTED
+            HATab.Family -> !simpleMode
+            else -> true
+        }
     }
+
+/** Route roots that SIMPLE mode must not reach — the management / advanced
+ *  surfaces the shell hides. A deep link (widget, notification, exported
+ *  intent) to one of these falls back to Home with a notice instead of being
+ *  navigated behind the user's back. */
+private val SIMPLE_MODE_BLOCKED_ROOTS: Set<String> =
+    setOf(
+        HATab.Timeline.route,
+        HATab.Family.route,
+        HARoutes.DOCUMENTS,
+        HARoutes.SEARCH,
+        HARoutes.DOCTORS,
+        HARoutes.OVERVIEW,
+        HARoutes.SYNC,
+        HARoutes.SYNC_SETTINGS,
+        HARoutes.DATA_STORAGE,
+        HARoutes.NOTIFICATIONS_SETTINGS,
+        HARoutes.ACCESSIBILITY,
+    )
+
+/** A deep-link route resolved against the current disclosure level. [blocked]
+ *  is true when SIMPLE mode refused the requested route and [route] is Home. */
+data class ResolvedOpenRoute(
+    val route: String,
+    val blocked: Boolean,
+)
+
+/** The destination gate for [OpenRouteRequest]s: SIMPLE mode refuses any route
+ *  whose root is an advanced surface, returning Home plus a quiet notice. */
+fun resolveOpenRoute(
+    route: String,
+    simpleMode: Boolean,
+): ResolvedOpenRoute {
+    if (!simpleMode) return ResolvedOpenRoute(route, blocked = false)
+    val root = route.substringBefore('?')
+    return if (root in SIMPLE_MODE_BLOCKED_ROOTS) {
+        ResolvedOpenRoute(HATab.Home.route, blocked = true)
+    } else {
+        ResolvedOpenRoute(route, blocked = false)
+    }
+}
 
 /** Detail routes (full-Scaffold screens reached from a tab; no bottom bar). */
 object HARoutes {

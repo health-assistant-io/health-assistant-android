@@ -188,7 +188,8 @@ the full surface unchanged.
 | Surface | SIMPLE | ADVANCED |
 |---|---|---|
 | Home cards | large-print single-column style forced (`effectiveHomeViewStyle`; the stored dashboard pref is untouched) + the view-style menu and the dashboard edit dialog are hidden | Grid / List / Simple + edit dialog |
-| Records | Biomarkers + the five clinical rows; the Doctors directory row hides | all rows |
+| Records | Biomarkers + the five clinical rows; the Documents, Search and Doctors (management) rows hide | all rows |
+| Bottom bar | Home / Records / Profile; the Timeline and Family tabs hide | + Timeline (when the server allows it) and Family |
 | Biomarkers list | the wellness-overview entry row (M6) hides | the Overview row pins atop the list |
 | Profile | connection card, the mode pick, Privacy & data (app-lock), About | + Open web dashboard, Readings & sync, Sync settings, Notifications, Accessibility, Alerts (M5) |
 | Inbox | the settings gear (server prefs/triggers) hides | full |
@@ -196,7 +197,9 @@ the full surface unchanged.
 The gating is done by passing `simpleMode` / null callbacks from `AppRoot`
 into the Routes; the pure screens already hide anything whose callback is
 absent, so SIMPLE stays testable with `createComposeRule()` + fake state
-(`SimpleModeGatingTest`).
+(`SimpleModeGatingTest`). Deep links are gated as well: `resolveOpenRoute`
+refuses an advanced destination coming from a widget/notification or exported
+intent and falls back to Home with a snackbar notice (`OpenRouteGateTest`).
 
 **K.5 typography audit:** the R1 large-print `HATypography` (body 16–17 sp,
 titles 20 sp+) is applied **app-wide** in `HATheme` — unconditionally, so

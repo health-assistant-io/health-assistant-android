@@ -438,10 +438,10 @@ fun MedicationsScreen(
                                 Text(stringResource(R.string.medications_supply_edit))
                             }
                             TextButton(onClick = { editingDose = med }) {
-                                Text("Edit dose")
+                                Text(stringResource(R.string.medications_edit_dose))
                             }
                             TextButton(onClick = { stopping = med }) {
-                                Text("Stop", color = MaterialTheme.colorScheme.error)
+                                Text(stringResource(R.string.medications_stop), color = MaterialTheme.colorScheme.error)
                             }
                             TextButton(
                                 onClick = {
@@ -541,7 +541,7 @@ fun MedicationsScreen(
         var dosageText by remember(med.id) { mutableStateOf(med.dosage.orEmpty()) }
         AlertDialog(
             onDismissRequest = { editingDose = null },
-            title = { Text("Edit dose") },
+            title = { Text(stringResource(R.string.medications_edit_dose)) },
             text = {
                 androidx.compose.material3.OutlinedTextField(
                     value = dosageText,
@@ -554,22 +554,29 @@ fun MedicationsScreen(
                 TextButton(onClick = {
                     editingDose = null
                     onEditDose(med.id, dosageText.trim().takeIf { it.isNotEmpty() })
-                }) { Text("Save") }
+                }) { Text(stringResource(R.string.action_save)) }
             },
-            dismissButton = { TextButton(onClick = { editingDose = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { editingDose = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     stopping?.let { med ->
         AlertDialog(
             onDismissRequest = { stopping = null },
-            title = { Text("Stop ${med.displayName ?: "medication"}?") },
+            title = {
+                Text(
+                    stringResource(
+                        R.string.medications_stop_confirm,
+                        med.displayName ?: stringResource(R.string.medications_fallback),
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     stopping = null
                     onStop(med.id)
-                }) { Text("Stop", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.medications_stop), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { stopping = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { stopping = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

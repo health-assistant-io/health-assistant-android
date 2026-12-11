@@ -201,7 +201,7 @@ fun AllergiesScreen(
                                         ) {
                                             Icon(
                                                 Icons.Outlined.Edit,
-                                                contentDescription = "Edit",
+                                                contentDescription = stringResource(R.string.action_edit),
                                                 tint = MaterialTheme.colorScheme.primary,
                                             )
                                         }
@@ -319,22 +319,24 @@ fun AllergyEditDialog(
     var statusText by remember { mutableStateOf(clinicalStatus) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit allergy") },
+        title = { Text(stringResource(R.string.allergies_edit_title)) },
         text = {
             Column {
-                OutlinedTextField(value = nameText, onValueChange = { nameText = it }, label = { Text("Allergen") }, singleLine = true)
+                OutlinedTextField(value = nameText, onValueChange = {
+                    nameText = it
+                }, label = { Text(stringResource(R.string.allergies_name_label)) }, singleLine = true)
                 Spacer(Modifier.size(8.dp))
                 OutlinedTextField(
                     value = criticalityText,
                     onValueChange = { criticalityText = it },
-                    label = { Text("Severity (low / high)") },
+                    label = { Text(stringResource(R.string.allergies_field_severity)) },
                     singleLine = true,
                 )
                 Spacer(Modifier.size(8.dp))
                 OutlinedTextField(
                     value = statusText,
                     onValueChange = { statusText = it },
-                    label = { Text("Status (active / resolved)") },
+                    label = { Text(stringResource(R.string.allergies_field_status)) },
                     singleLine = true,
                 )
             }
@@ -349,9 +351,9 @@ fun AllergyEditDialog(
                         statusText.trim().takeIf { it.isNotEmpty() },
                     )
                 },
-            ) { Text("Save") }
+            ) { Text(stringResource(R.string.action_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 

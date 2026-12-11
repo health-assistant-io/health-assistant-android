@@ -75,6 +75,11 @@ android {
             isIncludeAndroidResources = true
         }
     }
+    lint {
+        // W3.6 a11y/i18n: a missing locale string or an unlabelled image is a
+        // build error, not a warning, for the records wave and after.
+        error += listOf("MissingTranslation", "ContentDescription")
+    }
     sourceSets {
         getByName("debug") {
             assets.srcDir("schemas")

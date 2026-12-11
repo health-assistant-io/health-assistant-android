@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -122,19 +123,19 @@ fun ExaminationDetailScreen(
                 title = { Text(stringResource(R.string.records_exam_detail)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = "More")
+                        Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.exam_more))
                     }
                     androidx.compose.material3.DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                     ) {
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("Open in browser") },
+                            text = { Text(stringResource(R.string.exam_open_in_browser)) },
                             onClick = {
                                 menuExpanded = false
                                 onOpenInBrowser()
@@ -142,7 +143,7 @@ fun ExaminationDetailScreen(
                         )
                         androidx.compose.material3.HorizontalDivider()
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("Delete exam") },
+                            text = { Text(stringResource(R.string.exam_delete)) },
                             onClick = {
                                 menuExpanded = false
                                 showDeleteExamDialog = true
@@ -192,8 +193,9 @@ fun ExaminationDetailScreen(
                         }
                     }
                     if (exam.diagnoses.size > 3) {
+                        val more = exam.diagnoses.size - 3
                         Text(
-                            "+" + (exam.diagnoses.size - 3) + " more",
+                            pluralStringResource(R.plurals.exam_more_diagnoses, more, more),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.outline,
                         )
@@ -202,7 +204,7 @@ fun ExaminationDetailScreen(
                 Spacer(Modifier.height(12.dp))
                 exam.notes?.takeIf { it.isNotBlank() }?.let {
                     Text(
-                        "Doctor's notes",
+                        stringResource(R.string.exam_notes_doctor),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -215,7 +217,7 @@ fun ExaminationDetailScreen(
                 }
                 exam.patientNotes?.takeIf { it.isNotBlank() }?.let {
                     Text(
-                        "Your notes",
+                        stringResource(R.string.exam_notes_patient),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -228,7 +230,7 @@ fun ExaminationDetailScreen(
                 }
                 exam.impressions?.takeIf { it.isNotBlank() }?.let {
                     Text(
-                        "AI impressions",
+                        stringResource(R.string.exam_impressions),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -284,7 +286,7 @@ fun ExaminationDetailScreen(
                 androidx.compose.material3.TextButton(onClick = onUpload) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Upload")
+                    Text(stringResource(R.string.documents_upload))
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -314,12 +316,13 @@ fun ExaminationDetailScreen(
                             color = MaterialTheme.colorScheme.outline,
                         )
                     } else {
+                        val documentLabel = stringResource(R.string.records_document)
                         documents.forEach { doc ->
                             DocumentRow(
                                 doc = doc,
                                 thumbnail = docThumbnails[doc.id],
                                 onTap = { onOpenDocument(doc) },
-                                onDelete = { showDeleteDocDialog = doc.id to (doc.filename ?: "document") },
+                                onDelete = { showDeleteDocDialog = doc.id to (doc.filename ?: documentLabel) },
                                 onReExtract = { onReExtractDocument(doc.id) },
                                 onViewText = { onViewDocumentText(doc) },
                                 onUnlink = { onUnlinkDocument(doc.id) },
@@ -332,7 +335,7 @@ fun ExaminationDetailScreen(
             }
             pendingUploads.forEach { pending ->
                 Text(
-                    "Upload pending: ${pending.filename ?: "document"}",
+                    stringResource(R.string.exam_upload_pending, pending.filename ?: stringResource(R.string.records_document)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.padding(vertical = 8.dp),
@@ -354,17 +357,17 @@ fun ExaminationDetailScreen(
     if (showDeleteExamDialog) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showDeleteExamDialog = false },
-            title = { Text("Delete examination?") },
-            text = { Text("This examination and all its documents will be permanently deleted.") },
+            title = { Text(stringResource(R.string.exam_delete_title)) },
+            text = { Text(stringResource(R.string.exam_delete_body)) },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     showDeleteExamDialog = false
                     onDeleteExam()
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(onClick = { showDeleteExamDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
         )
@@ -373,17 +376,17 @@ fun ExaminationDetailScreen(
     showDeleteDocDialog?.let { (docId, name) ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showDeleteDocDialog = null },
-            title = { Text("Delete document?") },
-            text = { Text("'$name' will be permanently deleted.") },
+            title = { Text(stringResource(R.string.exam_doc_delete_title)) },
+            text = { Text(stringResource(R.string.exam_doc_delete_body, name)) },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     showDeleteDocDialog = null
                     onDeleteDocument(docId)
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(onClick = { showDeleteDocDialog = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
         )
@@ -394,10 +397,10 @@ fun ExaminationDetailScreen(
         val targets = linkTargets.filterNot { it.id == exam?.id }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { movingDoc = null },
-            title = { Text("Move to another examination") },
+            title = { Text(stringResource(R.string.exam_move_title)) },
             text = {
                 if (targets.isEmpty()) {
-                    Text("No other examinations available.")
+                    Text(stringResource(R.string.exam_move_empty))
                 } else {
                     LazyColumn(Modifier.heightIn(max = 320.dp)) {
                         items(targets, key = { it.id }) { target ->
@@ -416,7 +419,7 @@ fun ExaminationDetailScreen(
             },
             confirmButton = {},
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { movingDoc = null }) { Text("Cancel") }
+                androidx.compose.material3.TextButton(onClick = { movingDoc = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -449,7 +452,7 @@ private fun DocumentTextSheet(
                 .padding(bottom = 32.dp),
         ) {
             Text(
-                state.filename ?: "Extracted text",
+                state.filename ?: stringResource(R.string.exam_extracted_text),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -463,13 +466,13 @@ private fun DocumentTextSheet(
                     ) { CircularProgressIndicator() }
                 state.error ->
                     Text(
-                        "Couldn't load the extracted text. Check your connection and try again.",
+                        stringResource(R.string.exam_text_error),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
                     )
                 state.text == null ->
                     Text(
-                        "No extracted text yet — extraction may still be running.",
+                        stringResource(R.string.exam_text_none),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.outline,
                     )
@@ -482,7 +485,7 @@ private fun DocumentTextSheet(
                     if (state.truncated) {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "Text truncated — open in browser for the full document.",
+                            stringResource(R.string.exam_text_truncated),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.outline,
                         )
@@ -544,10 +547,11 @@ private fun DocumentRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            val status = prettyStatus(doc.status)
             val sub =
                 buildList {
                     doc.displaySize?.let { add(it) }
-                    prettyStatus(doc.status)?.let { add(it) }
+                    status?.let { add(it) }
                 }.joinToString(" · ")
             if (sub.isNotEmpty()) {
                 Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
@@ -556,14 +560,14 @@ private fun DocumentRow(
         // Per-document overflow: Re-extract + Delete (Phase F).
         Box {
             IconButton(onClick = { menuExpanded = true }) {
-                Icon(Icons.Outlined.MoreVert, contentDescription = "More", modifier = Modifier.size(20.dp))
+                Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.exam_more), modifier = Modifier.size(20.dp))
             }
             androidx.compose.material3.DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
             ) {
                 androidx.compose.material3.DropdownMenuItem(
-                    text = { Text("View extracted text") },
+                    text = { Text(stringResource(R.string.exam_doc_view_text)) },
                     onClick = {
                         menuExpanded = false
                         onViewText()
@@ -571,7 +575,7 @@ private fun DocumentRow(
                 )
                 androidx.compose.material3.HorizontalDivider()
                 androidx.compose.material3.DropdownMenuItem(
-                    text = { Text("Re-extract") },
+                    text = { Text(stringResource(R.string.exam_doc_reextract)) },
                     onClick = {
                         menuExpanded = false
                         onReExtract()
@@ -579,21 +583,21 @@ private fun DocumentRow(
                 )
                 androidx.compose.material3.HorizontalDivider()
                 androidx.compose.material3.DropdownMenuItem(
-                    text = { Text("Move to another examination") },
+                    text = { Text(stringResource(R.string.exam_move_title)) },
                     onClick = {
                         menuExpanded = false
                         onMove()
                     },
                 )
                 androidx.compose.material3.DropdownMenuItem(
-                    text = { Text("Detach from this examination") },
+                    text = { Text(stringResource(R.string.exam_doc_detach)) },
                     onClick = {
                         menuExpanded = false
                         onUnlink()
                     },
                 )
                 androidx.compose.material3.DropdownMenuItem(
-                    text = { Text("Include in extraction") },
+                    text = { Text(stringResource(R.string.exam_doc_include)) },
                     onClick = {
                         menuExpanded = false
                         onIncludeInExtraction()
@@ -601,7 +605,7 @@ private fun DocumentRow(
                 )
                 androidx.compose.material3.HorizontalDivider()
                 androidx.compose.material3.DropdownMenuItem(
-                    text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                    text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) },
                     onClick = {
                         menuExpanded = false
                         onDelete()
@@ -637,12 +641,16 @@ private fun DiagnosisChip(diagnosis: String) {
 }
 
 /** Human-readable status label, or null when the doc is "completed" (no chip). */
+@Composable
 private fun prettyStatus(status: String?): String? {
     if (status.isNullOrBlank() || status == "completed") return null
     return when (status.lowercase()) {
-        "pending" -> "Pending"
-        "processing", "aggregating", "analyzing_text", "defining_ontology", "persisting_results" -> "Processing"
-        "failed" -> "Failed"
+        "pending" -> stringResource(R.string.documents_status_pending)
+        "processing", "aggregating", "analyzing_text", "defining_ontology", "persisting_results" ->
+            stringResource(
+                R.string.documents_status_processing,
+            )
+        "failed" -> stringResource(R.string.documents_status_failed)
         else -> status.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 }
@@ -789,7 +797,7 @@ fun DocumentPreviewRoute(
                 title = { Text(filename ?: stringResource(R.string.records_document)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
             )

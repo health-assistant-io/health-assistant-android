@@ -35,8 +35,8 @@ import io.healthassistant.android.R
  * The Records tab — a hub listing every record type as a uniform, tappable row
  * (Examinations, Medications, Allergies, Vaccines, Clinical events). Each row
  * deep-links to its native list screen. In SIMPLE mode (K.3) the five daily
- * clinical rows + Biomarkers stay; the Doctors directory (a management
- * surface) hides. Pure state + lambdas.
+ * clinical rows + Biomarkers stay; the Documents hub, Search and the Doctors
+ * directory (management surfaces) hide. Pure state + lambdas.
  */
 @Composable
 fun RecordsScreen(
@@ -76,11 +76,13 @@ fun RecordsScreen(
             label = stringResource(R.string.records_examinations),
             onClick = onOpenExaminations,
         )
-        RecordTypeRow(
-            icon = Icons.Outlined.Folder,
-            label = stringResource(R.string.records_documents_section),
-            onClick = onOpenDocuments,
-        )
+        if (!simpleMode) {
+            RecordTypeRow(
+                icon = Icons.Outlined.Folder,
+                label = stringResource(R.string.records_documents_section),
+                onClick = onOpenDocuments,
+            )
+        }
         if (showSearch && !simpleMode) {
             RecordTypeRow(
                 icon = Icons.Outlined.Search,
@@ -115,7 +117,7 @@ fun RecordsScreen(
                 onClick = onOpenDoctors,
             )
         }
-        if (timelineNoticeRes != null) {
+        if (timelineNoticeRes != null && !simpleMode) {
             Text(
                 text = stringResource(timelineNoticeRes),
                 style = MaterialTheme.typography.bodySmall,
