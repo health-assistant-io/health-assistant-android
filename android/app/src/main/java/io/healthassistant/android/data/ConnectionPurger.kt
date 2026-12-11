@@ -10,6 +10,7 @@ import io.healthassistant.android.work.PushRegistration
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.data.TimelineCacheStore
 import io.healthassistant.shared.data.cache.DocumentByteStore
+import io.healthassistant.shared.onboarding.ConnectionCredential
 import java.io.File
 
 /** PHI-bearing state that lives outside Room and must leave with a purge. */
@@ -23,6 +24,26 @@ interface ConnectionPurgeSideEffects {
     fun cancelReminders(connectionId: String)
 
     fun cancelNotifications(connectionId: String)
+}
+
+/** What to do with the shared push endpoint after one connection is purged. */
+internal data class PushRegistrationPlan(
+    val refreshSurvivorId: String?,
+    val clearInstall: Boolean,
+)
+
+/** Decide the push cleanup from the credentials that survive the purge. */
+internal fun planPushRegistrationAfterPurge(
+    credentials: List<ConnectionCredential>,
+    activeId: String?,
+    purgedId: String,
+): PushRegistrationPlan {
+    val survivors = credentials.filterNot { it.integrationId == purgedId }
+    val survivor = survivors.firstOrNull { it.integrationId == activeId } ?: survivors.firstOrNull()
+    return PushRegistrationPlan(
+        refreshSurvivorId = survivor?.integrationId,
+        clearInstall = survivors.isEmpty(),
+    )
 }
 
 /** The Android implementation of every non-Room purge step. */
@@ -48,12 +69,18 @@ class AndroidConnectionPurgeSideEffects(
             runCatching { client.unregisterDevice(deviceId) }
             client.close()
         }
-        val active = credentials.activeIntegrationId()
-        if (active != null && active != connectionId) {
-            // The endpoint is shared with the still-active connection; restore
-            // only its server target instead of unregistering the install.
+        val plan =
+            planPushRegistrationAfterPurge(
+                credentials = credentials.loadAll(),
+                activeId = credentials.activeIntegrationId(),
+                purgedId = connectionId,
+            )
+        if (plan.refreshSurvivorId != null) {
+            // The endpoint is shared with a surviving connection; restore that
+            // connection's server target instead of clearing the install.
             runCatching { PushRegistration.refreshCapabilities(appContext) }
-        } else {
+        } else if (plan.clearInstall) {
+            runCatching { PushRegistration.unregister(appContext) }
             PushDeviceStore(appContext).clear()
         }
     }
@@ -118,6 +145,10 @@ class ConnectionPurger(
             db.supplyDao().clearAll(connectionId)
             db.outboxDao().deleteForConnection(connectionId)
         }
+
+        // Reconcile can drop a document row without dropping its file. Keep only
+        // ids still referenced by ANY surviving connection.
+        byteStore.retainOnly(db.documentDao().allReferencedIds().toSet())
 
         timelineCache.clear(connectionId)
         sideEffects.clearReminderCache(connectionId)

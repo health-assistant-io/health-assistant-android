@@ -153,6 +153,18 @@ class AlertRulesRepositoryTest {
         }
 
     @Test
+    fun purge_leaves_unowned_legacy_rules_for_the_adoption_pass() =
+        runBlocking {
+            val repo = repository()
+            repo.upsert(rule("legacy"))
+            repo.upsert(rule("owned").copy(connectionId = "conn-a"))
+
+            repo.purge("conn-a")
+
+            assertEquals(listOf("legacy"), repo.rules.first().map { it.id })
+        }
+
+    @Test
     fun legacy_unscoped_rules_are_adopted_by_the_active_connection() =
         runBlocking {
             val repo = repository()

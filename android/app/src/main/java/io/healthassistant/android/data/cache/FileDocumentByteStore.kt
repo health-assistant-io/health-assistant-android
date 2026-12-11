@@ -132,6 +132,12 @@ class FileDocumentByteStore(
         listFiles().forEach { it.delete() }
     }
 
+    override fun retainOnly(keepIds: Set<String>) {
+        listFiles().forEach { file ->
+            if (docIdOf(file) !in keepIds) file.delete()
+        }
+    }
+
     /** The encrypted backing file for [docId]. */
     fun fileFor(docId: String): File = File(dir, "${sanitize(docId)}$ENCRYPTED_SUFFIX")
 

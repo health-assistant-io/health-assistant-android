@@ -50,14 +50,13 @@ class AlertRulesRepository(
         }
     }
 
-    /** Remove this connection's rules; legacy unscoped rows go too (no leak). */
+    /** Remove only rules explicitly scoped to this connection; leave legacy
+     *  rows for the adoption pass. */
     suspend fun purge(connectionId: String) {
         store.edit { prefs ->
             prefs[RULES] =
                 encode(
-                    decode(prefs[RULES]).filterNot {
-                        it.connectionId == connectionId || it.connectionId.isNullOrBlank()
-                    },
+                    decode(prefs[RULES]).filterNot { it.connectionId == connectionId },
                 )
         }
     }
