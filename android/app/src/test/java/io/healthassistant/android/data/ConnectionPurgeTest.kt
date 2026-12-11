@@ -21,6 +21,7 @@ import io.healthassistant.android.data.cache.PlainDocumentFileCodec
 import io.healthassistant.shared.data.TimelineCacheSnapshot
 import io.healthassistant.shared.data.TimelineCacheStore
 import io.healthassistant.shared.data.cache.CacheDomain
+import io.healthassistant.shared.onboarding.ConnectionCredential
 import io.healthassistant.shared.sync.OutboxLane
 import io.healthassistant.shared.sync.OutboxStatus
 import kotlinx.coroutines.test.runTest
@@ -58,6 +59,34 @@ class ConnectionPurgeTest {
         db.close()
         DocumentOpener.purgeViewerCopies(context)
         byteStore.clear()
+    }
+
+    @Test
+    fun `an orphaned byte with no row is swept while another connection's bytes remain`() =
+        runTest {
+            seed("conn-a", "a")
+            seed("conn-b", "b")
+            byteStore.write("doc-a", "a-bytes".encodeToByteArray())
+            byteStore.write("doc-b", "b-bytes".encodeToByteArray())
+            byteStore.write("orphan-doc", "orphan-bytes".encodeToByteArray())
+
+            ConnectionPurger(context, db, byteStore, staged, timeline, sideEffects).purge("conn-a")
+
+            assertNull("the rowless byte is gone", byteStore.read("orphan-doc"))
+            assertNull("the purged connection's byte is gone", byteStore.read("doc-a"))
+            assertEquals("the surviving connection's byte remains", "b-bytes", byteStore.read("doc-b")?.decodeToString())
+        }
+
+    @Test
+    fun `purging the active connection keeps a survivor's push registration`() {
+        val a = ConnectionCredential("http://a", "conn-a")
+        val b = ConnectionCredential("http://b", "conn-b")
+
+        val plan = planPushRegistrationAfterPurge(listOf(a, b), activeId = "conn-b", purgedId = "conn-b")
+
+        assertEquals("conn-a", plan.refreshSurvivorId)
+        assertFalse(plan.clearInstall)
+        assertTrue("only a sole connection clears the install", planPushRegistrationAfterPurge(listOf(b), "conn-b", "conn-b").clearInstall)
     }
 
     @Test

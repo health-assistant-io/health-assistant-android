@@ -118,6 +118,9 @@ interface DocumentCacheDao {
     @Query("SELECT * FROM document_cache WHERE connection_id = :connectionId")
     suspend fun documentsForConnection(connectionId: String): List<CachedDocument>
 
+    @Query("SELECT DISTINCT id FROM document_cache")
+    suspend fun allReferencedIds(): List<String>
+
     @Query("SELECT COUNT(*) FROM document_cache WHERE connection_id = :connectionId")
     suspend fun rowCount(connectionId: String): Int
 

@@ -15,6 +15,9 @@ package io.healthassistant.shared.data.cache
  * - [totalBytes] is the current store size (for the Settings size display).
  */
 interface DocumentByteStore {
+    /** Delete every stored byte whose document id is not in [keepIds]. */
+    fun retainOnly(keepIds: Set<String>) = Unit
+
     /** The stored bytes for [docId], or null on a miss. */
     fun read(docId: String): ByteArray?
 
