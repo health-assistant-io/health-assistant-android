@@ -61,6 +61,28 @@ class ConnectionPurgeTest {
     }
 
     @Test
+    fun `a 401 leaves every row and staged byte intact`() =
+        runTest {
+            seed("conn-a", "a")
+            byteStore.write("doc-a", "a-bytes".encodeToByteArray())
+            val purger = ConnectionPurger(context, db, byteStore, staged, timeline, sideEffects)
+            val controller =
+                AccessRevocationController(
+                    markRevoked = {},
+                    purge = { purger.purge(it) },
+                    removeCredential = {},
+                )
+
+            assertEquals(
+                ProbeOutcome.Attention,
+                controller.handleProbeFailure("conn-a", code = null, statusCode = 401),
+            )
+            assertEquals(1, db.cacheDao().rowCount("conn-a"))
+            assertTrue("the staged upload survives", "a-ref" in staged.files)
+            assertEquals("a-bytes", byteStore.read("doc-a")?.decodeToString())
+        }
+
+    @Test
     fun `purge removes all of B while A is untouched`() =
         runTest {
             seed("conn-a", "a")
@@ -110,8 +132,9 @@ class ConnectionPurgeTest {
             assertTrue("A's viewer copy survives", viewerA.exists())
             assertTrue("B's timeline snapshot is gone", "conn-b" !in timeline.saved)
             assertTrue("A's timeline snapshot survives", "conn-a" in timeline.saved)
-            assertTrue("the plaintext reminder cache is cleared", sideEffects.reminderCleared)
-            assertTrue("posted notifications are cancelled", sideEffects.notificationsCancelled)
+            assertEquals("conn-b", sideEffects.reminderClearedFor)
+            assertEquals("conn-b", sideEffects.alertRulesPurgedFor)
+            assertEquals("conn-b", sideEffects.notificationsCancelledFor)
             assertTrue("the push registration is cleared", sideEffects.pushCleared)
         }
 
@@ -385,20 +408,25 @@ class ConnectionPurgeTest {
     }
 
     private class FakeSideEffects : ConnectionPurgeSideEffects {
-        var reminderCleared = false
+        var reminderClearedFor: String? = null
+        var alertRulesPurgedFor: String? = null
         var pushCleared = false
-        var notificationsCancelled = false
+        var notificationsCancelledFor: String? = null
 
-        override suspend fun clearReminderCache() {
-            reminderCleared = true
+        override suspend fun clearReminderCache(connectionId: String) {
+            reminderClearedFor = connectionId
+        }
+
+        override suspend fun purgeAlertRules(connectionId: String) {
+            alertRulesPurgedFor = connectionId
         }
 
         override suspend fun clearPushRegistration() {
             pushCleared = true
         }
 
-        override fun cancelNotifications() {
-            notificationsCancelled = true
+        override fun cancelNotifications(connectionId: String) {
+            notificationsCancelledFor = connectionId
         }
     }
 

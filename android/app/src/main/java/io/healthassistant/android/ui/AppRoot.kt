@@ -6,8 +6,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -125,6 +127,8 @@ fun AppRoot(
     val connectionFailedMsg = stringResource(R.string.onboarding_connection_failed)
     val simpleModeBlockedMsg = stringResource(R.string.open_route_simple_blocked)
     val revocationRemovedMsg = stringResource(R.string.revocation_access_removed)
+    val credentialAttentionMsg = stringResource(R.string.credential_attention)
+    val reconnectLabel = stringResource(R.string.action_reconnect)
     val snackbarHostState = remember { SnackbarHostState() }
 
     val client =
@@ -134,8 +138,9 @@ fun AppRoot(
     val queue = remember(client) { client?.let { queueProvider.forClient(it) } }
     val connected = activeCred != null
     val revokedEvent by revocationController.revoked.collectAsState()
+    val attention by revocationController.attention.collectAsState()
 
-    // A revoked connection was already purged off the main thread (sync sender
+    // A typed revocation was already purged off the main thread (sync sender
     // or push). Sign it out here with one clear notice, never a silent wipe.
     LaunchedEffect(revokedEvent) {
         if (revokedEvent == null) return@LaunchedEffect
@@ -148,14 +153,27 @@ fun AppRoot(
         revocationController.consume()
     }
 
-    // Signed probe of the active connection; a 401/403 means the server
-    // revoked this credential and the whole local record must go.
+    // A 401 is actionable attention (re-register/re-onboard), never a wipe.
+    LaunchedEffect(attention) {
+        if (attention == null) return@LaunchedEffect
+        val result =
+            snackbarHostState.showSnackbar(
+                message = credentialAttentionMsg,
+                actionLabel = reconnectLabel,
+                withDismissAction = true,
+                duration = SnackbarDuration.Long,
+            )
+        if (result == SnackbarResult.ActionPerformed) showSwitcher = true
+    }
+
+    // Signed probe of the active connection. Only the typed
+    // `integration_revoked` code purges; 401 and every other status retry.
     LaunchedEffect(activeCred?.integrationId, client) {
         val credential = activeCred ?: return@LaunchedEffect
         val active = client ?: return@LaunchedEffect
         while (true) {
             DocumentOpener.purgeExpired(context)
-            revocationController.checkActive(credential, active)
+            revocationController.probe(credential, active)
             delay(REVOCATION_PROBE_MS)
         }
     }

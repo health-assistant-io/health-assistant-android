@@ -57,6 +57,7 @@ data class AlertRulesUiState(
 class AlertRulesViewModel(
     private val repository: AlertRulesRepository,
     biomarkerRepo: BiomarkerCatalogRepository,
+    private val connectionId: String,
     prefillCode: String?,
 ) : ViewModel() {
     private val _state =
@@ -71,8 +72,9 @@ class AlertRulesViewModel(
     val state: StateFlow<AlertRulesUiState> = _state.asStateFlow()
 
     init {
+        viewModelScope.launch { repository.adoptLegacy(connectionId) }
         viewModelScope.launch {
-            repository.rules.collect { rules -> _state.update { it.copy(rules = rules) } }
+            repository.rulesFor(connectionId).collect { rules -> _state.update { it.copy(rules = rules) } }
         }
         viewModelScope.launch {
             biomarkerRepo.observeAll().collect { catalog ->
@@ -117,7 +119,7 @@ class AlertRulesViewModel(
 
     /** Builds the rule the editor currently describes, or null while a
      *  required bound is missing/unparseable (drives the Save button). */
-    fun currentEditorRule(): AlertRule? = editorRule(_state.value.editor)
+    fun currentEditorRule(): AlertRule? = editorRule(_state.value.editor, connectionId)
 
     fun save() {
         val candidate = currentEditorRule() ?: return
@@ -154,11 +156,15 @@ class AlertRulesViewModel(
     companion object {
         /** Builds the rule the editor currently describes, or null while a
          *  required bound is missing/unparseable (drives the Save button). */
-        internal fun editorRule(editor: AlertEditorState?): AlertRule? {
+        internal fun editorRule(
+            editor: AlertEditorState?,
+            connectionId: String? = null,
+        ): AlertRule? {
             val e = editor ?: return null
             val code = e.code ?: return null
             return AlertRule(
                 id = e.editingId ?: UUID.randomUUID().toString(),
+                connectionId = connectionId,
                 biomarkerCode = code,
                 biomarkerName = e.name,
                 op = e.op,
@@ -199,9 +205,10 @@ class AlertRulesViewModel(
         fun factory(
             repository: AlertRulesRepository,
             biomarkerRepo: BiomarkerCatalogRepository,
+            connectionId: String,
             prefillCode: String?,
         ) = viewModelFactory {
-            initializer { AlertRulesViewModel(repository, biomarkerRepo, prefillCode) }
+            initializer { AlertRulesViewModel(repository, biomarkerRepo, connectionId, prefillCode) }
         }
     }
 }

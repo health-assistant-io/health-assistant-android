@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.healthassistant.android.R
+import io.healthassistant.android.data.ConnectionNotificationLedger
 import io.healthassistant.android.notifications.NotificationChannels
 
 /** Local sync notifications (R8: friendly copy). No FCM — posted from the
@@ -34,7 +35,7 @@ object SyncNotifications {
                 .setContentIntent(NotificationChannels.contentIntent(context, spec, NOTIF_ID_DEAD))
                 .setAutoCancel(true)
                 .build()
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID_DEAD, notif) }
+        post(context, NOTIF_ID_DEAD, notif)
     }
 
     /** W2.2 fix 6 — a dose tap that could not be queued (no credential/DI or a
@@ -51,7 +52,7 @@ object SyncNotifications {
                 .setContentIntent(NotificationChannels.contentIntent(context, spec, NOTIF_ID_DOSE_FAILED))
                 .setAutoCancel(true)
                 .build()
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID_DOSE_FAILED, notif) }
+        post(context, NOTIF_ID_DOSE_FAILED, notif)
     }
 
     /** W2.2.4 — a local low-supply reminder on the medication channel; one per crossing. */
@@ -71,7 +72,7 @@ object SyncNotifications {
                 .setContentText(context.getString(R.string.supply_low_body, remaining))
                 .setAutoCancel(true)
                 .build()
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID_LOW_SUPPLY, notif) }
+        post(context, NOTIF_ID_LOW_SUPPLY, notif)
     }
 
     @SuppressLint("MissingPermission")
@@ -90,7 +91,7 @@ object SyncNotifications {
                 .setContentIntent(NotificationChannels.contentIntent(context, spec, NOTIF_ID_SUCCESS))
                 .setAutoCancel(true)
                 .build()
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID_SUCCESS, notif) }
+        post(context, NOTIF_ID_SUCCESS, notif)
     }
 
     /** Phase G — post a pull-derived change on the channel for [channelId].
@@ -116,6 +117,16 @@ object SyncNotifications {
                 .setContentIntent(NotificationChannels.contentIntent(context, spec, notificationId))
                 .setAutoCancel(true)
                 .build()
+        post(context, notificationId, notif)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun post(
+        context: Context,
+        notificationId: Int,
+        notif: android.app.Notification,
+    ) {
         runCatching { NotificationManagerCompat.from(context).notify(notificationId, notif) }
+        ConnectionNotificationLedger.recordForActive(context, notificationId)
     }
 }

@@ -104,7 +104,9 @@ class SyncWorker(
                 credentialStore::loadAll,
                 client,
                 credential.integrationId,
-                onUnauthorized = { connectionId -> revocation?.revoke(connectionId) },
+                onAttention = { connectionId ->
+                    revocation?.handleProbeFailure(connectionId, code = null, statusCode = 401)
+                },
             )
 
         val settings = settingsRepo?.current()

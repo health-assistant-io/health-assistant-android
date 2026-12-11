@@ -11,18 +11,37 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
-/** One connection that was signed out because its bridge access was revoked. */
+/** A credential the server answered 401 for: actionable, never destructive. */
+data class CredentialAttention(
+    val connectionId: String,
+)
+
+/** One connection whose access was provably revoked and has been purged. */
 data class AccessRevokedEvent(
     val connectionId: String,
 )
 
+/** The outcome of one signed probe. */
+enum class ProbeOutcome {
+    /** 2xx: the credential works; clear any attention state. */
+    Ok,
+
+    /** 401: HMAC/timestamp/replay failure. Re-register/re-onboard; keep data. */
+    Attention,
+
+    /** Typed `integration_revoked`: the only destructive outcome. */
+    Revoked,
+
+    /** Anything else (offline, 403, `not_found`, `feature_disabled`): retry. */
+    Retry,
+}
+
 /**
- * The single revocation path for a bridge connection: mark it revoked, erase
- * all its on-device data through [ConnectionPurger], and only then remove the
- * credential. A destructive purge is only ever decided by an authenticated
- * **401** response — never by a 403 (not permitted, not revocation) and never
- * by an unauthenticated push. Idempotent, so an interrupted purge can be
- * retried by [sweepPending] at startup.
+ * The single revocation path for a bridge connection. A destructive purge is
+ * decided only by the server's typed `integration_revoked` code from a signed
+ * probe — never by a 401 (HMAC rotation/clock skew) and never by a push alone.
+ * A 401 only raises [attention] for an actionable re-register/re-onboard state
+ * and is retried with backoff.
  */
 class AccessRevocationController(
     private val markRevoked: (String) -> Unit,
@@ -35,6 +54,9 @@ class AccessRevocationController(
 
     private val _revoked = MutableStateFlow<AccessRevokedEvent?>(null)
     val revoked: StateFlow<AccessRevokedEvent?> = _revoked.asStateFlow()
+
+    private val _attention = MutableStateFlow<CredentialAttention?>(null)
+    val attention: StateFlow<CredentialAttention?> = _attention.asStateFlow()
 
     /** Re-runs every purge interrupted after the durable mark. */
     suspend fun sweepPending() {
@@ -54,79 +76,93 @@ class AccessRevocationController(
                 throw t
             }
             removeCredential(connectionId)
+            _attention.value = null
             _revoked.value = AccessRevokedEvent(connectionId)
         }
     }
 
-    /** Returns true only for 401; 403 is "not permitted", not a revocation. */
-    suspend fun revokeOnHttpStatus(
-        connectionId: String?,
-        status: Int,
-    ): Boolean {
-        if (connectionId == null || status != 401) return false
-        revoke(connectionId)
-        return true
+    /**
+     * Classifies one signed-probe failure. Only the typed
+     * `integration_revoked` code purges; a bare 401 is non-destructive
+     * attention; every other code/status is ignored for retry.
+     */
+    suspend fun handleProbeFailure(
+        connectionId: String,
+        code: String?,
+        statusCode: Int?,
+    ): ProbeOutcome =
+        when {
+            code == REVOCATION_CODE -> {
+                revoke(connectionId)
+                ProbeOutcome.Revoked
+            }
+            statusCode == 401 -> {
+                _attention.value = CredentialAttention(connectionId)
+                ProbeOutcome.Attention
+            }
+            else -> ProbeOutcome.Retry
+        }
+
+    suspend fun handleProbeFailure(
+        connectionId: String,
+        error: Throwable,
+    ): ProbeOutcome {
+        val bridge = error as? BridgeException
+        return handleProbeFailure(connectionId, bridge?.code, bridge?.statusCode)
     }
 
-    /** Returns true only when [error] is a 401 [BridgeException]. */
-    suspend fun revokeOnBridgeFailure(
-        connectionId: String?,
-        error: Throwable,
-    ): Boolean = revokeOnHttpStatus(connectionId, (error as? BridgeException)?.statusCode ?: -1)
-
     /**
-     * The only path from a push hint to a purge: a signed read of this exact
-     * credential. A 401 confirms revocation; 403 and every transport failure
-     * leave the data untouched.
+     * Signed probe. A 2xx clears attention; a typed revocation code purges;
+     * a 401 raises attention; anything else is left for the next retry.
      */
-    suspend fun probeHint(
+    suspend fun probe(
         credential: ConnectionCredential,
         client: BridgeClient,
-    ): Boolean =
+    ): ProbeOutcome =
         try {
             client.requestText("GET", "/notifications/unread-count")
-            false
+            if (_attention.value?.connectionId == credential.integrationId) {
+                _attention.value = null
+            }
+            ProbeOutcome.Ok
         } catch (e: BridgeException) {
-            revokeOnBridgeFailure(credential.integrationId, e)
+            handleProbeFailure(credential.integrationId, e.code, e.statusCode)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            false
+            ProbeOutcome.Retry
         }
 
-    /**
-     * Signed probe of a connection that currently looks healthy. A 401 here
-     * means the credential was revoked server-side while the app kept the old
-     * cache; every other failure is ignored (offline is not revocation).
-     */
-    suspend fun checkActive(
-        credential: ConnectionCredential,
-        client: BridgeClient,
-    ) {
-        probeHint(credential, client)
+    fun clearAttention() {
+        _attention.value = null
     }
 
     /** The UI has shown the one clear notice; a later revocation can be shown. */
     fun consume() {
         _revoked.value = null
     }
+
+    companion object {
+        const val REVOCATION_CODE = "integration_revoked"
+    }
 }
 
 /**
- * The core access-revocation push is a **hint only**. It must carry
- * `purge == true`; the app never purges from the payload. The hint names a
- * connection to probe (payload/connection id, or the active credential when
- * absent); only a signed 401 from that credential can start the purge.
+ * The core access-revocation push is a **hint only**. Only a connection-scoped
+ * event with `purge == true` is actionable, and even then the app only runs a
+ * signed probe; the purge requires the typed `integration_revoked` code.
+ * Grant/expiry events carry `subject == "grant"` and `purge == false`.
  */
 object AccessRevokedPush {
     const val CODE = "access_revoked"
     const val BODY = "Access to your record changed"
     const val TYPE = "SECURITY_EVENT"
+    const val SUBJECT_CONNECTION = "connection"
 
     fun isProbeHint(rawJson: String): Boolean {
         val envelope = runCatching { JSONObject(rawJson) }.getOrNull() ?: return false
         val payload = envelope.optJSONObject("payload")
-        if (!purgeRequested(envelope, payload)) return false
+        if (!isConnectionPurge(envelope, payload)) return false
         if (payload?.optString("code") == CODE || envelope.optString("code") == CODE) return true
         return envelope.optString("type").equals(TYPE, ignoreCase = true) &&
             (envelope.optString("body") == BODY || payload?.optString("body") == BODY)
@@ -148,8 +184,14 @@ object AccessRevokedPush {
         ).firstOrNull { !it.isNullOrBlank() }
     }
 
-    private fun purgeRequested(
+    private fun isConnectionPurge(
         envelope: JSONObject,
         payload: JSONObject?,
-    ): Boolean = payload?.optBoolean("purge", false) == true || envelope.optBoolean("purge", false)
+    ): Boolean {
+        val subject =
+            payload?.optString("subject")?.takeIf { it.isNotBlank() }
+                ?: envelope.optString("subject")
+        val purge = payload?.optBoolean("purge", false) == true || envelope.optBoolean("purge", false)
+        return subject == SUBJECT_CONNECTION && purge
+    }
 }

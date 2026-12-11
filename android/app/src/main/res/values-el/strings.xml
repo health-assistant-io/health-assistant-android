@@ -119,6 +119,8 @@
     <string name="onboarding_title">Σύνδεση</string>
     <string name="onboarding_connection_failed">Η σύνδεση απέτυχε</string>
     <string name="revocation_access_removed">Η πρόσβαση σε αυτό το αρχείο αφαιρέθηκε στον διακομιστή. Τα αποθηκευμένα δεδομένα διαγράφηκαν από αυτή τη συσκευή.</string>
+    <string name="credential_attention">Αυτή η σύνδεση χρειάζεται προσοχή. Επανασυνδεθείτε ή προσθέστε ξανά το άτομο.</string>
+    <string name="action_reconnect">Επανασύνδεση</string>
     <string name="onboarding_heading">Σύνδεση με το Health Assistant</string>
     <string name="onboarding_subtitle">Σκανάρει τον κωδικό QR από την οθόνη του bridge της εγκατάστασής σας ή επικολλήστε τον κωδικό σύνδεσης.</string>
     <string name="onboarding_reassurance">Τα δεδομένα σας μένουν στον δικό σας διακομιστή — δεν αποστέλλονται πουθενά αλλού.</string>

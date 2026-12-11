@@ -1,6 +1,5 @@
 package io.healthassistant.android.data
 
-import io.healthassistant.bridge.BridgeException
 import io.healthassistant.shared.sync.SendResult
 import io.healthassistant.shared.sync.SyncSender
 import kotlinx.coroutines.test.runTest
@@ -12,7 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** A purge needs an authenticated 401; hints and 403s never destroy data. */
+/** Only the typed revocation code purges; 401 is attention, not data loss. */
 @RunWith(RobolectricTestRunner::class)
 class RevocationSignalTest {
     private val calls = mutableListOf<String>()
@@ -24,53 +23,75 @@ class RevocationSignalTest {
         )
 
     @Test
-    fun `a 403 is not revocation and loses no data`() =
+    fun `a 401 is attention only and deletes nothing`() =
         runTest {
-            assertFalse(controller.revokeOnHttpStatus("conn-b", 403))
-
+            assertEquals(
+                ProbeOutcome.Attention,
+                controller.handleProbeFailure("conn-b", code = null, statusCode = 401),
+            )
+            assertEquals("conn-b", controller.attention.value?.connectionId)
             assertTrue(calls.isEmpty())
             assertNull(controller.revoked.value)
         }
 
     @Test
-    fun `a 401 is the only purge signal`() =
+    fun `only the typed integration_revoked code purges`() =
         runTest {
-            assertFalse(controller.revokeOnBridgeFailure("conn-b", BridgeException(500, "{}")))
-            assertFalse(controller.revokeOnBridgeFailure("conn-b", BridgeException(403, "{}")))
+            assertEquals(
+                ProbeOutcome.Retry,
+                controller.handleProbeFailure("conn-b", code = "feature_disabled", statusCode = 404),
+            )
+            assertEquals(
+                ProbeOutcome.Retry,
+                controller.handleProbeFailure("conn-b", code = "not_found", statusCode = 404),
+            )
+            assertEquals(
+                ProbeOutcome.Retry,
+                controller.handleProbeFailure("conn-b", code = null, statusCode = 403),
+            )
             assertTrue(calls.isEmpty())
 
-            assertTrue(controller.revokeOnBridgeFailure("conn-b", BridgeException(401, "{}")))
+            assertEquals(
+                ProbeOutcome.Revoked,
+                controller.handleProbeFailure(
+                    "conn-b",
+                    code = AccessRevocationController.REVOCATION_CODE,
+                    statusCode = 404,
+                ),
+            )
             assertEquals(listOf("mark:conn-b", "purge:conn-b", "remove:conn-b"), calls)
         }
 
     @Test
-    fun `a purge hint is not a purge decision`() =
+    fun `a connection push hint is only a probe request`() =
         runTest {
             val push =
                 """
-                {"id":"n1","type":"SECURITY_EVENT","title":"Security",
-                 "body":"Access to your record changed",
-                 "payload":{"code":"access_revoked","purge":true,"connection_id":"conn-b"}}
+                {"type":"SECURITY_EVENT","body":"Access to your record changed",
+                 "payload":{"code":"access_revoked","subject":"connection","purge":true,"connection_id":"conn-b"}}
                 """.trimIndent()
 
             assertTrue(AccessRevokedPush.isProbeHint(push))
             assertEquals("conn-b", AccessRevokedPush.reportedConnectionId(push))
             assertTrue("the broadcast alone must not purge", calls.isEmpty())
-
-            assertTrue(controller.revokeOnBridgeFailure("conn-b", BridgeException(401, "{}")))
-            assertEquals(listOf("mark:conn-b", "purge:conn-b", "remove:conn-b"), calls)
         }
 
     @Test
-    fun `grant and expiry notices with purge false are ignored`() =
+    fun `grant and non-purge hints are ignored`() =
         runTest {
-            val push =
+            val grant =
                 """
                 {"type":"SECURITY_EVENT","body":"Access to your record changed",
-                 "payload":{"code":"access_revoked","purge":false,"subject":"grant","connection_id":"conn-b"}}
+                 "payload":{"code":"access_revoked","subject":"grant","purge":false,"grant_id":"g1"}}
+                """.trimIndent()
+            val wrongSubject =
+                """
+                {"type":"SECURITY_EVENT","body":"Access to your record changed",
+                 "payload":{"code":"access_revoked","subject":"grant","purge":true,"connection_id":"conn-b"}}
                 """.trimIndent()
 
-            assertFalse(AccessRevokedPush.isProbeHint(push))
+            assertFalse(AccessRevokedPush.isProbeHint(grant))
+            assertFalse(AccessRevokedPush.isProbeHint(wrongSubject))
             assertTrue(calls.isEmpty())
         }
 
@@ -108,9 +129,9 @@ class RevocationSignalTest {
         }
 
     @Test
-    fun `the sync sender reports 401 but never 403`() =
+    fun `the sync sender turns 401 into attention plus a retryable result`() =
         runTest {
-            fun senderFor(status: Int) =
+            fun sender(status: Int) =
                 RevocationReportingSender(
                     connectionId = "conn-b",
                     delegate =
@@ -121,14 +142,17 @@ class RevocationSignalTest {
                                 body: ByteArray,
                             ) = SendResult.Permanent(status, "status")
                         },
-                    onUnauthorized = { calls += "revoked:$it" },
+                    onAttention = { calls += "attention:$it" },
                 )
 
-            senderFor(403).send("POST", "/documents", ByteArray(0))
-            assertTrue("403 is not permitted, not a purge", calls.isEmpty())
+            val unauthorized = sender(401).send("POST", "/documents", ByteArray(0))
+            assertTrue("401 must not dead-letter", unauthorized is SendResult.Transient)
+            assertEquals(listOf("attention:conn-b"), calls)
 
-            senderFor(401).send("POST", "/documents", ByteArray(0))
-            assertEquals(listOf("revoked:conn-b"), calls)
+            calls.clear()
+            val forbidden = sender(403).send("POST", "/documents", ByteArray(0))
+            assertTrue("403 is not an attention signal here", forbidden is SendResult.Permanent)
+            assertTrue(calls.isEmpty())
         }
 
     private class FakeCredentialState {

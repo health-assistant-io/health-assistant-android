@@ -136,7 +136,7 @@ val appModule: Module =
         single<DocumentByteStore> { FileDocumentByteStore(get()) }
 
         // W3.2.6 — the one per-connection erase, used by disconnect, remove and
-        // the 401/403 + access_revoked revocation paths.
+        // the typed integration_revoked probe/push paths (401 never purges).
         single {
             ConnectionPurger(
                 get<android.content.Context>(),
@@ -144,7 +144,7 @@ val appModule: Module =
                 get<DocumentByteStore>(),
                 get<StagedFileStore>(),
                 AndroidTimelineCache.store(get()),
-                AndroidConnectionPurgeSideEffects(get()),
+                AndroidConnectionPurgeSideEffects(get(), get()),
             )
         }
         single {

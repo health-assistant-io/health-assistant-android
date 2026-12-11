@@ -5,6 +5,7 @@ import io.healthassistant.android.data.cache.RoomCaches
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * M5 — owns the foreground [AlertEngine] lifecycle, one engine per ACTIVE
@@ -44,12 +45,14 @@ class AlertEngineHost(
         engine = null
     }
 
-    private fun build(connectionId: String) =
-        AlertEngine(
+    private fun build(connectionId: String): AlertEngine {
+        scope.launch { rulesRepository.adoptLegacy(connectionId) }
+        return AlertEngine(
             cache = RoomCaches(db, connectionId).observations,
-            rules = rulesRepository.rules,
+            rules = rulesRepository.rulesFor(connectionId),
             persistFired = { id, at -> rulesRepository.markFired(id, at) },
             notifier = notifier,
             scope = scope,
         )
+    }
 }

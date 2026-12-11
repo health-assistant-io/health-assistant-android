@@ -8,6 +8,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import io.healthassistant.android.R
+import io.healthassistant.android.data.ConnectionNotificationLedger
 import io.healthassistant.android.data.DoseActionService
 import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.notifications.NotificationChannels
@@ -142,6 +143,7 @@ object MedicationReminderNotifications {
                 .setAutoCancel(true)
                 .build()
         runCatching { NotificationManagerCompat.from(context).notify(notifId, notif) }
+        ConnectionNotificationLedger.recordForActive(context, notifId)
     }
 
     /** W2.2.2 — one synced dose action: a broadcast the [DoseActionReceiver] turns

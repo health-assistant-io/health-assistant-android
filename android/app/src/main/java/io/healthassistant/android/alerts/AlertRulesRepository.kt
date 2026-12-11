@@ -29,7 +29,38 @@ class AlertRulesRepository(
 ) {
     val rules: Flow<List<AlertRule>> = store.data.map { prefs -> decode(prefs[RULES]) }
 
+    /** Only this connection's rules (legacy null rows are adopted first). */
+    fun rulesFor(connectionId: String): Flow<List<AlertRule>> =
+        store.data.map { prefs -> decode(prefs[RULES]).filter { it.connectionId == connectionId } }
+
     suspend fun current(): List<AlertRule> = rules.first()
+
+    /** Assign pre-scoping rules to the active connection once. */
+    suspend fun adoptLegacy(connectionId: String) {
+        store.edit { prefs ->
+            val rules = decode(prefs[RULES])
+            if (rules.any { it.connectionId.isNullOrBlank() }) {
+                prefs[RULES] =
+                    encode(
+                        rules.map { rule ->
+                            if (rule.connectionId.isNullOrBlank()) rule.copy(connectionId = connectionId) else rule
+                        },
+                    )
+            }
+        }
+    }
+
+    /** Remove this connection's rules; legacy unscoped rows go too (no leak). */
+    suspend fun purge(connectionId: String) {
+        store.edit { prefs ->
+            prefs[RULES] =
+                encode(
+                    decode(prefs[RULES]).filterNot {
+                        it.connectionId == connectionId || it.connectionId.isNullOrBlank()
+                    },
+                )
+        }
+    }
 
     suspend fun upsert(rule: AlertRule) {
         store.edit { prefs ->

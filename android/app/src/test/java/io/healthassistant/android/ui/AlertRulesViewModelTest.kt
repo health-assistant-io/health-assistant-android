@@ -115,6 +115,7 @@ class AlertRulesViewModelTest {
         AlertRulesViewModel(
             repository,
             BiomarkerCatalogRepository(catalogCache, OfflineGateway(), ConnectivityProvider { false }, NoopMeta()),
+            "conn-a",
             prefillCode,
         )
 
@@ -229,8 +230,22 @@ class AlertRulesViewModelTest {
         runTest(dispatcher) {
             val vm = vm()
             advanceUntilIdle()
-            val rule = AlertRule(id = "keep", biomarkerCode = "8867-4", biomarkerName = "Heart Rate", threshold = 120.0)
-            val doomed = AlertRule(id = "drop", biomarkerCode = "8867-4", biomarkerName = "Heart Rate", threshold = 60.0)
+            val rule =
+                AlertRule(
+                    id = "keep",
+                    connectionId = "conn-a",
+                    biomarkerCode = "8867-4",
+                    biomarkerName = "Heart Rate",
+                    threshold = 120.0,
+                )
+            val doomed =
+                AlertRule(
+                    id = "drop",
+                    connectionId = "conn-a",
+                    biomarkerCode = "8867-4",
+                    biomarkerName = "Heart Rate",
+                    threshold = 60.0,
+                )
             repository.upsert(rule)
             repository.upsert(doomed)
             advanceUntilIdle()

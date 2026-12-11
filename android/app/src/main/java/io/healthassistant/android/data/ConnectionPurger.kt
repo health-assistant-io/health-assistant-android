@@ -3,6 +3,7 @@ package io.healthassistant.android.data
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
 import androidx.room.withTransaction
+import io.healthassistant.android.alerts.AlertRulesRepository
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.work.PushRegistration
 import io.healthassistant.shared.data.TimelineCacheStore
@@ -11,21 +12,28 @@ import java.io.File
 
 /** PHI-bearing state that lives outside Room and must leave with a purge. */
 interface ConnectionPurgeSideEffects {
-    suspend fun clearReminderCache()
+    suspend fun clearReminderCache(connectionId: String)
+
+    suspend fun purgeAlertRules(connectionId: String)
 
     suspend fun clearPushRegistration()
 
-    fun cancelNotifications()
+    fun cancelNotifications(connectionId: String)
 }
 
 /** The Android implementation of every non-Room purge step. */
 class AndroidConnectionPurgeSideEffects(
     context: Context,
+    private val alertRules: AlertRulesRepository,
 ) : ConnectionPurgeSideEffects {
     private val appContext = context.applicationContext
 
-    override suspend fun clearReminderCache() {
-        MedicationReminderRepository(appContext).clearCachedSchedules()
+    override suspend fun clearReminderCache(connectionId: String) {
+        MedicationReminderRepository(appContext).clearCachedSchedules(connectionId)
+    }
+
+    override suspend fun purgeAlertRules(connectionId: String) {
+        alertRules.purge(connectionId)
     }
 
     override suspend fun clearPushRegistration() {
@@ -33,8 +41,10 @@ class AndroidConnectionPurgeSideEffects(
         PushDeviceStore(appContext).clear()
     }
 
-    override fun cancelNotifications() {
-        NotificationManagerCompat.from(appContext).cancelAll()
+    override fun cancelNotifications(connectionId: String) {
+        val manager = NotificationManagerCompat.from(appContext)
+        ConnectionNotificationLedger.ids(appContext, connectionId).forEach { manager.cancel(it) }
+        ConnectionNotificationLedger.clear(appContext, connectionId)
     }
 }
 
@@ -89,8 +99,9 @@ class ConnectionPurger(
         }
 
         timelineCache.clear(connectionId)
-        sideEffects.clearReminderCache()
-        sideEffects.cancelNotifications()
+        sideEffects.clearReminderCache(connectionId)
+        sideEffects.purgeAlertRules(connectionId)
+        sideEffects.cancelNotifications(connectionId)
         sideEffects.clearPushRegistration()
     }
 

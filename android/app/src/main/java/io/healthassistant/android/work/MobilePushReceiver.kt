@@ -9,6 +9,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.healthassistant.android.data.AccessRevocationController
 import io.healthassistant.android.data.AccessRevokedPush
+import io.healthassistant.android.data.ConnectionNotificationLedger
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.data.PushDeviceStore
@@ -114,7 +115,7 @@ class MobilePushReceiver : MessagingReceiver() {
                 apiSecret = credential.apiSecret,
             )
         try {
-            controller.probeHint(credential, client)
+            controller.probe(credential, client)
         } finally {
             client.close()
         }
@@ -262,5 +263,6 @@ object PushNotifications {
                     },
                 ).build()
         runCatching { NotificationManagerCompat.from(context).notify(id, notif) }
+        ConnectionNotificationLedger.recordForActive(context, id)
     }
 }

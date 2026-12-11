@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.healthassistant.android.R
+import io.healthassistant.android.data.ConnectionNotificationLedger
 import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.android.ui.components.alertFireHaptic
 import io.healthassistant.android.ui.components.formatValue
@@ -55,6 +56,7 @@ object AlertNotifications {
                 .setAutoCancel(true)
                 .build()
         runCatching { NotificationManagerCompat.from(context).notify(notifId, notif) }
+        ConnectionNotificationLedger.recordForActive(context, notifId)
     }
 }
 

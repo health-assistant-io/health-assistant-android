@@ -57,7 +57,15 @@ class MedicationReminderRepository(
         }
 
     val cachedSchedules: Flow<List<ReminderDose>> =
-        store.data.map { p -> ReminderCache.decode(p[CACHED_SCHEDULES]) }
+        store.data.map { p ->
+            val connectionId = activeConnectionId()
+            val raw =
+                when {
+                    connectionId == null -> null
+                    else -> p[scheduleKey(connectionId)] ?: p[CACHED_SCHEDULES]
+                }
+            ReminderCache.decode(raw)
+        }
 
     /** W2.4 privacy — show the medication name on the lock screen (default off). */
     val lockScreenNames: Flow<Boolean> = store.data.map { it[LOCK_SCREEN_NAMES] ?: false }
@@ -68,6 +76,10 @@ class MedicationReminderRepository(
     suspend fun currentPrefs(): MedicationReminderPrefs = prefs.first()
 
     suspend fun currentCachedSchedules(): List<ReminderDose> = cachedSchedules.first()
+
+    private fun activeConnectionId(): String? = runCatching { CredentialStore(appContext).activeIntegrationId() }.getOrNull()
+
+    private fun scheduleKey(connectionId: String) = stringPreferencesKey("cached_schedules:$connectionId")
 
     suspend fun currentLockScreenNames(): Boolean = lockScreenNames.first()
 
@@ -109,12 +121,19 @@ class MedicationReminderRepository(
     /** Cache the derived schedules for offline firing (never a second source of
      *  truth — the next read replaces them wholesale). */
     suspend fun cacheSchedules(doses: List<ReminderDose>) {
-        store.edit { it[CACHED_SCHEDULES] = ReminderCache.encode(doses) }
+        val connectionId = activeConnectionId() ?: return
+        store.edit {
+            it[scheduleKey(connectionId)] = ReminderCache.encode(doses)
+            it.remove(CACHED_SCHEDULES)
+        }
     }
 
-    /** Drop the plaintext medication-name cache on a connection purge. */
-    suspend fun clearCachedSchedules() {
-        store.edit { it.remove(CACHED_SCHEDULES) }
+    /** Drop only this connection's plaintext medication-name cache. */
+    suspend fun clearCachedSchedules(connectionId: String) {
+        store.edit {
+            it.remove(scheduleKey(connectionId))
+            if (activeConnectionId() == connectionId) it.remove(CACHED_SCHEDULES)
+        }
     }
 
     private companion object {
