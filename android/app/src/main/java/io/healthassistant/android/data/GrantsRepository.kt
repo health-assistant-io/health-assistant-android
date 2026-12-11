@@ -2,6 +2,8 @@ package io.healthassistant.android.data
 
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.bridge.BridgeException
+import io.healthassistant.shared.data.GrantsEnvelope
+import kotlinx.serialization.json.Json
 
 /** One outbound access grant as the owner sees it. `name` may be null when the
  *  server cannot resolve a label; the screen supplies the fallback copy. */
@@ -55,8 +57,13 @@ class BridgeGrantsSource(
     override suspend fun list(): GrantsResult {
         val client = newClient()
         return try {
+            val envelope =
+                json.decodeFromString(
+                    GrantsEnvelope.serializer(),
+                    client.requestText("GET", "/grants"),
+                )
             GrantsResult.Loaded(
-                client.listGrants().data.map {
+                envelope.data.map {
                     GrantItem(
                         id = it.id,
                         name = it.granteeLabel,
@@ -94,4 +101,8 @@ class BridgeGrantsSource(
     }
 
     private fun newClient() = BridgeClient(baseUrl, integrationId, apiSecret)
+
+    private companion object {
+        val json = Json { ignoreUnknownKeys = true }
+    }
 }
