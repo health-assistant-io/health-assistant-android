@@ -2,15 +2,18 @@ package io.healthassistant.android.ui.navigation
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.healthassistant.android.R
+import io.healthassistant.shared.data.SurfaceAvailability
 
-/** The three fixed top-level destinations shown in the bottom NavigationBar
- *  (Home, Records, Profile). Home absorbs the daily check-in sections of the
- *  old Today tab (2026-08-17 merge) and Insights lives under Records as the
- *  Biomarkers page — the graph detail is a drill-down route. */
+/** The fixed top-level destinations in the bottom NavigationBar. Home absorbs
+ *  the daily check-in sections of the old Today tab (2026-08-17 merge) and
+ *  Insights lives under Records as the Biomarkers page — the graph detail is a
+ *  drill-down route. Timeline is a top-level tab only when the server's
+ *  timeline route is usable; [visibleTabs] owns that decision. */
 enum class HATab(
     val route: String,
     val labelRes: Int,
@@ -18,6 +21,7 @@ enum class HATab(
 ) {
     Home("home", R.string.nav_home, Icons.Outlined.Home),
     Records("records", R.string.nav_records, Icons.Outlined.Folder),
+    Timeline("timeline", R.string.nav_timeline, Icons.Outlined.History),
     Profile("profile", R.string.nav_profile, Icons.Outlined.Person),
     ;
 
@@ -25,11 +29,24 @@ enum class HATab(
     fun matches(route: String?): Boolean = route == this.route || route?.startsWith("${this.route}?") == true
 }
 
+/**
+ * The tabs the shell may show. A timeline the server turned off (or this
+ * credential may not read) is hidden rather than shown as an empty feed; the
+ * Records hub carries the explanation. [SurfaceAvailability.UNKNOWN] keeps the
+ * tab while the probe is in flight or the device is offline.
+ */
+fun visibleTabs(timeline: SurfaceAvailability): List<HATab> =
+    HATab.entries.filter { tab ->
+        tab != HATab.Timeline ||
+            (timeline != SurfaceAvailability.DISABLED && timeline != SurfaceAvailability.NOT_PERMITTED)
+    }
+
 /** Detail routes (full-Scaffold screens reached from a tab; no bottom bar). */
 object HARoutes {
     const val SYNC = "sync"
     const val CHAT = "chat"
     const val INBOX = "inbox"
+    const val SEARCH = "search"
     const val DATA_QUALITY = "data_quality"
     const val GLUCOSE = "glucose"
 

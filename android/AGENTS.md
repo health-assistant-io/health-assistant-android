@@ -75,6 +75,10 @@ app/android/app/  (Jetpack Compose, io.healthassistant.android)
 │   ├── ExaminationDetailRoute/Screen + VM         Native doc list + upload + delete + re-extract + remembered viewer
 │   ├── DocumentsRoute/Screen/VM                   Patient-wide documents hub: type/date/OCR filters, filename search,
 │   │                                              open/download, standalone upload to a chosen patient
+│   ├── TimelineRoute/Screen/VM                    All-time merged timeline: type/date filters, cursor paging,
+│   │                                              source line, pull-to-refresh, cached-offline marker
+│   ├── SearchRoute/Screen/VM                      Global search across records, grouped by source, debounced,
+│   │                                              three-character minimum
 │   ├── DocumentPreviewRoute                       Inline Coil image preview
 │   ├── InboxRoute/Screen + InboxViewModel         Notification inbox (mark-read, mark-all-read)
 │   ├── chat/                                     Native streaming AI chat (ChatRoute/Screen/ViewModel +
@@ -173,6 +177,8 @@ GET/POST/DELETE /notifications/triggers
 POST   /notifications/register-device  DELETE /notifications/register-device/{id}  ← Phase I push
 GET    /devices                         ← Phase I push ("where am I signed in")
 GET    /changes?since=&types=&limit=   (unified delta)
+POST   /search                         (signed body {q, types, limit}; q >= 3)
+POST   /timeline                       (signed body {cursor, type, from, to, limit})
 ```
 
 **Clinical-record create gotcha (Phase H):** the Pydantic create schemas use

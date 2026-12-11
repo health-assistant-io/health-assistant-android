@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.LocalHospital
 import androidx.compose.material.icons.outlined.MedicalInformation
 import androidx.compose.material.icons.outlined.Medication
 import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Card
@@ -47,6 +48,10 @@ fun RecordsScreen(
     onOpenVaccines: () -> Unit = {},
     onOpenEvents: () -> Unit = {},
     onOpenDoctors: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
+    showSearch: Boolean = true,
+    timelineNoticeRes: Int? = null,
+    searchNoticeRes: Int? = null,
     simpleMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -76,6 +81,13 @@ fun RecordsScreen(
             label = stringResource(R.string.records_documents_section),
             onClick = onOpenDocuments,
         )
+        if (showSearch && !simpleMode) {
+            RecordTypeRow(
+                icon = Icons.Outlined.Search,
+                label = stringResource(R.string.records_search),
+                onClick = onOpenSearch,
+            )
+        }
         RecordTypeRow(
             icon = Icons.Outlined.Medication,
             label = stringResource(R.string.records_medications),
@@ -101,6 +113,22 @@ fun RecordsScreen(
                 icon = Icons.Outlined.MedicalInformation,
                 label = stringResource(R.string.records_doctors),
                 onClick = onOpenDoctors,
+            )
+        }
+        if (timelineNoticeRes != null) {
+            Text(
+                text = stringResource(timelineNoticeRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+        if (searchNoticeRes != null && !simpleMode) {
+            Text(
+                text = stringResource(searchNoticeRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
     }
