@@ -4,10 +4,12 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import io.healthassistant.android.data.AccessRevocationController
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.PullSyncRepository
 import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.bridge.BridgeException
 import io.healthassistant.shared.data.repository.ClinicalRecordRepository
 import io.healthassistant.shared.data.repository.ConnectivityProvider
 import io.healthassistant.shared.data.repository.DocumentRepository
@@ -93,7 +95,22 @@ class PullSyncWorker(
             try {
                 coordinator.pull()
             } catch (e: PullFetchException) {
+                (e.cause as? BridgeException)?.let { bridge ->
+                    koin.get<AccessRevocationController>().handleProbeFailure(
+                        credential.integrationId,
+                        bridge.code,
+                        bridge.statusCode,
+                    )
+                }
                 Log.w(TAG, "pull fetch failed (cursor=${e.cursor}): ${e.cause?.message}")
+                return Result.success()
+            } catch (e: BridgeException) {
+                koin.get<AccessRevocationController>().handleProbeFailure(
+                    credential.integrationId,
+                    e.code,
+                    e.statusCode,
+                )
+                Log.w(TAG, "pull failed: ${e.javaClass.simpleName}: ${e.message}", e)
                 return Result.success()
             } catch (e: Exception) {
                 Log.w(TAG, "pull failed: ${e.javaClass.simpleName}: ${e.message}", e)

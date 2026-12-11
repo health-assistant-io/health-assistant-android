@@ -108,17 +108,7 @@ class MobilePushReceiver : MessagingReceiver() {
 
     private suspend fun probeHint(credential: ConnectionCredential) {
         val controller = GlobalContext.getOrNull()?.get<AccessRevocationController>() ?: return
-        val client =
-            BridgeClient(
-                baseUrl = credential.baseUrl,
-                integrationId = credential.integrationId,
-                apiSecret = credential.apiSecret,
-            )
-        try {
-            controller.probe(credential, client)
-        } finally {
-            client.close()
-        }
+        controller.probe(credential)
     }
 
     private fun isOnline(context: Context): Boolean {

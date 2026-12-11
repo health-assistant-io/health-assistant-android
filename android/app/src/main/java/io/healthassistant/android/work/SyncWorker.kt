@@ -107,6 +107,9 @@ class SyncWorker(
                 onAttention = { connectionId ->
                     revocation?.handleProbeFailure(connectionId, code = null, statusCode = 401)
                 },
+                onRevoked = { connectionId ->
+                    revocation?.handleProbeFailure(connectionId, code = AccessRevocationController.REVOCATION_CODE, statusCode = 404)
+                },
             )
 
         val settings = settingsRepo?.current()

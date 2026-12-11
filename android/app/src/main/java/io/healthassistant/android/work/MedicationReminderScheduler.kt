@@ -5,6 +5,7 @@ import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.shared.reminders.MedicationSchedule
 import io.healthassistant.shared.reminders.MedicationSchedules
 import io.healthassistant.shared.reminders.ReminderDose
@@ -32,6 +33,11 @@ object MedicationReminderScheduler {
     private const val WORK_PREFIX = "ha_med_dose_"
     private const val SNOOZE_WORK_PREFIX = "ha_med_snooze_"
 
+    private fun connectionTag(
+        kind: String,
+        connectionId: String,
+    ): String = "$kind:$connectionId"
+
     fun schedule(
         context: Context,
         enabled: Boolean,
@@ -40,8 +46,9 @@ object MedicationReminderScheduler {
         nowMs: Long = System.currentTimeMillis(),
     ) {
         val workManager = WorkManager.getInstance(context)
+        val connectionId = CredentialStore(context).activeIntegrationId()
         workManager.cancelAllWorkByTag(TAG)
-        if (!enabled) return
+        if (!enabled || connectionId == null) return
         doses.forEach { dose ->
             val atMs = nextArmedAtMs(nowMs, zone, dose.schedule) ?: return@forEach
             val request =
@@ -51,12 +58,14 @@ object MedicationReminderScheduler {
                         Data
                             .Builder()
                             .putString(MedicationReminderWorker.EXTRA_MEDICATION_ID, dose.medicationId)
+                            .putString(MedicationReminderWorker.EXTRA_CONNECTION_ID, connectionId)
                             .putString(MedicationReminderWorker.EXTRA_NAME, dose.name)
                             .putString(MedicationReminderWorker.EXTRA_DOSAGE, dose.dosage)
                             .putLong(MedicationReminderWorker.EXTRA_AT_MS, atMs)
                             .putLong(MedicationReminderWorker.EXTRA_SCHEDULED_AT_MS, atMs)
                             .build(),
                     ).addTag(TAG)
+                    .addTag(connectionTag(TAG, connectionId))
                     .build()
             workManager.enqueueUniqueWork(WORK_PREFIX + dose.medicationId, ExistingWorkPolicy.REPLACE, request)
         }
@@ -77,6 +86,7 @@ object MedicationReminderScheduler {
         nowMs: Long = System.currentTimeMillis(),
     ) {
         if (name.isBlank()) return
+        val connectionId = CredentialStore(context).activeIntegrationId() ?: return
         val request =
             OneTimeWorkRequestBuilder<MedicationReminderWorker>()
                 .setInitialDelay((arm.fireAtMs - nowMs).coerceAtLeast(0L), TimeUnit.MILLISECONDS)
@@ -84,12 +94,14 @@ object MedicationReminderScheduler {
                     Data
                         .Builder()
                         .putString(MedicationReminderWorker.EXTRA_MEDICATION_ID, medicationId)
+                        .putString(MedicationReminderWorker.EXTRA_CONNECTION_ID, connectionId)
                         .putString(MedicationReminderWorker.EXTRA_NAME, name)
                         .putString(MedicationReminderWorker.EXTRA_DOSAGE, dosage)
                         .putLong(MedicationReminderWorker.EXTRA_AT_MS, arm.fireAtMs)
                         .putLong(MedicationReminderWorker.EXTRA_SCHEDULED_AT_MS, arm.scheduledAtMs)
                         .build(),
                 ).addTag(SNOOZE_TAG)
+                .addTag(connectionTag(SNOOZE_TAG, connectionId))
                 .build()
         WorkManager
             .getInstance(context)
@@ -109,6 +121,16 @@ object MedicationReminderScheduler {
         val workManager = WorkManager.getInstance(context)
         workManager.cancelAllWorkByTag(TAG)
         workManager.cancelAllWorkByTag(SNOOZE_TAG)
+    }
+
+    /** Cancel only one connection's dose and snooze work during its purge. */
+    fun cancelConnection(
+        context: Context,
+        connectionId: String,
+    ) {
+        val workManager = WorkManager.getInstance(context)
+        workManager.cancelAllWorkByTag(connectionTag(TAG, connectionId))
+        workManager.cancelAllWorkByTag(connectionTag(SNOOZE_TAG, connectionId))
     }
 }
 
