@@ -16,8 +16,8 @@ android {
         applicationId = "io.healthassistant.android"
         minSdk = 28
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.3.0-rc.2"
+        versionCode = 7
+        versionName = "1.3.0-rc.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
