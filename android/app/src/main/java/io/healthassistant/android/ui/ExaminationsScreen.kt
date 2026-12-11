@@ -449,7 +449,7 @@ private fun NewExamDialog(
         confirmButton = {
             TextButton(onClick = {
                 onConfirm(selectedDate.format(DateTimeFormatter.ISO_LOCAL_DATE), notes)
-            }) { Text(stringResource(R.string.exams_create)) }
+            }) { Text(stringResource(R.string.action_create)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }

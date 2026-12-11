@@ -478,6 +478,7 @@
     <string name="documents_status_processing">Σε επεξεργασία</string>
     <string name="documents_status_processed">Επεξεργασμένο</string>
     <string name="documents_status_failed">Απέτυχε</string>
+    <string name="documents_status_unknown">Άγνωστο</string>
     <string name="documents_open_exam">Εξέταση</string>
     <string name="documents_upload">Ανέβασμα εγγράφου</string>
     <string name="documents_upload_target">Ανέβασμα σε ασθενή</string>
@@ -808,6 +809,7 @@
     <string name="timeline_disabled">Το χρονολόγιο είναι απενεργοποιημένο σε αυτόν τον διακομιστή.</string>
     <string name="timeline_not_permitted">Το χρονολόγιο δεν είναι διαθέσιμο για αυτό το διαπιστευτήριο.</string>
     <string name="timeline_load_more">Φόρτωση περισσότερων</string>
+    <string name="timeline_refresh">Ανανέωση</string>
     <string name="records_search">Αναζήτηση</string>
     <string name="records_timeline_off">Το χρονολόγιο είναι απενεργοποιημένο σε αυτόν τον διακομιστή.</string>
     <string name="records_timeline_not_permitted">Αυτή η σύνδεση δεν μπορεί να διαβάσει το χρονολόγιο.</string>
@@ -889,7 +891,10 @@
     <string name="exam_doc_delete_body">Το «%1$s» θα διαγραφεί οριστικά.</string>
     <string name="exam_move_title">Μετακίνηση σε άλλη εξέταση</string>
     <string name="exam_move_empty">Δεν υπάρχουν άλλες διαθέσιμες εξετάσεις.</string>
-    <string name="exam_more_diagnoses">+%1$d ακόμη</string>
+    <plurals name="exam_more_diagnoses">
+        <item quantity="one">+%1$d ακόμη</item>
+        <item quantity="other">+%1$d ακόμη</item>
+    </plurals>
     <string name="exam_upload_pending">Εκκρεμεί μεταφόρτωση: %1$s</string>
     <string name="exam_extracted_text">Εξαγόμενο κείμενο</string>
     <string name="exam_text_error">Δεν ήταν δυνατή η φόρτωση του εξαγόμενου κειμένου. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.</string>
@@ -928,7 +933,7 @@
     <string name="medications_stop_confirm">Διακοπή %1$s;</string>
     <string name="medications_fallback">φάρμακο</string>
 
-    <string name="exams_create">Δημιουργία</string>
+    <string name="exams_create">Δημιουργία εξέτασης ή μέτρησης</string>
     <string name="exam_new">Νέα εξέταση</string>
     <string name="exam_add_reading">Προσθήκη μέτρησης</string>
     <string name="exam_field_date">Ημερομηνία</string>
@@ -946,6 +951,7 @@
     <string name="events_intensity_placeholder">1–10</string>
 
     <string name="search_clear">Καθαρισμός αναζήτησης</string>
+    <string name="open_route_simple_blocked">Αυτή η οθόνη δεν είναι διαθέσιμη στη λειτουργία Απλή. Μεταβείτε στη Σύνθετη από το Προφίλ.</string>
 
     <string name="documents_upload_queued">Σε ουρά: %1$s</string>
     <string name="documents_upload_too_large">Το αρχείο είναι πολύ μεγάλο (όριο 25 MB).</string>
@@ -955,7 +961,10 @@
     <string name="documents_no_viewer">Δεν υπάρχει εφαρμογή προβολής για %1$s.</string>
 
     <string name="inbox_title">Εισερχόμενα</string>
-    <string name="inbox_title_count">Εισερχόμενα (%1$d)</string>
+    <plurals name="inbox_title_count">
+        <item quantity="one">Εισερχόμενα (%1$d)</item>
+        <item quantity="other">Εισερχόμενα (%1$d)</item>
+    </plurals>
     <string name="inbox_mark_all_read">Σήμανση όλων ως αναγνωσμένων</string>
     <string name="inbox_empty_title">Δεν υπάρχουν ειδοποιήσεις</string>
     <string name="inbox_empty_body">Είστε ενημερωμένοι.</string>

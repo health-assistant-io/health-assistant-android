@@ -189,14 +189,14 @@ private fun SearchHitRow(
             Text(
                 text = hit.label?.takeIf { it.isNotBlank() } ?: stringResource(R.string.timeline_untitled),
                 style = MaterialTheme.typography.bodyLarge,
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
             hit.subtitle?.takeIf { it.isNotBlank() }?.let {
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -28,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -415,7 +415,7 @@ private fun DocumentRow(
                 Text(
                     doc.filename ?: stringResource(R.string.records_unnamed_document),
                     style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
@@ -423,10 +423,17 @@ private fun DocumentRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                AssistChip(
-                    onClick = {},
-                    label = { Text(stringResource(ocrStateLabel(doc.ocrState()))) },
-                )
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ) {
+                    Text(
+                        stringResource(ocrStateLabel(doc.ocrState())),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
             }
             if (onOpenExam != null) {
                 TextButton(onClick = onOpenExam) { Text(stringResource(R.string.documents_open_exam)) }
@@ -469,5 +476,5 @@ private fun ocrStateLabel(value: DocumentOcrState): Int =
         DocumentOcrState.PROCESSING -> R.string.documents_status_processing
         DocumentOcrState.PROCESSED -> R.string.documents_status_processed
         DocumentOcrState.FAILED -> R.string.documents_status_failed
-        DocumentOcrState.UNKNOWN -> R.string.documents_filter_all
+        DocumentOcrState.UNKNOWN -> R.string.documents_status_unknown
     }

@@ -505,6 +505,7 @@
     <string name="documents_status_processing">Processing</string>
     <string name="documents_status_processed">Processed</string>
     <string name="documents_status_failed">Failed</string>
+    <string name="documents_status_unknown">Unknown</string>
     <string name="documents_open_exam">Examination</string>
     <string name="documents_upload">Upload document</string>
     <string name="documents_upload_target">Upload to patient</string>
@@ -844,6 +845,7 @@
     <string name="timeline_disabled">Timeline is turned off on this server.</string>
     <string name="timeline_not_permitted">The timeline is not available for this credential.</string>
     <string name="timeline_load_more">Load more</string>
+    <string name="timeline_refresh">Refresh</string>
     <string name="records_search">Search</string>
     <string name="records_timeline_off">Timeline is turned off on this server.</string>
     <string name="records_timeline_not_permitted">This connection can\'t read the timeline.</string>
@@ -925,7 +927,10 @@
     <string name="exam_doc_delete_body">\'%1$s\' will be permanently deleted.</string>
     <string name="exam_move_title">Move to another examination</string>
     <string name="exam_move_empty">No other examinations available.</string>
-    <string name="exam_more_diagnoses">+%1$d more</string>
+    <plurals name="exam_more_diagnoses">
+        <item quantity="one">+%1$d more</item>
+        <item quantity="other">+%1$d more</item>
+    </plurals>
     <string name="exam_upload_pending">Upload pending: %1$s</string>
     <string name="exam_extracted_text">Extracted text</string>
     <string name="exam_text_error">Couldn\'t load the extracted text. Check your connection and try again.</string>
@@ -964,7 +969,7 @@
     <string name="medications_stop_confirm">Stop %1$s?</string>
     <string name="medications_fallback">medication</string>
 
-    <string name="exams_create">Create</string>
+    <string name="exams_create">Create examination or reading</string>
     <string name="exam_new">New examination</string>
     <string name="exam_add_reading">Add reading</string>
     <string name="exam_field_date">Date</string>
@@ -982,6 +987,7 @@
     <string name="events_intensity_placeholder">1–10</string>
 
     <string name="search_clear">Clear search</string>
+    <string name="open_route_simple_blocked">This screen isn\'t available in Simple mode. Switch to Advanced in Profile.</string>
 
     <string name="documents_upload_queued">Queued %1$s</string>
     <string name="documents_upload_too_large">File too large (25 MB cap).</string>
@@ -991,7 +997,10 @@
     <string name="documents_no_viewer">No viewer for %1$s.</string>
 
     <string name="inbox_title">Inbox</string>
-    <string name="inbox_title_count">Inbox (%1$d)</string>
+    <plurals name="inbox_title_count">
+        <item quantity="one">Inbox (%1$d)</item>
+        <item quantity="other">Inbox (%1$d)</item>
+    </plurals>
     <string name="inbox_mark_all_read">Mark all read</string>
     <string name="inbox_empty_title">No notifications</string>
     <string name="inbox_empty_body">You\'re all caught up.</string>

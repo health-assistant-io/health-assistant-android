@@ -6,6 +6,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,6 +59,7 @@ import io.healthassistant.android.ui.navigation.HABottomBar
 import io.healthassistant.android.ui.navigation.HARoutes
 import io.healthassistant.android.ui.navigation.HATab
 import io.healthassistant.android.ui.navigation.OpenRouteRequest
+import io.healthassistant.android.ui.navigation.resolveOpenRoute
 import io.healthassistant.android.ui.navigation.visibleTabs
 import io.healthassistant.android.ui.theme.LocalReduceMotion
 import io.healthassistant.android.web.WebAppLauncher
@@ -119,6 +122,8 @@ fun AppRoot(
     val uiPrefs by uiPrefsRepository.uiPreferences.collectAsState(initial = UiPreferences())
     val simpleMode = uiPrefs.mode == UiMode.SIMPLE
     val connectionFailedMsg = stringResource(R.string.onboarding_connection_failed)
+    val simpleModeBlockedMsg = stringResource(R.string.open_route_simple_blocked)
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val client =
         remember(activeCred) {
@@ -316,15 +321,21 @@ fun AppRoot(
 
     // M4 (widgets) — a widget/notification tap's deep link navigates once per
     // new token, so an identical repeat tap after navigating away re-fires.
-    // Guarded so an unknown route can never crash the shell. Behind the
-    // app-lock gate by construction — the lock screen substitutes for AppRoot
-    // until the user unlocks.
-    LaunchedEffect(openRoute?.token) {
-        openRoute?.route?.let { route ->
-            runCatching {
-                navController.navigate(route) { launchSingleTop = true }
+    // The route resolver is the disclosure gate: in SIMPLE mode an advanced
+    // destination (family/documents/search/timeline/…) is refused and Home is
+    // shown with a quiet notice instead. Guarded so an unknown route can never
+    // crash the shell. Behind the app-lock gate by construction — the lock
+    // screen substitutes for AppRoot until the user unlocks.
+    LaunchedEffect(openRoute?.token, simpleMode) {
+        val request = openRoute ?: return@LaunchedEffect
+        val resolved = resolveOpenRoute(request.route, simpleMode)
+        runCatching {
+            navController.navigate(resolved.route) {
+                if (resolved.blocked) popUpTo(navController.graph.findStartDestination().id)
+                launchSingleTop = true
             }
         }
+        if (resolved.blocked) snackbarHostState.showSnackbar(simpleModeBlockedMsg)
     }
 
     if (BuildConfig.DEBUG) {
@@ -405,6 +416,7 @@ fun AppRoot(
                 )
             }
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         NavHost(
             navController = navController,

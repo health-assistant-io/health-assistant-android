@@ -7,6 +7,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import io.healthassistant.bridge.ClinicalEvent
+import io.healthassistant.bridge.Doctor
+import io.healthassistant.bridge.Vaccine
+import io.healthassistant.shared.data.DocumentSummary
+import io.healthassistant.shared.data.ExaminationSummary
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -16,8 +21,9 @@ import org.robolectric.RobolectricTestRunner
 /**
  * W3.6 accessibility gate: every icon-only action on a surface added by the
  * records wave carries a meaningful content description, and no clickable node
- * in the merged semantics tree is left unlabelled. The descriptions assert the
- * resource string, never a raw id or a filename.
+ * in the merged semantics tree is left unlabelled. Fixtures carry real rows so
+ * the row-level actions (download/edit/remove/email/call) are scanned, not just
+ * empty-state chrome.
  */
 @RunWith(RobolectricTestRunner::class)
 class AccessibilitySemanticsTest {
@@ -57,10 +63,17 @@ class AccessibilitySemanticsTest {
     }
 
     @Test
-    fun documents_back_action_carries_a_label() {
+    fun documents_back_and_row_download_carry_labels() {
         composeRule.setContent {
             DocumentsScreen(
-                state = DocumentsUiState(loaded = true),
+                state =
+                    DocumentsUiState(
+                        loaded = true,
+                        visible =
+                            listOf(
+                                DocumentSummary(id = "doc-1", filename = "report.pdf", status = "processed"),
+                            ),
+                    ),
                 onBack = {},
                 onFilterChange = {},
                 onOpenDocument = {},
@@ -73,6 +86,7 @@ class AccessibilitySemanticsTest {
         }
 
         composeRule.onNodeWithContentDescription("Back").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Download").assertIsDisplayed()
         assertAllClickablesLabelled()
     }
 
@@ -88,19 +102,26 @@ class AccessibilitySemanticsTest {
     }
 
     @Test
-    fun timeline_filters_are_labelled() {
+    fun timeline_refresh_action_carries_a_label() {
         composeRule.setContent {
             TimelineScreen(state = TimelineUiState(phase = TimelinePhase.EMPTY))
         }
 
+        composeRule.onNodeWithContentDescription("Refresh").assertIsDisplayed()
         assertAllClickablesLabelled()
     }
 
     @Test
-    fun examination_create_fab_carries_a_label() {
+    fun examination_create_fab_and_row_edit_carry_labels() {
         composeRule.setContent {
             ExaminationsScreen(
-                state = RecordsUiState.Loaded(exams = emptyList()),
+                state =
+                    RecordsUiState.Loaded(
+                        exams =
+                            listOf(
+                                ExaminationSummary(id = "exam-1", examinationDate = "2026-01-02", extractionStatus = "completed"),
+                            ),
+                    ),
                 onBack = {},
                 onOpenExam = {},
                 onCreateExam = { _, _ -> },
@@ -108,41 +129,70 @@ class AccessibilitySemanticsTest {
             )
         }
 
-        composeRule.onNodeWithContentDescription("Create").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Create examination or reading").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Edit").assertIsDisplayed()
         assertAllClickablesLabelled()
     }
 
     @Test
-    fun vaccine_add_fab_carries_a_label() {
+    fun vaccine_row_actions_carry_labels() {
         composeRule.setContent {
-            VaccinesScreen(state = VaccinesUiState(loading = false), onBack = {})
+            VaccinesScreen(
+                state =
+                    VaccinesUiState(
+                        loading = false,
+                        vaccines = listOf(Vaccine(id = "vax-1", status = "completed", administeredAt = "2026-01-02")),
+                    ),
+                onBack = {},
+            )
         }
 
         composeRule.onNodeWithContentDescription("Add vaccine").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Edit").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Remove").assertIsDisplayed()
         assertAllClickablesLabelled()
     }
 
     @Test
-    fun clinical_event_add_fab_carries_a_label() {
+    fun clinical_event_row_actions_carry_labels() {
         composeRule.setContent {
-            ClinicalEventsScreen(state = ClinicalEventsUiState(loading = false), onBack = {})
+            ClinicalEventsScreen(
+                state =
+                    ClinicalEventsUiState(
+                        loading = false,
+                        events = listOf(ClinicalEvent(id = "evt-1", typeName = "Headache", status = "ACTIVE", onsetDate = "2026-01-01")),
+                    ),
+                onBack = {},
+            )
         }
 
         composeRule.onNodeWithContentDescription("Add event").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Remove").assertIsDisplayed()
         assertAllClickablesLabelled()
     }
 
     @Test
-    fun doctor_add_fab_carries_a_label() {
+    fun doctor_row_actions_carry_labels() {
         composeRule.setContent {
             DoctorsScreen(
-                state = DoctorsUiState(loading = false, doctors = emptyList()),
+                state =
+                    DoctorsUiState(
+                        loading = false,
+                        doctors =
+                            listOf(
+                                Doctor(id = "doctor-1", name = "Dr. Test", email = "doctor@example.test", phone = "+300000000000"),
+                            ),
+                    ),
                 onBack = {},
                 onRetry = {},
             )
         }
 
         composeRule.onNodeWithContentDescription("Add doctor").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Email doctor").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Call doctor").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Edit").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Remove").assertIsDisplayed()
         assertAllClickablesLabelled()
     }
 

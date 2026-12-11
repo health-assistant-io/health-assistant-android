@@ -197,7 +197,9 @@ the full surface unchanged.
 The gating is done by passing `simpleMode` / null callbacks from `AppRoot`
 into the Routes; the pure screens already hide anything whose callback is
 absent, so SIMPLE stays testable with `createComposeRule()` + fake state
-(`SimpleModeGatingTest`).
+(`SimpleModeGatingTest`). Deep links are gated as well: `resolveOpenRoute`
+refuses an advanced destination coming from a widget/notification or exported
+intent and falls back to Home with a snackbar notice (`OpenRouteGateTest`).
 
 **K.5 typography audit:** the R1 large-print `HATypography` (body 16–17 sp,
 titles 20 sp+) is applied **app-wide** in `HATheme` — unconditionally, so
