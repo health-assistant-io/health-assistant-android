@@ -5,17 +5,22 @@ import io.healthassistant.android.alerts.AlertEngine
 import io.healthassistant.android.alerts.AlertEngineHost
 import io.healthassistant.android.alerts.AlertRulesRepository
 import io.healthassistant.android.alerts.AndroidAlertNotifier
+import io.healthassistant.android.data.AccessRevocationController
+import io.healthassistant.android.data.AndroidTimelineCache
 import io.healthassistant.android.data.AppLockManager
 import io.healthassistant.android.data.CapabilitySyncState
+import io.healthassistant.android.data.ConnectionPurger
 import io.healthassistant.android.data.ConnectionRepository
 import io.healthassistant.android.data.ConnectivityRepository
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.DatabaseKeyProvider
+import io.healthassistant.android.data.EncryptedStagedFileStore
 import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.data.PullSyncRepository
 import io.healthassistant.android.data.RoomOutboxStore
 import io.healthassistant.android.data.ServerReachabilityMonitor
+import io.healthassistant.android.data.StagedFileStore
 import io.healthassistant.android.data.cache.CacheMigrations
 import io.healthassistant.android.data.cache.FileDocumentByteStore
 import io.healthassistant.android.data.cache.ObservationDatabase
@@ -41,6 +46,7 @@ val appModule: Module =
     module {
         single { CredentialStore(get()) }
         single { ConnectionRepository() }
+        single<StagedFileStore> { EncryptedStagedFileStore(get()) }
         // Offline-first M0 — the single process-wide connectivity source.
         // Bound both as the concrete type (the Compose `rememberConnectivity`
         // reader) and as the pure-Kotlin [ConnectivityProvider] interface that
@@ -115,11 +121,30 @@ val appModule: Module =
         single { get<ObservationDatabase>().doseEventDao() }
         single { get<ObservationDatabase>().supplyDao() }
 
-        // Offline-first M4 — the document byte store (files under
+        // Offline-first M4 — the encrypted document byte store (files under
         // filesDir/ha_docs, LRU-evicted by DocumentCacheEvictor). The byte
         // repository is built per active connection in the Routes; the evictor
         // + Settings consume this singleton directly.
         single<DocumentByteStore> { FileDocumentByteStore(get()) }
+
+        // W3.2.6 — the one per-connection erase, used by disconnect, remove and
+        // the 401/403 + access_revoked revocation paths.
+        single {
+            ConnectionPurger(
+                get<android.content.Context>(),
+                get<ObservationDatabase>(),
+                get<DocumentByteStore>(),
+                get<StagedFileStore>(),
+                AndroidTimelineCache.store(get()),
+            )
+        }
+        single {
+            AccessRevocationController(
+                markRevoked = get<CredentialStore>()::markRevoked,
+                purge = get<ConnectionPurger>()::purge,
+                removeCredential = get<CredentialStore>()::remove,
+            )
+        }
 
         // Offline-first M2–M9 — the per-domain caches are CONNECTION-SCOPED:
         // each Route/worker builds a `RoomCaches(db, connectionId)` bundle next

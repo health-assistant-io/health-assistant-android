@@ -5,10 +5,9 @@ import io.healthassistant.shared.data.cache.DocumentByteStore
 import java.io.File
 
 /**
- * The minimum document cleanup on disconnect: drop the disconnected
- * connection's downloaded bytes and viewer copies only, never another
- * patient's. The full per-connection purge lands later; this must never leave
- * a just-disconnected patient's document bytes behind.
+ * Document-byte cleanup for one connection: drop its downloaded `ha_docs`
+ * bytes and viewer copies only, never another patient's. [ConnectionPurger]
+ * runs this as part of the full per-connection erase.
  */
 object DocumentPurge {
     /** One cached document of the connection being removed. */

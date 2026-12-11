@@ -9,6 +9,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import io.healthassistant.android.alerts.AlertEngineHost
+import io.healthassistant.android.data.AccessRevocationController
 import io.healthassistant.android.data.ConnectionScopedSender
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.DoseActionService
@@ -97,7 +98,14 @@ class SyncWorker(
             )
         val pipeline = HealthSyncPipeline(outbox, credential.integrationId)
         val stagedUploads = LargeDocumentFiles(EncryptedStagedFileStore(applicationContext))
-        val scopedSender = ConnectionScopedSender(credentialStore::loadAll, client, credential.integrationId)
+        val revocation = koin?.get<AccessRevocationController>()
+        val scopedSender =
+            ConnectionScopedSender(
+                credentialStore::loadAll,
+                client,
+                credential.integrationId,
+                onUnauthorized = { connectionId -> revocation?.revoke(connectionId) },
+            )
 
         val settings = settingsRepo?.current()
         val sources = registry?.syncEnabled(settings ?: SyncSettings()).orEmpty()

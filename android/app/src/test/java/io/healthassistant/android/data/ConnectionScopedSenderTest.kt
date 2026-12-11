@@ -2,7 +2,6 @@ package io.healthassistant.android.data
 
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.onboarding.ConnectionCredential
-import io.healthassistant.shared.sync.BridgeSyncSender
 import io.healthassistant.shared.sync.OutboxItem
 import io.healthassistant.shared.sync.SendResult
 import kotlinx.coroutines.runBlocking
@@ -73,10 +72,10 @@ class ConnectionScopedSenderTest {
                 },
             )
 
-        assertTrue(sender.senderFor(item("conn-a")) is BridgeSyncSender)
+        assertTrue(sender.senderFor(item("conn-a")) is RevocationReportingSender)
         assertEquals("the active row never builds a second client", 0, factoryCalls)
 
-        assertTrue(sender.senderFor(item("conn-b")) is BridgeSyncSender)
+        assertTrue(sender.senderFor(item("conn-b")) is RevocationReportingSender)
         assertEquals("another patient gets its own client", 1, factoryCalls)
         assertFalse(
             "the same sender instance is not reused across patients",

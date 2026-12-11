@@ -41,20 +41,22 @@ class CredentialStore(
         return all.firstOrNull { it.integrationId == activeId } ?: all.firstOrNull()
     }
 
-    /** All saved connections (active first). */
+    /** All saved connections (active first), excluding ones marked revoked. */
     fun loadAll(): List<ConnectionCredential> {
         val raw = prefs.getString(KEY_LIST, null) ?: return emptyList()
+        val revoked = revokedIds()
         return try {
             val arr = JSONArray(raw)
-            (0 until arr.length()).map { idx ->
-                val o = arr.getJSONObject(idx)
-                ConnectionCredential(
-                    baseUrl = o.getString("base_url"),
-                    integrationId = o.getString("integration_id"),
-                    apiSecret = o.optString("api_secret").takeIf { it.isNotBlank() },
-                    frontendBaseUrl = o.optString("frontend_base_url").takeIf { it.isNotBlank() },
-                )
-            }
+            (0 until arr.length())
+                .map { idx ->
+                    val o = arr.getJSONObject(idx)
+                    ConnectionCredential(
+                        baseUrl = o.getString("base_url"),
+                        integrationId = o.getString("integration_id"),
+                        apiSecret = o.optString("api_secret").takeIf { it.isNotBlank() },
+                        frontendBaseUrl = o.optString("frontend_base_url").takeIf { it.isNotBlank() },
+                    )
+                }.filterNot { it.integrationId in revoked }
         } catch (e: Exception) {
             emptyList()
         }
@@ -63,11 +65,14 @@ class CredentialStore(
     /** Add (or replace by integrationId) and mark active. */
     fun save(credential: ConnectionCredential) {
         val list = (loadAll().filterNot { it.integrationId == credential.integrationId } + credential)
-        prefs
-            .edit()
-            .putString(KEY_LIST, encode(list))
-            .putString(KEY_ACTIVE, credential.integrationId)
-            .apply()
+        val revoked = revokedIds() - credential.integrationId
+        val ed =
+            prefs
+                .edit()
+                .putString(KEY_LIST, encode(list))
+                .putString(KEY_ACTIVE, credential.integrationId)
+        if (revoked.isEmpty()) ed.remove(KEY_REVOKED) else ed.putStringSet(KEY_REVOKED, revoked)
+        ed.apply()
     }
 
     fun setActive(integrationId: String) {
@@ -111,6 +116,15 @@ class CredentialStore(
         setMeta(integrationId, meta(integrationId).copy(lastSyncedAtMs = atMs))
     }
 
+    /** Persist the revocation before the purge, so an interrupted erase can
+     *  never be read as a still-valid connection. */
+    fun markRevoked(integrationId: String) {
+        val revoked = revokedIds() + integrationId
+        prefs.edit().putStringSet(KEY_REVOKED, revoked).apply()
+    }
+
+    fun isRevoked(integrationId: String): Boolean = integrationId in revokedIds()
+
     fun remove(integrationId: String) {
         val remaining = loadAll().filterNot { it.integrationId == integrationId }
         val ed = prefs.edit().putString(KEY_LIST, encode(remaining))
@@ -120,6 +134,8 @@ class CredentialStore(
         val root = readMetaRoot()
         root.remove(integrationId)
         ed.putString(KEY_META, root.toString())
+        val revoked = revokedIds() - integrationId
+        if (revoked.isEmpty()) ed.remove(KEY_REVOKED) else ed.putStringSet(KEY_REVOKED, revoked)
         ed.apply()
     }
 
@@ -133,6 +149,8 @@ class CredentialStore(
         } catch (e: Exception) {
             JSONObject()
         }
+
+    private fun revokedIds(): Set<String> = prefs.getStringSet(KEY_REVOKED, emptySet())?.toSet() ?: emptySet()
 
     private fun encode(list: List<ConnectionCredential>): String {
         val arr = JSONArray()
@@ -152,5 +170,6 @@ class CredentialStore(
         const val KEY_LIST = "connections"
         const val KEY_ACTIVE = "active_integration_id"
         const val KEY_META = "connection_meta"
+        const val KEY_REVOKED = "revoked_integration_ids"
     }
 }

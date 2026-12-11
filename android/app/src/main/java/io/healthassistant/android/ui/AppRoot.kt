@@ -34,15 +34,15 @@ import io.healthassistant.android.BuildConfig
 import io.healthassistant.android.R
 import io.healthassistant.android.alerts.AlertEngineHost
 import io.healthassistant.android.chat.ChatRoute
-import io.healthassistant.android.data.AndroidTimelineCache
+import io.healthassistant.android.data.AccessRevocationController
 import io.healthassistant.android.data.BridgeGrantsSource
 import io.healthassistant.android.data.ConnectionMeta
+import io.healthassistant.android.data.ConnectionPurger
 import io.healthassistant.android.data.ConnectionRepository
 import io.healthassistant.android.data.CredentialStore
-import io.healthassistant.android.data.DocumentPurge
+import io.healthassistant.android.data.DocumentOpener
 import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.data.ServerReachabilityMonitor
-import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.debug.DebugCommand
 import io.healthassistant.android.debug.DebugDriver
 import io.healthassistant.android.monitoring.DataQualityRoute
@@ -76,6 +76,7 @@ import io.healthassistant.shared.healthconnect.HealthConnectMapper
 import io.healthassistant.shared.healthconnect.RawSample
 import io.healthassistant.shared.onboarding.ConnectionCredential
 import io.healthassistant.shared.sync.SyncItems
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -99,6 +100,8 @@ fun AppRoot(
     openRoute: OpenRouteRequest? = null,
 ) {
     val store: CredentialStore = koinInject()
+    val revocationController: AccessRevocationController = koinInject()
+    val connectionPurger: ConnectionPurger = koinInject()
     val repository: ConnectionRepository = koinInject()
     val monitorRepository: SyncMonitorRepository = koinInject()
     val onboardingPrefs: OnboardingPrefsRepository = koinInject()
@@ -106,8 +109,6 @@ fun AppRoot(
     val syncSettingsRepository: SyncSettingsRepository = koinInject()
     val queueProvider: MutationQueueProvider = koinInject()
     val alertEngineHost: AlertEngineHost = koinInject()
-    val documentByteStore: io.healthassistant.shared.data.cache.DocumentByteStore = koinInject()
-    val db: ObservationDatabase = koinInject()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -123,6 +124,7 @@ fun AppRoot(
     val simpleMode = uiPrefs.mode == UiMode.SIMPLE
     val connectionFailedMsg = stringResource(R.string.onboarding_connection_failed)
     val simpleModeBlockedMsg = stringResource(R.string.open_route_simple_blocked)
+    val revocationRemovedMsg = stringResource(R.string.revocation_access_removed)
     val snackbarHostState = remember { SnackbarHostState() }
 
     val client =
@@ -131,6 +133,32 @@ fun AppRoot(
         }
     val queue = remember(client) { client?.let { queueProvider.forClient(it) } }
     val connected = activeCred != null
+    val revokedEvent by revocationController.revoked.collectAsState()
+
+    // A revoked connection was already purged off the main thread (sync sender
+    // or push). Sign it out here with one clear notice, never a silent wipe.
+    LaunchedEffect(revokedEvent) {
+        if (revokedEvent == null) return@LaunchedEffect
+        connections = store.loadAll()
+        activeCred = store.load()
+        showSwitcher = false
+        android.widget.Toast
+            .makeText(context, revocationRemovedMsg, android.widget.Toast.LENGTH_LONG)
+            .show()
+        revocationController.consume()
+    }
+
+    // Signed probe of the active connection; a 401/403 means the server
+    // revoked this credential and the whole local record must go.
+    LaunchedEffect(activeCred?.integrationId, client) {
+        val credential = activeCred ?: return@LaunchedEffect
+        val active = client ?: return@LaunchedEffect
+        while (true) {
+            DocumentOpener.purgeExpired(context)
+            revocationController.checkActive(credential, active)
+            delay(REVOCATION_PROBE_MS)
+        }
+    }
 
     // The timeline and search routes are operator kill-switches: probe each
     // once per connection so a turned-off surface is hidden, with the reason on
@@ -211,19 +239,14 @@ fun AppRoot(
                 showSwitcher = false
             },
             onRemove = { id ->
-                store.remove(id)
                 scope.launch {
-                    AndroidTimelineCache.store(context).clear(id)
-                    val docs =
-                        db
-                            .documentDao()
-                            .documentsForConnection(id)
-                            .map { DocumentPurge.Target(it.id, it.filename) }
-                    DocumentPurge.purge(context, documentByteStore, docs)
+                    if (runCatching { connectionPurger.purge(id) }.isSuccess) {
+                        store.remove(id)
+                    }
+                    connections = store.loadAll()
+                    activeCred = store.load()
+                    if (activeCred == null) showSwitcher = false
                 }
-                connections = store.loadAll()
-                activeCred = store.load()
-                if (activeCred == null) showSwitcher = false
             },
             onDismiss = { showSwitcher = false },
         )
@@ -574,20 +597,13 @@ fun AppRoot(
                     onOpenAbout = { navController.navigate(HARoutes.ABOUT) },
                     onDisconnect = {
                         val removedId = activeCred?.integrationId
-                        activeCred?.let { store.remove(it.integrationId) }
-                        removedId?.let { id ->
-                            scope.launch {
-                                AndroidTimelineCache.store(context).clear(id)
-                                val docs =
-                                    db
-                                        .documentDao()
-                                        .documentsForConnection(id)
-                                        .map { DocumentPurge.Target(it.id, it.filename) }
-                                DocumentPurge.purge(context, documentByteStore, docs)
+                        scope.launch {
+                            if (removedId != null && runCatching { connectionPurger.purge(removedId) }.isSuccess) {
+                                store.remove(removedId)
                             }
+                            connections = store.loadAll()
+                            activeCred = store.load()
                         }
-                        connections = store.loadAll()
-                        activeCred = store.load()
                     },
                 )
             }
@@ -858,3 +874,5 @@ fun AppRoot(
         }
     }
 }
+
+private const val REVOCATION_PROBE_MS = 60_000L

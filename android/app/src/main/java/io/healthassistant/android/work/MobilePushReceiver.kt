@@ -5,6 +5,8 @@ import android.content.Context
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import io.healthassistant.android.data.AccessRevocationController
+import io.healthassistant.android.data.AccessRevokedPush
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.data.PushDeviceStore
@@ -14,6 +16,7 @@ import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.bridge.BridgeException
 import io.healthassistant.shared.push.PushHandshake
 import kotlinx.datetime.TimeZone
+import org.koin.core.context.GlobalContext
 import org.unifiedpush.android.connector.MessagingReceiver
 import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
@@ -65,6 +68,18 @@ class MobilePushReceiver : MessagingReceiver() {
         if (challenge != null) {
             kotlinx.coroutines.runBlocking { confirmWithBridge(context, challenge) }
             return
+        }
+        if (AccessRevokedPush.isAccessRevoked(text)) {
+            val activeId = CredentialStore(context).load()?.integrationId
+            val controller = GlobalContext.getOrNull()?.get<AccessRevocationController>()
+            if (controller != null) {
+                kotlinx.coroutines.runBlocking {
+                    runCatching { AccessRevokedPush.handle(text, activeId, controller) }
+                        .onFailure { Log.w(TAG, "access_revoked purge will retry: ${it.javaClass.simpleName}") }
+                }
+            } else {
+                Log.w(TAG, "access_revoked push could not run the purge (DI not started)")
+            }
         }
         PushNotifications.postFromEnvelope(context, text)
     }

@@ -40,6 +40,9 @@ object DocumentOpener {
     private const val ACTION_VIEWER_CHOSEN = "io.healthassistant.android.VIEWER_CHOSEN"
     private const val EXTRA_MIME = "mime"
 
+    /** Viewer copies are transient: five minutes after the last open. */
+    const val VIEWER_TTL_MS = 5L * 60L * 1000L
+
     /** Write [bytes] to the documents cache + return the cache file. */
     fun cacheBytes(
         context: Context,
@@ -47,10 +50,29 @@ object DocumentOpener {
         bytes: ByteArray,
         filename: String?,
     ): File {
+        purgeExpired(context)
         val dir = File(context.cacheDir, CACHE_DIR).apply { mkdirs() }
         val file = File(dir, cacheFileName(docId, filename))
         file.writeBytes(bytes)
+        file.setLastModified(System.currentTimeMillis())
         return file
+    }
+
+    /** Drop viewer copies older than [ttlMs] (checked on every open/write). */
+    fun purgeExpired(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+        ttlMs: Long = VIEWER_TTL_MS,
+    ) {
+        val dir = File(context.applicationContext.cacheDir, CACHE_DIR)
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && nowMs - file.lastModified() > ttlMs) file.delete()
+        }
+    }
+
+    /** Drop every viewer copy (app background, screen lock, app lock). */
+    fun purgeViewerCopies(context: Context) {
+        File(context.applicationContext.cacheDir, CACHE_DIR).listFiles()?.forEach { it.delete() }
     }
 
     /** The viewer-cache filename for [docId], shared with the purge path so a
@@ -74,6 +96,7 @@ object DocumentOpener {
         file: File,
         contentType: String?,
     ): LaunchResult {
+        purgeExpired(context)
         val mime = contentType ?: guessContentType(file.name) ?: "*/*"
         val baseIntent = buildBaseIntent(context, file, mime) ?: return LaunchResult.NoViewer
 

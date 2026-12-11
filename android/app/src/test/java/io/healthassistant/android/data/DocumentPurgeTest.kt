@@ -3,6 +3,7 @@ package io.healthassistant.android.data
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.healthassistant.android.data.cache.FileDocumentByteStore
+import io.healthassistant.android.data.cache.PlainDocumentFileCodec
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -18,7 +19,7 @@ class DocumentPurgeTest {
     @Test
     fun `disconnecting B leaves A's documents intact and removes B's`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = FileDocumentByteStore(context)
+        val store = FileDocumentByteStore(context, PlainDocumentFileCodec())
         store.write("doc-a", "a-pdf".encodeToByteArray())
         store.write("doc-b", "b-pdf".encodeToByteArray())
 

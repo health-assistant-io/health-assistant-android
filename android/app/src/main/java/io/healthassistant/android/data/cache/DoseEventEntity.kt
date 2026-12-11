@@ -120,4 +120,7 @@ interface DoseEventDao {
 
     @Query("SELECT COUNT(*) FROM dose_event WHERE connectionId = :connectionId")
     suspend fun count(connectionId: String): Int
+
+    @Query("DELETE FROM dose_event WHERE connectionId = :connectionId")
+    suspend fun clearAll(connectionId: String)
 }

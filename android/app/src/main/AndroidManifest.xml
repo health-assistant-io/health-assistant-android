@@ -211,6 +211,15 @@
             android:name=".work.DoseActionReceiver"
             android:exported="false" />
 
+        <!-- W3.2.5: decrypted document viewer copies must not outlive the screen. -->
+        <receiver
+            android:name=".data.ScreenLockPurgeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.SCREEN_OFF" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".widget.LatestVitalsWidgetReceiver"
             android:exported="false"
