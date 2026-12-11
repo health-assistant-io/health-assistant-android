@@ -221,6 +221,23 @@ successful bridge fetches back into the cache. A failed or offline refresh
 leaves the cache untouched — the user keeps the saved snapshot instead of an
 empty/error screen.
 
+### Timeline and search
+
+`POST /timeline` and `POST /search` are bridge reads whose filters and query
+travel in the **signed JSON body**, so care dates, cursors and search terms
+never reach an access log. `TimelineRepository` (shared `commonMain`) pages
+with the opaque cursor, deduplicates an overlapping page by `type:id`, and
+persists one JSON snapshot per connection (`FileTimelineCacheStore`,
+`filesDir/timeline_cache`); offline it serves that snapshot with a cached-at
+marker, and a disabled (`404 feature_disabled`) or forbidden (`403`) route is a
+named state that never falls back to "no records". `SearchRunner` refuses a
+query under three characters client-side and reports no network as an offline
+state; `groupSearchHits` labels every hit with its source and drops an unknown
+type rather than showing it unattributed. The shell probes both routes once per
+connection: a disabled timeline tab is removed from the bottom bar and the
+Records hub explains why.
+
+
 **Connection scoping (M9):** every cache row carries `connection_id` (the
 bridge integration id) as part of its primary key and indices, and every DAO
 query filters by it. The Room cache implementations are bound to one

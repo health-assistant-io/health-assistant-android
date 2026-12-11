@@ -8,6 +8,16 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ### Added
 
+- **An all-time timeline and one global search.** A Timeline tab merges
+  biomarkers, examinations, documents, clinical events and doses into one
+  newest-first feed with cursor paging, type/date filters, a source line on
+  every row and pull-to-refresh. Cached pages stay readable offline with a
+  "cached data from …" marker. Search covers the patient, examinations, notes,
+  documents (file name and extracted text), medications, biomarker names and
+  events, grouped by source, with a three-character minimum and a debounced
+  query. When the server turns either route off, its tab/entry is hidden and
+  the Records hub says why; a credential without the grant gets a named
+  "not available" state, never an empty list.
 - **A documents hub for the whole patient.** Records › Documents lists every
   document of the active patient, including letters and PDFs that have no
   examination. Filter by type, date and extraction state, search by filename,

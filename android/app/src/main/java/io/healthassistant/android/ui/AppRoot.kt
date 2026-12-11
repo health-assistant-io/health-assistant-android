@@ -32,6 +32,7 @@ import io.healthassistant.android.BuildConfig
 import io.healthassistant.android.R
 import io.healthassistant.android.alerts.AlertEngineHost
 import io.healthassistant.android.chat.ChatRoute
+import io.healthassistant.android.data.AndroidTimelineCache
 import io.healthassistant.android.data.ConnectionRepository
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.DocumentPurge
@@ -54,6 +55,7 @@ import io.healthassistant.android.ui.navigation.HABottomBar
 import io.healthassistant.android.ui.navigation.HARoutes
 import io.healthassistant.android.ui.navigation.HATab
 import io.healthassistant.android.ui.navigation.OpenRouteRequest
+import io.healthassistant.android.ui.navigation.visibleTabs
 import io.healthassistant.android.ui.theme.LocalReduceMotion
 import io.healthassistant.android.web.WebAppLauncher
 import io.healthassistant.android.web.webAppUrl
@@ -61,6 +63,9 @@ import io.healthassistant.android.work.PushRegistration
 import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.chat.ChatCitationTarget
+import io.healthassistant.shared.data.BridgeSearchGateway
+import io.healthassistant.shared.data.BridgeTimelineGateway
+import io.healthassistant.shared.data.SurfaceAvailability
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.HealthConnectMapper
 import io.healthassistant.shared.healthconnect.RawSample
@@ -71,7 +76,7 @@ import org.koin.compose.koinInject
 
 /**
  * Root nav. R1 replaces the old `enum Screen` + `when` switch with a Jetpack
- * Navigation [NavHost] + a bottom [HABottomBar] (Home, Insights, Records,
+ * Navigation [NavHost] + a bottom [HABottomBar] (Home, Records, Timeline,
  * Profile) and detail destinations (examinations, charts, monitoring).
  * R6: Profile owns sync settings + accessibility (embedded sections) — the
  * standalone Settings route is gone.
@@ -118,6 +123,31 @@ fun AppRoot(
         }
     val queue = remember(client) { client?.let { queueProvider.forClient(it) } }
     val connected = activeCred != null
+
+    // The timeline and search routes are operator kill-switches: probe each
+    // once per connection so a turned-off surface is hidden, with the reason on
+    // the Records hub, instead of opening an empty screen.
+    var timelineSurface by remember(client) { mutableStateOf(SurfaceAvailability.UNKNOWN) }
+    var searchSurface by remember(client) { mutableStateOf(SurfaceAvailability.UNKNOWN) }
+    LaunchedEffect(client) {
+        val active = client ?: return@LaunchedEffect
+        timelineSurface = BridgeTimelineGateway(active).probe()
+        searchSurface = BridgeSearchGateway(active).probe()
+    }
+    val tabs = visibleTabs(timelineSurface)
+    val searchVisible = searchSurface != SurfaceAvailability.DISABLED && searchSurface != SurfaceAvailability.NOT_PERMITTED
+    val timelineNotice =
+        when (timelineSurface) {
+            SurfaceAvailability.DISABLED -> R.string.records_timeline_off
+            SurfaceAvailability.NOT_PERMITTED -> R.string.records_timeline_not_permitted
+            else -> null
+        }
+    val searchNotice =
+        when (searchSurface) {
+            SurfaceAvailability.DISABLED -> R.string.records_search_off
+            SurfaceAvailability.NOT_PERMITTED -> R.string.records_search_not_permitted
+            else -> null
+        }
 
     val online = rememberConnectivity() == Connectivity.Online
     val reduceMotion = LocalReduceMotion.current
@@ -175,6 +205,7 @@ fun AppRoot(
             onRemove = { id ->
                 store.remove(id)
                 scope.launch {
+                    AndroidTimelineCache.store(context).clear(id)
                     val docs =
                         db
                             .documentDao()
@@ -357,6 +388,7 @@ fun AppRoot(
             if (showBottomBar) {
                 HABottomBar(
                     currentRoute = currentRoute,
+                    tabs = tabs,
                     onTabSelected = { tab ->
                         navController.navigate(tab.route) {
                             popUpTo(navController.graph.findStartDestination().id)
@@ -436,7 +468,20 @@ fun AppRoot(
                     onOpenVaccines = { navController.navigate(HARoutes.VACCINES) },
                     onOpenEvents = { navController.navigate(HARoutes.EVENTS) },
                     onOpenDoctors = { navController.navigate(HARoutes.DOCTORS) },
+                    onOpenSearch = { navController.navigate(HARoutes.SEARCH) },
+                    showSearch = searchVisible,
+                    timelineNoticeRes = timelineNotice,
+                    searchNoticeRes = searchNotice,
                     simpleMode = simpleMode,
+                )
+            }
+            composable(HATab.Timeline.route) {
+                TimelineRoute(client = client ?: return@composable)
+            }
+            composable(HARoutes.SEARCH) {
+                SearchRoute(
+                    client = client ?: return@composable,
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(HATab.Profile.route) {
@@ -472,6 +517,7 @@ fun AppRoot(
                         activeCred?.let { store.remove(it.integrationId) }
                         removedId?.let { id ->
                             scope.launch {
+                                AndroidTimelineCache.store(context).clear(id)
                                 val docs =
                                     db
                                         .documentDao()
