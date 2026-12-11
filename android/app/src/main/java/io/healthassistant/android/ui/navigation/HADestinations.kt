@@ -36,12 +36,20 @@ enum class HATab(
  * The tabs the shell may show. A timeline the server turned off (or this
  * credential may not read) is hidden rather than shown as an empty feed; the
  * Records hub carries the explanation. [SurfaceAvailability.UNKNOWN] keeps the
- * tab while the probe is in flight or the device is offline.
+ * tab while the probe is in flight or the device is offline. SIMPLE mode drops
+ * the Timeline and Family (management / advanced) tabs.
  */
-fun visibleTabs(timeline: SurfaceAvailability): List<HATab> =
+fun visibleTabs(
+    timeline: SurfaceAvailability,
+    simpleMode: Boolean = false,
+): List<HATab> =
     HATab.entries.filter { tab ->
-        tab != HATab.Timeline ||
-            (timeline != SurfaceAvailability.DISABLED && timeline != SurfaceAvailability.NOT_PERMITTED)
+        when (tab) {
+            HATab.Timeline ->
+                !simpleMode && timeline != SurfaceAvailability.DISABLED && timeline != SurfaceAvailability.NOT_PERMITTED
+            HATab.Family -> !simpleMode
+            else -> true
+        }
     }
 
 /** Detail routes (full-Scaffold screens reached from a tab; no bottom bar). */

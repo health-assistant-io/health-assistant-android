@@ -906,4 +906,96 @@
     <string name="grant_status_expired">Expired</string>
     <string name="family_web_access_blocked_title">Can\'t open the web app</string>
     <string name="family_web_access_blocked">This connection\'s web address is not a trusted HTTPS host. Open your server\'s web app manually.</string>
+
+    <!-- W3.6 — accessibility & i18n for the records wave -->
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_ok">OK</string>
+    <string name="action_create">Create</string>
+
+    <string name="exam_more">More</string>
+    <string name="exam_open_in_browser">Open in browser</string>
+    <string name="exam_delete">Delete exam</string>
+    <string name="exam_notes_doctor">Doctor\'s notes</string>
+    <string name="exam_notes_patient">Your notes</string>
+    <string name="exam_impressions">AI impressions</string>
+    <string name="exam_delete_title">Delete examination?</string>
+    <string name="exam_delete_body">This examination and all its documents will be permanently deleted.</string>
+    <string name="exam_doc_delete_title">Delete document?</string>
+    <string name="exam_doc_delete_body">\'%1$s\' will be permanently deleted.</string>
+    <string name="exam_move_title">Move to another examination</string>
+    <string name="exam_move_empty">No other examinations available.</string>
+    <string name="exam_more_diagnoses">+%1$d more</string>
+    <string name="exam_upload_pending">Upload pending: %1$s</string>
+    <string name="exam_extracted_text">Extracted text</string>
+    <string name="exam_text_error">Couldn\'t load the extracted text. Check your connection and try again.</string>
+    <string name="exam_text_none">No extracted text yet — extraction may still be running.</string>
+    <string name="exam_text_truncated">Text truncated — open in browser for the full document.</string>
+    <string name="exam_doc_view_text">View extracted text</string>
+    <string name="exam_doc_reextract">Re-extract</string>
+    <string name="exam_doc_detach">Detach from this examination</string>
+    <string name="exam_doc_include">Include in extraction</string>
+
+    <string name="vaccines_add">Add vaccine</string>
+    <string name="vaccines_edit">Edit vaccine</string>
+    <string name="vaccines_delete_confirm">Delete %1$s?</string>
+    <string name="vaccines_fallback">vaccine</string>
+    <string name="vaccine_field_name">Vaccine</string>
+    <string name="vaccine_field_status">Status (completed)</string>
+    <string name="vaccine_field_administered">Administered (YYYY-MM-DD)</string>
+    <string name="events_add">Add event</string>
+    <string name="events_add_title">Add clinical event</string>
+    <string name="events_field_title">Title</string>
+    <string name="events_delete_confirm">Delete event?</string>
+
+    <string name="allergies_field_severity">Severity (low / high)</string>
+    <string name="allergies_field_status">Status (active / resolved)</string>
+
+    <string name="doctors_add">Add doctor</string>
+    <string name="doctors_edit_title">Edit doctor</string>
+    <string name="doctors_name_label">Name</string>
+    <string name="doctors_specialty_label">Specialty</string>
+    <string name="doctors_phone_label">Phone</string>
+    <string name="doctors_email_label">Email</string>
+    <string name="doctors_delete_confirm">Delete %1$s?</string>
+
+    <string name="medications_edit_dose">Edit dose</string>
+    <string name="medications_stop">Stop</string>
+    <string name="medications_stop_confirm">Stop %1$s?</string>
+    <string name="medications_fallback">medication</string>
+
+    <string name="exams_create">Create</string>
+    <string name="exam_new">New examination</string>
+    <string name="exam_add_reading">Add reading</string>
+    <string name="exam_field_date">Date</string>
+    <string name="exam_field_notes">Notes</string>
+    <string name="exam_edit_title">Edit examination</string>
+    <string name="exam_add_reading_title">Add a reading</string>
+    <string name="exam_search_biomarkers">Search biomarkers</string>
+    <string name="exam_unit">Unit: %1$s</string>
+    <string name="exam_change">Change</string>
+    <string name="exam_value">Value (%1$s)</string>
+    <string name="exam_add_type">Add %1$s</string>
+
+    <string name="events_mark_resolved">Mark resolved</string>
+    <string name="events_severity_placeholder">mild / moderate / severe</string>
+    <string name="events_intensity_placeholder">1–10</string>
+
+    <string name="search_clear">Clear search</string>
+
+    <string name="documents_upload_queued">Queued %1$s</string>
+    <string name="documents_upload_too_large">File too large (25 MB cap).</string>
+    <string name="documents_upload_failed">Upload failed: %1$s</string>
+    <string name="documents_download_failed">Couldn\'t download document.</string>
+    <string name="documents_downloaded">Downloaded %1$s</string>
+    <string name="documents_no_viewer">No viewer for %1$s.</string>
+
+    <string name="inbox_title">Inbox</string>
+    <string name="inbox_title_count">Inbox (%1$d)</string>
+    <string name="inbox_mark_all_read">Mark all read</string>
+    <string name="inbox_empty_title">No notifications</string>
+    <string name="inbox_empty_body">You\'re all caught up.</string>
+    <string name="notification_fallback">Notification</string>
+    <string name="notif_status_unread">Unread</string>
+    <string name="notif_dismiss">Dismiss</string>
 </resources>

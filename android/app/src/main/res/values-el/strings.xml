@@ -870,4 +870,96 @@
     <string name="grant_status_expired">Έληξε</string>
     <string name="family_web_access_blocked_title">Δεν είναι δυνατό το άνοιγμα της εφαρμογής ιστού</string>
     <string name="family_web_access_blocked">Η διεύθυνση ιστού αυτής της σύνδεσης δεν είναι αξιόπιστος κεντρικός υπολογιστής HTTPS. Ανοίξτε την εφαρμογή ιστού του διακομιστή σας χειροκίνητα.</string>
+
+    <!-- W3.6 — accessibility & i18n for the records wave -->
+    <string name="action_delete">Διαγραφή</string>
+    <string name="action_edit">Επεξεργασία</string>
+    <string name="action_ok">OK</string>
+    <string name="action_create">Δημιουργία</string>
+
+    <string name="exam_more">Περισσότερα</string>
+    <string name="exam_open_in_browser">Άνοιγμα στο πρόγραμμα περιήγησης</string>
+    <string name="exam_delete">Διαγραφή εξέτασης</string>
+    <string name="exam_notes_doctor">Σημειώσεις γιατρού</string>
+    <string name="exam_notes_patient">Οι σημειώσεις σας</string>
+    <string name="exam_impressions">Εντυπώσεις AI</string>
+    <string name="exam_delete_title">Διαγραφή εξέτασης;</string>
+    <string name="exam_delete_body">Αυτή η εξέταση και όλα τα έγγραφά της θα διαγραφούν οριστικά.</string>
+    <string name="exam_doc_delete_title">Διαγραφή εγγράφου;</string>
+    <string name="exam_doc_delete_body">Το «%1$s» θα διαγραφεί οριστικά.</string>
+    <string name="exam_move_title">Μετακίνηση σε άλλη εξέταση</string>
+    <string name="exam_move_empty">Δεν υπάρχουν άλλες διαθέσιμες εξετάσεις.</string>
+    <string name="exam_more_diagnoses">+%1$d ακόμη</string>
+    <string name="exam_upload_pending">Εκκρεμεί μεταφόρτωση: %1$s</string>
+    <string name="exam_extracted_text">Εξαγόμενο κείμενο</string>
+    <string name="exam_text_error">Δεν ήταν δυνατή η φόρτωση του εξαγόμενου κειμένου. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.</string>
+    <string name="exam_text_none">Δεν υπάρχει ακόμη εξαγόμενο κείμενο — η εξαγωγή μπορεί να εκτελείται ακόμη.</string>
+    <string name="exam_text_truncated">Το κείμενο περικόπηκε — ανοίξτε στο πρόγραμμα περιήγησης για το πλήρες έγγραφο.</string>
+    <string name="exam_doc_view_text">Προβολή εξαγόμενου κειμένου</string>
+    <string name="exam_doc_reextract">Επανεξαγωγή</string>
+    <string name="exam_doc_detach">Αποσύνδεση από αυτήν την εξέταση</string>
+    <string name="exam_doc_include">Συμπερίληψη στην εξαγωγή</string>
+
+    <string name="vaccines_add">Προσθήκη εμβολίου</string>
+    <string name="vaccines_edit">Επεξεργασία εμβολίου</string>
+    <string name="vaccines_delete_confirm">Διαγραφή %1$s;</string>
+    <string name="vaccines_fallback">εμβόλιο</string>
+    <string name="vaccine_field_name">Εμβόλιο</string>
+    <string name="vaccine_field_status">Κατάσταση (ολοκληρωμένο)</string>
+    <string name="vaccine_field_administered">Χορηγήθηκε (YYYY-MM-DD)</string>
+    <string name="events_add">Προσθήκη συμβάντος</string>
+    <string name="events_add_title">Προσθήκη κλινικού συμβάντος</string>
+    <string name="events_field_title">Τίτλος</string>
+    <string name="events_delete_confirm">Διαγραφή συμβάντος;</string>
+
+    <string name="allergies_field_severity">Βαρύτητα (χαμηλή / υψηλή)</string>
+    <string name="allergies_field_status">Κατάσταση (ενεργή / σε ύφεση)</string>
+
+    <string name="doctors_add">Προσθήκη γιατρού</string>
+    <string name="doctors_edit_title">Επεξεργασία γιατρού</string>
+    <string name="doctors_name_label">Όνομα</string>
+    <string name="doctors_specialty_label">Ειδικότητα</string>
+    <string name="doctors_phone_label">Τηλέφωνο</string>
+    <string name="doctors_email_label">Email</string>
+    <string name="doctors_delete_confirm">Διαγραφή %1$s;</string>
+
+    <string name="medications_edit_dose">Επεξεργασία δόσης</string>
+    <string name="medications_stop">Διακοπή</string>
+    <string name="medications_stop_confirm">Διακοπή %1$s;</string>
+    <string name="medications_fallback">φάρμακο</string>
+
+    <string name="exams_create">Δημιουργία</string>
+    <string name="exam_new">Νέα εξέταση</string>
+    <string name="exam_add_reading">Προσθήκη μέτρησης</string>
+    <string name="exam_field_date">Ημερομηνία</string>
+    <string name="exam_field_notes">Σημειώσεις</string>
+    <string name="exam_edit_title">Επεξεργασία εξέτασης</string>
+    <string name="exam_add_reading_title">Προσθήκη μέτρησης</string>
+    <string name="exam_search_biomarkers">Αναζήτηση βιοδεικτών</string>
+    <string name="exam_unit">Μονάδα: %1$s</string>
+    <string name="exam_change">Αλλαγή</string>
+    <string name="exam_value">Τιμή (%1$s)</string>
+    <string name="exam_add_type">Προσθήκη %1$s</string>
+
+    <string name="events_mark_resolved">Σήμανση ως επιλυμένο</string>
+    <string name="events_severity_placeholder">ήπια / μέτρια / σοβαρή</string>
+    <string name="events_intensity_placeholder">1–10</string>
+
+    <string name="search_clear">Καθαρισμός αναζήτησης</string>
+
+    <string name="documents_upload_queued">Σε ουρά: %1$s</string>
+    <string name="documents_upload_too_large">Το αρχείο είναι πολύ μεγάλο (όριο 25 MB).</string>
+    <string name="documents_upload_failed">Η μεταφόρτωση απέτυχε: %1$s</string>
+    <string name="documents_download_failed">Δεν ήταν δυνατή η λήψη του εγγράφου.</string>
+    <string name="documents_downloaded">Λήφθηκε %1$s</string>
+    <string name="documents_no_viewer">Δεν υπάρχει εφαρμογή προβολής για %1$s.</string>
+
+    <string name="inbox_title">Εισερχόμενα</string>
+    <string name="inbox_title_count">Εισερχόμενα (%1$d)</string>
+    <string name="inbox_mark_all_read">Σήμανση όλων ως αναγνωσμένων</string>
+    <string name="inbox_empty_title">Δεν υπάρχουν ειδοποιήσεις</string>
+    <string name="inbox_empty_body">Είστε ενημερωμένοι.</string>
+    <string name="notification_fallback">Ειδοποίηση</string>
+    <string name="notif_status_unread">Μη αναγνωσμένο</string>
+    <string name="notif_dismiss">Απόρριψη</string>
 </resources>

@@ -244,7 +244,7 @@ fun DoctorsScreen(
         },
         floatingActionButton = {
             FloatingActionButton(onClick = { adding = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "Add doctor")
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.doctors_add))
             }
         },
     ) { padding ->
@@ -307,7 +307,11 @@ fun DoctorsScreen(
                                             }) { Icon(Icons.Outlined.Phone, contentDescription = stringResource(R.string.doctors_call)) }
                                         }
                                         IconButton(onClick = { editing = doctor }) {
-                                            Icon(Icons.Outlined.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary)
+                                            Icon(
+                                                Icons.Outlined.Edit,
+                                                contentDescription = stringResource(R.string.action_edit),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                            )
                                         }
                                         IconButton(onClick = { pendingDelete = doctor }) {
                                             Icon(
@@ -335,12 +339,12 @@ fun DoctorsScreen(
 
     if (adding) {
         DoctorEditDialog(
-            title = "Add doctor",
+            title = stringResource(R.string.doctors_add),
             name = "",
             specialty = "",
             phone = "",
             email = "",
-            confirmLabel = "Add",
+            confirmLabel = stringResource(R.string.action_add),
             onDismiss = { adding = false },
             onSubmit = { name, specialty, phone, email ->
                 adding = false
@@ -350,12 +354,12 @@ fun DoctorsScreen(
     }
     editing?.let { doctor ->
         DoctorEditDialog(
-            title = "Edit doctor",
+            title = stringResource(R.string.doctors_edit_title),
             name = doctor.name,
             specialty = doctor.specialty.orEmpty(),
             phone = doctor.phone.orEmpty(),
             email = doctor.email.orEmpty(),
-            confirmLabel = "Save",
+            confirmLabel = stringResource(R.string.action_save),
             onDismiss = { editing = null },
             onSubmit = { name, specialty, phone, email ->
                 editing = null
@@ -372,14 +376,14 @@ fun DoctorsScreen(
     pendingDelete?.let { doctor ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete ${doctor.name}?") },
+            title = { Text(stringResource(R.string.doctors_delete_confirm, doctor.name)) },
             confirmButton = {
                 TextButton(onClick = {
                     pendingDelete = null
                     onDelete(doctor.id)
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -406,16 +410,20 @@ private fun DoctorEditDialog(
             Column {
                 OutlinedTextField(value = nameText, onValueChange = {
                     nameText = it
-                }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }, label = { Text(stringResource(R.string.doctors_name_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = specialtyText, onValueChange = {
                     specialtyText = it
-                }, label = { Text("Specialty") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }, label = {
+                    Text(
+                        stringResource(R.string.doctors_specialty_label),
+                    )
+                }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = phoneText, onValueChange = {
                     phoneText = it
-                }, label = { Text("Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }, label = { Text(stringResource(R.string.doctors_phone_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = emailText, onValueChange = {
                     emailText = it
-                }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }, label = { Text(stringResource(R.string.doctors_email_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
@@ -425,6 +433,6 @@ private fun DoctorEditDialog(
                 Text(confirmLabel)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }

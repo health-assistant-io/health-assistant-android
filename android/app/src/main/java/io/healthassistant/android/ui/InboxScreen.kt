@@ -85,10 +85,18 @@ fun InboxRoute(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Inbox" + if (state.unreadCount > 0) " (${state.unreadCount})" else "") },
+                title = {
+                    Text(
+                        if (state.unreadCount > 0) {
+                            stringResource(R.string.inbox_title_count, state.unreadCount)
+                        } else {
+                            stringResource(R.string.inbox_title)
+                        },
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 actions = {
@@ -104,7 +112,7 @@ fun InboxRoute(
                         TextButton(onClick = { vm.markAllRead() }) {
                             Icon(Icons.Outlined.DoneAll, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(4.dp))
-                            Text("Mark all read")
+                            Text(stringResource(R.string.inbox_mark_all_read))
                         }
                     }
                 },
@@ -139,10 +147,10 @@ fun InboxRoute(
                             tint = MaterialTheme.colorScheme.outline,
                         )
                         Spacer(Modifier.height(12.dp))
-                        Text("No notifications", style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.inbox_empty_title), style = MaterialTheme.typography.bodyLarge)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "You're all caught up.",
+                            stringResource(R.string.inbox_empty_body),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.outline,
                         )
@@ -194,7 +202,7 @@ internal fun NotificationDetailSheet(
                 .padding(bottom = 32.dp),
         ) {
             Text(
-                n?.title ?: "Notification",
+                n?.title ?: stringResource(R.string.notification_fallback),
                 style = MaterialTheme.typography.titleLarge,
             )
             n?.createdAt?.let { created ->
@@ -209,7 +217,7 @@ internal fun NotificationDetailSheet(
                 buildList {
                     n?.severity?.let { add(it.replaceFirstChar { c -> c.uppercase() }) }
                     n?.category?.let { add(it.replaceFirstChar { c -> c.uppercase() }) }
-                    item.status?.let { if (it == "unread") add("Unread") }
+                    item.status?.let { if (it == "unread") add(stringResource(R.string.notif_status_unread)) }
                 }
             if (chips.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
@@ -234,7 +242,7 @@ internal fun NotificationDetailSheet(
                 onClick = onMarkDismissed,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Dismiss", color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.notif_dismiss), color = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -303,7 +311,7 @@ private fun InboxRow(
         Spacer(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                item.notification?.title ?: "Notification",
+                item.notification?.title ?: stringResource(R.string.notification_fallback),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 2,

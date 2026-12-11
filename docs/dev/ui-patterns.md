@@ -188,7 +188,8 @@ the full surface unchanged.
 | Surface | SIMPLE | ADVANCED |
 |---|---|---|
 | Home cards | large-print single-column style forced (`effectiveHomeViewStyle`; the stored dashboard pref is untouched) + the view-style menu and the dashboard edit dialog are hidden | Grid / List / Simple + edit dialog |
-| Records | Biomarkers + the five clinical rows; the Doctors directory row hides | all rows |
+| Records | Biomarkers + the five clinical rows; the Documents, Search and Doctors (management) rows hide | all rows |
+| Bottom bar | Home / Records / Profile; the Timeline and Family tabs hide | + Timeline (when the server allows it) and Family |
 | Biomarkers list | the wellness-overview entry row (M6) hides | the Overview row pins atop the list |
 | Profile | connection card, the mode pick, Privacy & data (app-lock), About | + Open web dashboard, Readings & sync, Sync settings, Notifications, Accessibility, Alerts (M5) |
 | Inbox | the settings gear (server prefs/triggers) hides | full |

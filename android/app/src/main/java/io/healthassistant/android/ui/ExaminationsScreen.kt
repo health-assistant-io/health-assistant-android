@@ -178,7 +178,7 @@ fun ExaminationsScreen(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "Create")
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.exams_create))
             }
         },
     ) { padding ->
@@ -259,7 +259,7 @@ fun ExaminationsScreen(
                     onDismissRequest = { fabMenuExpanded = false },
                 ) {
                     DropdownMenuItem(
-                        text = { Text("New examination") },
+                        text = { Text(stringResource(R.string.exam_new)) },
                         onClick = {
                             fabMenuExpanded = false
                             showExamDialog = true
@@ -267,7 +267,7 @@ fun ExaminationsScreen(
                     )
                     HorizontalDivider()
                     DropdownMenuItem(
-                        text = { Text("Add reading") },
+                        text = { Text(stringResource(R.string.exam_add_reading)) },
                         onClick = {
                             fabMenuExpanded = false
                             showReadingDialog = true
@@ -371,7 +371,7 @@ private fun ExamCard(
             ExtractionStatusChip(exam.extractionStatus)
             onEdit?.let { edit ->
                 IconButton(onClick = edit) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Edit")
+                    Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.action_edit))
                 }
             }
         }
@@ -409,10 +409,10 @@ private fun NewExamDialog(
                                 .toLocalDate()
                     }
                     showDatePicker = false
-                }) { Text("OK") }
+                }) { Text(stringResource(R.string.action_ok)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.action_cancel)) }
             },
         ) {
             DatePicker(state = datePickerState)
@@ -421,14 +421,14 @@ private fun NewExamDialog(
 
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New examination") },
+        title = { Text(stringResource(R.string.exam_new)) },
         text = {
             Column {
                 OutlinedTextField(
                     value = selectedDate.format(DateTimeFormatter.ISO_LOCAL_DATE),
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Date") },
+                    label = { Text(stringResource(R.string.exam_field_date)) },
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -439,7 +439,7 @@ private fun NewExamDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Notes") },
+                    label = { Text(stringResource(R.string.exam_field_notes)) },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                     maxLines = 4,
@@ -449,10 +449,10 @@ private fun NewExamDialog(
         confirmButton = {
             TextButton(onClick = {
                 onConfirm(selectedDate.format(DateTimeFormatter.ISO_LOCAL_DATE), notes)
-            }) { Text("Create") }
+            }) { Text(stringResource(R.string.exams_create)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
     )
 }
@@ -474,13 +474,13 @@ private fun EditExamDialog(
 
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit examination") },
+        title = { Text(stringResource(R.string.exam_edit_title)) },
         text = {
             Column {
                 OutlinedTextField(
                     value = date,
                     onValueChange = { date = it },
-                    label = { Text("Date") },
+                    label = { Text(stringResource(R.string.exam_field_date)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -488,7 +488,7 @@ private fun EditExamDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Notes") },
+                    label = { Text(stringResource(R.string.exam_field_notes)) },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                     maxLines = 4,
@@ -497,11 +497,11 @@ private fun EditExamDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(date.trim().takeIf { it.isNotBlank() }, notes.trim().takeIf { it.isNotBlank() }) }) {
-                Text("Save")
+                Text(stringResource(R.string.action_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
     )
 }
@@ -540,14 +540,14 @@ private fun AddReadingDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp, vertical = 8.dp),
         ) {
-            Text("Add a reading", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.exam_add_reading_title), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(16.dp))
 
             if (selectedType == null) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    label = { Text("Search biomarkers") },
+                    label = { Text(stringResource(R.string.exam_search_biomarkers)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -574,7 +574,7 @@ private fun AddReadingDialog(
                             Column(Modifier.weight(1f)) {
                                 Text(type.display, style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    "Unit: ${type.defaultUnit}",
+                                    stringResource(R.string.exam_unit, type.defaultUnit),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.outline,
                                 )
@@ -589,13 +589,13 @@ private fun AddReadingDialog(
                     TextButton(onClick = {
                         selectedType = null
                         valueText = ""
-                    }) { Text("Change") }
+                    }) { Text(stringResource(R.string.exam_change)) }
                 }
                 Spacer(Modifier.height(16.dp))
                 OutlinedTextField(
                     value = valueText,
                     onValueChange = { valueText = it },
-                    label = { Text("Value (${type.defaultUnit})") },
+                    label = { Text(stringResource(R.string.exam_value, type.defaultUnit)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
@@ -609,7 +609,7 @@ private fun AddReadingDialog(
                     },
                     enabled = valueText.trim().toDoubleOrNull() != null,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Add ${type.display}") }
+                ) { Text(stringResource(R.string.exam_add_type, type.display)) }
                 Spacer(Modifier.height(24.dp))
             }
         }

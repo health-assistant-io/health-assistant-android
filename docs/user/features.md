@@ -106,9 +106,10 @@ Three widgets, all reading your saved (offline) data:
 
 One app, two altitudes. **Simple** keeps Home, records, connection, app
 lock, and About — large-print cards, no management clutter. **Advanced**
-adds the doctors directory, server notification rules, dashboard editing,
-alerts, and Data & storage. Switch instantly in Profile; chosen during
-onboarding.
+adds the doctors directory, the patient-wide documents hub, the all-time
+timeline, global search, the family / access surface, server notification
+rules, dashboard editing, alerts, and Data & storage. Switch instantly in
+Profile; chosen during onboarding.
 
 ## Profile
 

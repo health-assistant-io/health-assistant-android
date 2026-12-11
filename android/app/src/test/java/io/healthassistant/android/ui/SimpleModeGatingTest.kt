@@ -12,6 +12,9 @@ import io.healthassistant.android.monitoring.SourceState
 import io.healthassistant.android.monitoring.SyncMonitor
 import io.healthassistant.android.monitoring.SyncStatus
 import io.healthassistant.android.settings.UiMode
+import io.healthassistant.android.ui.navigation.HATab
+import io.healthassistant.android.ui.navigation.visibleTabs
+import io.healthassistant.shared.data.SurfaceAvailability
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -54,6 +57,43 @@ class SimpleModeGatingTest {
         }
 
         composeRule.onNodeWithText("Doctors").assertIsDisplayed()
+    }
+
+    @Test
+    fun records_simple_mode_hides_documents_and_search() {
+        composeRule.setContent {
+            RecordsScreen(simpleMode = true)
+        }
+
+        composeRule.onNodeWithText("Documents").assertDoesNotExist()
+        composeRule.onNodeWithText("Search").assertDoesNotExist()
+    }
+
+    @Test
+    fun records_advanced_mode_shows_documents_and_search() {
+        composeRule.setContent {
+            RecordsScreen()
+        }
+
+        composeRule.onNodeWithText("Documents").assertIsDisplayed()
+        composeRule.onNodeWithText("Search").assertIsDisplayed()
+    }
+
+    @Test
+    fun simple_mode_bottom_bar_drops_timeline_and_family() {
+        val simple = visibleTabs(SurfaceAvailability.ENABLED, simpleMode = true)
+        assertTrue(HATab.Home in simple)
+        assertTrue(HATab.Records in simple)
+        assertTrue(HATab.Profile in simple)
+        assertTrue(HATab.Timeline !in simple)
+        assertTrue(HATab.Family !in simple)
+    }
+
+    @Test
+    fun advanced_mode_bottom_bar_keeps_timeline_and_family() {
+        val advanced = visibleTabs(SurfaceAvailability.ENABLED, simpleMode = false)
+        assertTrue(HATab.Timeline in advanced)
+        assertTrue(HATab.Family in advanced)
     }
 
     @Test

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.healthassistant.android.R
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.DocumentOpener
 import io.healthassistant.android.data.DocumentUploadResult
@@ -132,7 +133,7 @@ class DocumentsViewModel(
             when (val result = uploader.enqueueStandalone(uri, context.contentResolver, targetConnectionId)) {
                 is DocumentUploadResult.Queued -> {
                     pendingUploads.value = pendingUploads.value + PendingUpload(result.id, result.filename)
-                    Toast.makeText(context, "Queued ${result.filename}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.documents_upload_queued, result.filename), Toast.LENGTH_SHORT).show()
                     connections.value = loadConnections()
                     activeConnectionId.value = credentials.load()?.integrationId
                     if (activeConnectionId.value != before) onConnectionChanged()
@@ -140,9 +141,9 @@ class DocumentsViewModel(
                     awaitDrained(result.id)
                 }
                 DocumentUploadResult.TooLarge ->
-                    Toast.makeText(context, "File too large (25 MB cap).", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, context.getString(R.string.documents_upload_too_large), Toast.LENGTH_LONG).show()
                 is DocumentUploadResult.Failed ->
-                    Toast.makeText(context, "Upload failed: ${result.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, context.getString(R.string.documents_upload_failed, result.message), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -226,7 +227,12 @@ class DocumentsViewModel(
         viewModelScope.launch {
             val bytes = byteRepo.content(doc.id)
             if (bytes == null) {
-                val msg = if (byteRepo.canDownload()) "Couldn't download document." else "Not downloaded yet — connect to view."
+                val msg =
+                    if (byteRepo.canDownload()) {
+                        context.getString(R.string.documents_download_failed)
+                    } else {
+                        context.getString(R.string.records_doc_not_downloaded)
+                    }
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 return@launch
             }
@@ -242,9 +248,13 @@ class DocumentsViewModel(
             val bytes = byteRepo.content(doc.id)
             val msg =
                 if (bytes == null) {
-                    if (byteRepo.canDownload()) "Couldn't download document." else "Not downloaded yet — connect to view."
+                    if (byteRepo.canDownload()) {
+                        context.getString(R.string.documents_download_failed)
+                    } else {
+                        context.getString(R.string.records_doc_not_downloaded)
+                    }
                 } else {
-                    "Downloaded ${doc.filename ?: "document"}"
+                    context.getString(R.string.documents_downloaded, doc.filename ?: context.getString(R.string.records_document))
                 }
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
@@ -259,7 +269,7 @@ class DocumentsViewModel(
         when (DocumentOpener.launch(context, file, doc.effectiveContentType)) {
             is DocumentOpener.LaunchResult.Launched -> Unit
             is DocumentOpener.LaunchResult.NoViewer ->
-                Toast.makeText(context, "No viewer for ${doc.effectiveContentType}.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, context.getString(R.string.documents_no_viewer, doc.effectiveContentType), Toast.LENGTH_LONG).show()
         }
     }
 

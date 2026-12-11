@@ -132,7 +132,7 @@ fun VaccinesScreen(
         },
         floatingActionButton = {
             FloatingActionButton(onClick = { showAdd = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "Add vaccine")
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.vaccines_add))
             }
         },
     ) { padding ->
@@ -185,7 +185,11 @@ fun VaccinesScreen(
                                 trailingContent = {
                                     Row {
                                         IconButton(onClick = { editing = vaccine }, modifier = Modifier.size(40.dp)) {
-                                            Icon(Icons.Outlined.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary)
+                                            Icon(
+                                                Icons.Outlined.Edit,
+                                                contentDescription = stringResource(R.string.action_edit),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                            )
                                         }
                                         IconButton(onClick = { pendingDelete = vaccine }, modifier = Modifier.size(40.dp)) {
                                             Icon(
@@ -214,12 +218,12 @@ fun VaccinesScreen(
 
     if (showAdd) {
         VaccineEditDialog(
-            title = "Add vaccine",
+            title = stringResource(R.string.vaccines_add),
             name = "",
             status = "completed",
             administeredAt = "",
             note = "",
-            confirmLabel = "Add",
+            confirmLabel = stringResource(R.string.action_add),
             onDismiss = { showAdd = false },
             onSubmit = { nameText, statusText, dateText, noteText ->
                 showAdd = false
@@ -229,12 +233,12 @@ fun VaccinesScreen(
     }
     editing?.let { vaccine ->
         VaccineEditDialog(
-            title = "Edit vaccine",
+            title = stringResource(R.string.vaccines_edit),
             name = vaccine.displayName.orEmpty(),
             status = vaccine.status.orEmpty(),
             administeredAt = vaccine.administeredAt.orEmpty(),
             note = vaccine.note.orEmpty(),
-            confirmLabel = "Save",
+            confirmLabel = stringResource(R.string.action_save),
             onDismiss = { editing = null },
             onSubmit = { nameText, statusText, dateText, noteText ->
                 editing = null
@@ -251,14 +255,21 @@ fun VaccinesScreen(
     pendingDelete?.let { vaccine ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete ${vaccine.displayName ?: "vaccine"}?") },
+            title = {
+                Text(
+                    stringResource(
+                        R.string.vaccines_delete_confirm,
+                        vaccine.displayName ?: stringResource(R.string.vaccines_fallback),
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     pendingDelete = null
                     onDelete(vaccine.id)
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 
@@ -301,20 +312,24 @@ private fun VaccineEditDialog(
             Column {
                 OutlinedTextField(value = nameText, onValueChange = {
                     nameText = it
-                }, label = { Text("Vaccine") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }, label = { Text(stringResource(R.string.vaccine_field_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.size(8.dp))
                 OutlinedTextField(value = statusText, onValueChange = {
                     statusText = it
-                }, label = { Text("Status (completed)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }, label = { Text(stringResource(R.string.vaccine_field_status)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.size(8.dp))
                 OutlinedTextField(value = dateText, onValueChange = {
                     dateText = it
-                }, label = { Text("Administered (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }, label = {
+                    Text(
+                        stringResource(R.string.vaccine_field_administered),
+                    )
+                }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.size(8.dp))
                 OutlinedTextField(
                     value = noteText,
                     onValueChange = { noteText = it },
-                    label = { Text("Note") },
+                    label = { Text(stringResource(R.string.detail_note)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -327,7 +342,7 @@ private fun VaccineEditDialog(
                 Text(confirmLabel)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -399,7 +414,7 @@ fun ClinicalEventsScreen(
         },
         floatingActionButton = {
             FloatingActionButton(onClick = { showAdd = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "Add event")
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.events_add))
             }
         },
     ) { padding ->
@@ -483,28 +498,32 @@ fun ClinicalEventsScreen(
         var title by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAdd = false },
-            title = { Text("Add clinical event") },
-            text = { OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true) },
+            title = { Text(stringResource(R.string.events_add_title)) },
+            text = {
+                OutlinedTextField(value = title, onValueChange = {
+                    title = it
+                }, label = { Text(stringResource(R.string.events_field_title)) }, singleLine = true)
+            },
             confirmButton = {
                 TextButton(enabled = title.isNotBlank(), onClick = {
                     showAdd = false
                     onAdd(title.trim())
-                }) { Text("Add") }
+                }) { Text(stringResource(R.string.action_add)) }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     pendingDelete?.let { event ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete event?") },
+            title = { Text(stringResource(R.string.events_delete_confirm)) },
             confirmButton = {
                 TextButton(onClick = {
                     pendingDelete = null
                     onDelete(event.id)
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

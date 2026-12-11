@@ -39,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -206,6 +208,7 @@ fun DocumentsScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uploadLabel = stringResource(R.string.documents_upload)
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -213,7 +216,7 @@ fun DocumentsScreen(
                 title = { Text(stringResource(R.string.records_documents_section)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
             )
@@ -221,8 +224,9 @@ fun DocumentsScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onUploadClick,
+                modifier = Modifier.semantics { contentDescription = uploadLabel },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.documents_upload)) },
+                text = { Text(uploadLabel) },
             )
         },
     ) { padding ->

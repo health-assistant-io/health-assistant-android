@@ -137,7 +137,7 @@ fun AppRoot(
         timelineSurface = BridgeTimelineGateway(active).probe()
         searchSurface = BridgeSearchGateway(active).probe()
     }
-    val tabs = visibleTabs(timelineSurface)
+    val tabs = visibleTabs(timelineSurface, simpleMode)
     val searchVisible = searchSurface != SurfaceAvailability.DISABLED && searchSurface != SurfaceAvailability.NOT_PERMITTED
     val timelineNotice =
         when (timelineSurface) {

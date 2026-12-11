@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -226,7 +227,7 @@ fun ClinicalEventDetailScreen(
         floatingActionButton = {
             if (event != null) {
                 FloatingActionButton(onClick = { showLogDialog = true }) {
-                    Text("+", style = MaterialTheme.typography.headlineSmall)
+                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.events_log_occurrence))
                 }
             }
         },
@@ -272,7 +273,7 @@ fun ClinicalEventDetailScreen(
                             )
                         }
                         if (event.status?.uppercase() != "RESOLVED") {
-                            TextButton(onClick = onResolve) { Text("Mark resolved") }
+                            TextButton(onClick = onResolve) { Text(stringResource(R.string.events_mark_resolved)) }
                         }
                         event.description?.takeIf { it.isNotBlank() }?.let { desc ->
                             Spacer(Modifier.height(16.dp))
@@ -386,7 +387,7 @@ private fun LogOccurrenceDialog(
                     value = severity,
                     onValueChange = { severity = it },
                     label = { Text(stringResource(R.string.events_severity)) },
-                    placeholder = { Text("mild / moderate / severe") },
+                    placeholder = { Text(stringResource(R.string.events_severity_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -394,7 +395,7 @@ private fun LogOccurrenceDialog(
                     value = intensityText,
                     onValueChange = { intensityText = it.filter(Char::isDigit).take(2) },
                     label = { Text(stringResource(R.string.events_intensity)) },
-                    placeholder = { Text("1–10") },
+                    placeholder = { Text(stringResource(R.string.events_intensity_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
