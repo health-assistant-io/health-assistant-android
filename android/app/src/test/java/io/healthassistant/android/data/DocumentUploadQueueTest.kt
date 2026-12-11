@@ -3,6 +3,7 @@ package io.healthassistant.android.data
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import io.healthassistant.shared.data.upload.ConnectionRouter
 import io.healthassistant.shared.sync.InMemoryOutboxStore
 import io.healthassistant.shared.sync.OutboxItem
 import io.healthassistant.shared.sync.OutboxLane
@@ -28,6 +29,16 @@ import java.util.Base64
 class DocumentUploadQueueTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    private class FakeRouter(
+        var current: String = "conn-a",
+    ) : ConnectionRouter {
+        override fun activeConnectionId(): String = current
+
+        override fun setActive(connectionId: String) {
+            current = connectionId
+        }
+    }
+
     private class FakeStagedFileStore : StagedFileStore {
         val files = LinkedHashMap<String, ByteArray>()
 
@@ -48,7 +59,7 @@ class DocumentUploadQueueTest {
         runBlocking {
             val store = InMemoryOutboxStore()
             val staged = FakeStagedFileStore()
-            val queue = DocumentUploadQueue(store, staged, idGenerator = { "doc-1" }, clock = { 7L })
+            val queue = DocumentUploadQueue(store, staged, FakeRouter(), idGenerator = { "doc-1" }, clock = { 7L })
             val bytes = "pdf-bytes".encodeToByteArray()
             val picked = File.createTempFile("picked", ".pdf").apply { writeBytes(bytes) }
 
@@ -60,6 +71,7 @@ class DocumentUploadQueueTest {
                 assertEquals(OutboxLane.LARGE, item.lane)
                 assertEquals("POST", item.method)
                 assertEquals("/examinations/exam-1/documents", item.path)
+                assertEquals("conn-a", item.connectionId)
                 assertEquals("fake://doc-1", item.contentRef)
                 assertArrayEquals(bytes, staged.files["fake://doc-1"])
 

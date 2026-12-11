@@ -14,6 +14,7 @@ import java.util.UUID
  */
 class MutationQueueProvider(
     private val store: OutboxStore,
+    private val credentials: CredentialStore,
 ) {
     fun forClient(client: BridgeClient): MutationQueue =
         MutationQueue(
@@ -21,7 +22,13 @@ class MutationQueueProvider(
             sender = BridgeSyncSender(client),
             idGenerator = { UUID.randomUUID().toString() },
             clock = { System.currentTimeMillis() },
+            connectionId = client.integrationId,
         )
 
-    fun documentUploads(context: Context): DocumentUploadQueue = DocumentUploadQueue(store, EncryptedStagedFileStore(context))
+    fun documentUploads(context: Context): DocumentUploadQueue =
+        DocumentUploadQueue(
+            store,
+            EncryptedStagedFileStore(context),
+            CredentialConnectionRouter(credentials),
+        )
 }

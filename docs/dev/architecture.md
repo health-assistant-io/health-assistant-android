@@ -126,8 +126,17 @@ PENDING ──▶ IN_FLIGHT ──▶ SYNCED        (success → delete row)
 
 User mutations go through `MutationQueue` rather than calling the bridge inline.
 **Medications, allergies and examination creates are wired (C0.5), as are
-document uploads (LARGE lane) and destructive exam/document actions
-(online-only).** Every mutation gets a **client-generated UUID** as its outbox id
+document uploads (LARGE lane, exam-linked or standalone `POST /documents`) and
+destructive exam/document actions (online-only).** Every outbox row carries the
+target `connectionId`; the drain resolves that row's client, so a write queued for
+another patient is never sent with the previously active patient's credential. A
+row with no `connectionId` predates the column and is dead-lettered
+`connection_unknown` rather than guessed. Grouped `/sync` batches are split per
+`connectionId`, so one request never mixes two patients. Claiming is one Room
+transaction, the periodic work only enqueues the same one-time drain chain, and a
+process-wide drain mutex serializes the passes — so two workers cannot claim or
+send the same row. Every mutation gets a **client-generated UUID**
+as its outbox id
 (the idempotency key); `create`/`update`/`delete` return a typed
 `MutationOutcome` and `status(id)` exposes the id, state and any conflict for the
 Sync screen.
@@ -135,9 +144,11 @@ Sync screen.
 **Pending rows survive a process restart.** The ViewModel's pending list is not
 the source of truth: on `init`, medications, allergies and examinations seed
 their "pending" rows from the outbox with a payload-free query
-(`OutboxStore.pendingPreviews(pathPrefix, limit)` → `PendingPreview(id, method,
-path, createdAt)`). Only the id and route are read — never the body/PHI — so a
-restarted app still shows that a create is queued. If the row drained while the
+(`OutboxStore.pendingPreviews(pathPrefix, limit, connectionId)` →
+`PendingPreview(id, method, path, createdAt)`). The connection id is part of the
+SQL predicate, so another patient's queued row is never even loaded. Only the id
+and route are read — never the body/PHI — so a restarted app still shows that a
+create is queued. If the row drained while the
 app was closed it is gone from the store and disappears on the first refresh;
 a row still PENDING stays visible.
 
@@ -255,7 +266,7 @@ bookkeeping clears manifest columns across all connections
 |---|---|---|---|
 | Home | `HomeScreen` | `HomeViewModel` | `combine()` over 7 flows: monitor + bridge reads + dashboard prefs + edit state |
 | **Today** (Phase E) | `TodayScreen` | `TodayViewModel` | 4 parallel bridge reads: latest vitals + medications + exams + inbox preview |
-| Records | `RecordsScreen` | — | Hub of six record-type rows (Biomarkers / Examinations / Medications / Allergies / Vaccines / Clinical events) → detail routes |
+| Records | `RecordsScreen` | — | Hub of record-type rows (Biomarkers / Examinations / Documents / Medications / Allergies / Vaccines / Clinical events) → detail routes |
 | Profile | `ProfileScreen` | `ProfileViewModel` | Connection + sync settings + a11y + app-lock + about |
 
 ### Detail routes (no bottom bar)
@@ -264,6 +275,7 @@ bookkeeping clears manifest columns across all connections
 |---|---|---|---|
 | `examinations` | `ExaminationsScreen` | `RecordsViewModel` | Exam list + FAB dropdown (new exam + add reading) |
 | `exam_detail/{id}` | `ExaminationDetailScreen` | `ExaminationDetailViewModel` | Native doc list + upload + delete + re-extract + remembered viewer |
+| `documents` | `DocumentsScreen` | `DocumentsViewModel` | Patient-wide documents hub (exam-less included), filters/search, download, standalone upload |
 | `doc_preview/{id}` | `DocumentPreviewRoute` | — | Inline Coil image preview |
 | `inbox` | `InboxScreen` | `InboxViewModel` | Notification inbox (mark-read, mark-all-read) |
 | `sync` | `SyncScreen` | `SyncViewModel` | Plain-language sync status + failed-readings retry |

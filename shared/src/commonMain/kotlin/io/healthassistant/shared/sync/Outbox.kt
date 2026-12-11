@@ -29,6 +29,9 @@ data class OutboxItem(
     val nextAttemptAt: Long = 0L,
     val createdAt: Long = Clock.System.now().toEpochMilliseconds(),
     val deadReason: String? = null,
+    /** The patient connection this write belongs to. Null only for rows
+     *  queued before the column existed; new writes always set it. */
+    val connectionId: String? = null,
 ) {
     override fun equals(other: Any?): Boolean = other is OutboxItem && other.id == id
     override fun hashCode(): Int = id.hashCode()

@@ -34,8 +34,10 @@ import io.healthassistant.android.alerts.AlertEngineHost
 import io.healthassistant.android.chat.ChatRoute
 import io.healthassistant.android.data.ConnectionRepository
 import io.healthassistant.android.data.CredentialStore
+import io.healthassistant.android.data.DocumentPurge
 import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.data.ServerReachabilityMonitor
+import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.debug.DebugCommand
 import io.healthassistant.android.debug.DebugDriver
 import io.healthassistant.android.monitoring.DataQualityRoute
@@ -94,6 +96,8 @@ fun AppRoot(
     val syncSettingsRepository: SyncSettingsRepository = koinInject()
     val queueProvider: MutationQueueProvider = koinInject()
     val alertEngineHost: AlertEngineHost = koinInject()
+    val documentByteStore: io.healthassistant.shared.data.cache.DocumentByteStore = koinInject()
+    val db: ObservationDatabase = koinInject()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -170,6 +174,14 @@ fun AppRoot(
             },
             onRemove = { id ->
                 store.remove(id)
+                scope.launch {
+                    val docs =
+                        db
+                            .documentDao()
+                            .documentsForConnection(id)
+                            .map { DocumentPurge.Target(it.id, it.filename) }
+                    DocumentPurge.purge(context, documentByteStore, docs)
+                }
                 connections = store.loadAll()
                 activeCred = store.load()
                 if (activeCred == null) showSwitcher = false
@@ -418,6 +430,7 @@ fun AppRoot(
                 RecordsRoute(
                     onOpenBiomarkers = { navController.navigate(HARoutes.BIOMARKERS) },
                     onOpenExaminations = { navController.navigate(HARoutes.EXAMINATIONS) },
+                    onOpenDocuments = { navController.navigate(HARoutes.DOCUMENTS) },
                     onOpenMedications = { navController.navigate(HARoutes.MEDICATIONS) },
                     onOpenAllergies = { navController.navigate(HARoutes.ALLERGIES) },
                     onOpenVaccines = { navController.navigate(HARoutes.VACCINES) },
@@ -455,7 +468,18 @@ fun AppRoot(
                     onOpenPrivacy = { navController.navigate(HARoutes.PRIVACY) },
                     onOpenAbout = { navController.navigate(HARoutes.ABOUT) },
                     onDisconnect = {
+                        val removedId = activeCred?.integrationId
                         activeCred?.let { store.remove(it.integrationId) }
+                        removedId?.let { id ->
+                            scope.launch {
+                                val docs =
+                                    db
+                                        .documentDao()
+                                        .documentsForConnection(id)
+                                        .map { DocumentPurge.Target(it.id, it.filename) }
+                                DocumentPurge.purge(context, documentByteStore, docs)
+                            }
+                        }
                         connections = store.loadAll()
                         activeCred = store.load()
                     },
@@ -608,6 +632,23 @@ fun AppRoot(
                     onOpenExam = { examId ->
                         navController.navigate(HARoutes.examDetail(examId)) {
                             popUpTo(navController.graph.findStartDestination().id)
+                        }
+                    },
+                )
+            }
+            composable(HARoutes.DOCUMENTS) {
+                DocumentsRoute(
+                    client = client ?: return@composable,
+                    onBack = { navController.popBackStack() },
+                    onOpenExam = { examId -> navController.navigate(HARoutes.examDetail(examId)) },
+                    onPreviewImage = { docId, filename ->
+                        navController.navigate(HARoutes.docPreview(docId, filename))
+                    },
+                    onConnectionChanged = {
+                        activeCred = store.load()
+                        connections = store.loadAll()
+                        navController.navigate(HARoutes.DOCUMENTS) {
+                            popUpTo(HARoutes.DOCUMENTS) { inclusive = true }
                         }
                     },
                 )

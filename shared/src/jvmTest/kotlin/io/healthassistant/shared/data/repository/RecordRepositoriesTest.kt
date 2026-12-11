@@ -252,6 +252,8 @@ class RecordRepositoriesTest {
         override fun observeForExam(examId: String): Flow<List<DocumentSummary>> =
             rows.map { list -> list.filter { it.examinationId == examId } }
 
+        override fun observeAll(): Flow<List<DocumentSummary>> = rows
+
         override suspend fun setLocalManifest(
             docId: String,
             localPath: String,

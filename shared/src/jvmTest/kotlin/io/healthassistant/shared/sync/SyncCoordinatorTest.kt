@@ -20,9 +20,20 @@ class SyncCoordinatorTest {
     private fun record(code: String, name: String, value: Double) =
         ClientRecord(type = "quantitative", code = code, codingSystem = "loinc", name = name, value = value)
 
-    private fun syncItem(id: String, records: List<ClientRecord> = emptyList(), cursor: String? = null): OutboxItem {
+    private fun syncItem(
+        id: String,
+        records: List<ClientRecord> = emptyList(),
+        cursor: String? = null,
+        connectionId: String? = null,
+    ): OutboxItem {
         val payload = SyncPayload(clientVersion = "0.1", sourceSystem = "test", cursor = cursor, records = records.takeIf { it.isNotEmpty() })
-        return OutboxItem(id = id, method = "POST", path = "/sync", payload = json.encodeToString(SyncPayload.serializer(), payload).encodeToByteArray())
+        return OutboxItem(
+            id = id,
+            method = "POST",
+            path = "/sync",
+            payload = json.encodeToString(SyncPayload.serializer(), payload).encodeToByteArray(),
+            connectionId = connectionId,
+        )
     }
 
     private class FakeSender : SyncSender {
@@ -47,6 +58,55 @@ class SyncCoordinatorTest {
         assertEquals(3, r.synced)
         assertEquals(1, sender.calls.size)
         assertEquals("/sync", sender.calls[0].second)
+        assertEquals(0, store.pendingCount())
+    }
+
+    @Test
+    fun `grouped sync rows are split by patient connection`() = runBlocking {
+        val store = InMemoryOutboxStore()
+        val active = FakeSender()
+        val other = FakeSender()
+        store.enqueue(syncItem("a", records = listOf(record("8867-4", "Heart Rate", 75.0)), connectionId = "conn-a"))
+        store.enqueue(syncItem("b", records = listOf(record("8867-4", "Heart Rate", 80.0)), connectionId = "conn-b"))
+        val coord =
+            SyncCoordinator(
+                store,
+                active,
+                SyncCoordinator.Config(senderForItem = { item -> if (item.connectionId == "conn-a") active else other }),
+            )
+
+        val r = coord.drain(now = 0L)
+
+        assertEquals(2, r.synced)
+        assertEquals("one batch per patient", 1, active.calls.size)
+        assertEquals("one batch per patient", 1, other.calls.size)
+        assertEquals(0, store.pendingCount())
+    }
+
+    @Test
+    fun `a sync row with no connection is dead-lettered, not sent`() = runBlocking {
+        val store = InMemoryOutboxStore()
+        val active = FakeSender()
+        store.enqueue(syncItem("legacy", records = listOf(record("8867-4", "Heart Rate", 75.0))))
+        val coord =
+            SyncCoordinator(
+                store,
+                active,
+                SyncCoordinator.Config(
+                    senderForItem = { item ->
+                        if (item.connectionId == null) {
+                            SyncSender { _, _, _ -> SendResult.Permanent(null, "connection_unknown") }
+                        } else {
+                            active
+                        }
+                    },
+                ),
+            )
+
+        coord.drain(now = 0L)
+
+        assertTrue("the active client is never used for an unknown patient", active.calls.isEmpty())
+        assertEquals(OutboxStatus.DEAD_LETTER, store.get("legacy")?.status)
         assertEquals(0, store.pendingCount())
     }
 

@@ -33,12 +33,14 @@ object SyncItems {
         sourceSystem: String,
         record: ClientRecord,
         cursor: String? = null,
+        connectionId: String? = null,
     ): OutboxItem =
         OutboxItem(
             id = Uuid.random().toString(),
             method = "POST",
             path = "/sync",
             payload = recordBody(clientVersion, sourceSystem, record, cursor),
+            connectionId = connectionId,
         )
 
     /** A synthetic Heart Rate reading (for the Phase 5 on-device "Sync now" trigger). */

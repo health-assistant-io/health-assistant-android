@@ -65,8 +65,8 @@ val appModule: Module =
         single { UiPreferencesRepository(get()) }
         single { OnboardingPrefsRepository(get()) }
         single { DashboardPrefsRepository(get()) }
-        single<OutboxStore> { RoomOutboxStore(get<ObservationDatabase>().outboxDao()) }
-        single { MutationQueueProvider(get()) }
+        single<OutboxStore> { RoomOutboxStore(get()) }
+        single { MutationQueueProvider(get(), get()) }
 
         // Phase G — two-way incremental sync cursor store + the observable
         // "last pull" signal that Home/Today/Inbox collect to re-fetch on

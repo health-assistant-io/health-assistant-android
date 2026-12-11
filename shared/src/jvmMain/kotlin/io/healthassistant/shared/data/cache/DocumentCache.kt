@@ -40,6 +40,10 @@ interface DocumentCache {
     /** The documents attached to [examId], newest created first. Reactive. */
     fun observeForExam(examId: String): Flow<List<DocumentSummary>>
 
+    /** Every document of this connection (including ones with no exam),
+     *  newest created first. Reactive. */
+    fun observeAll(): Flow<List<DocumentSummary>>
+
     /** Merge-upsert `/changes` document deltas by id (offline-first M7): the
      *  delta carries {id, filename, status, examination_id}; everything else
      *  (incl. the local byte-manifest columns) keeps its cached value. */

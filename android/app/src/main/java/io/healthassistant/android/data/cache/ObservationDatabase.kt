@@ -20,7 +20,8 @@ import androidx.room.RoomDatabase
  * (offline-first M9); version 10 adds the `dose_event` local dose ledger (W2.2);
  * version 11 adds `medication_supply` (W2.2.4, device-local until the bridge
  * has a field); version 12 adds the dose occurrence identity columns (W2.2.3
- * zone-change fix) — see [CacheMigrations].
+ * zone-change fix); version 13 adds `connection_id` to the outbox so a queued
+ * write is routed through its own patient's client — see [CacheMigrations].
  */
 @Database(
     entities = [
@@ -38,7 +39,7 @@ import androidx.room.RoomDatabase
         DoseEventEntity::class,
         MedicationSupplyEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = true,
 )
 abstract class ObservationDatabase : RoomDatabase() {

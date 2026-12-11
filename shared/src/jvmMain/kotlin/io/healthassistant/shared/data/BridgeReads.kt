@@ -1,8 +1,6 @@
 package io.healthassistant.shared.data
 
 import io.healthassistant.bridge.BridgeClient
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /** Typed reads against the bridge via [BridgeClient.requestText] (no ktor leak). */
@@ -131,63 +129,4 @@ object BridgeReads {
     /** Decode helper exposed for tests / other read paths. */
     fun <T> decodeEnvelope(text: String, element: kotlinx.serialization.KSerializer<T>): List<T> =
         json.decodeFromString(ReadEnvelope.serializer(element), text).data
-}
-
-/** Metadata for one document attached to an exam — matches the bridge's
- *  `GET /examinations/{id}/documents` item shape (enriched with content_type +
- *  file_size + examination_id in Phase 1 of the cross-repo plan).
- *
- *  JVM-only: [displaySize] uses `String.format`, which has no common stdlib
- *  equivalent yet. A neutral formatter (or `kotlinx-datetime`-style manual
- *  rounding) is required before this DTO can join `commonMain`. */
-@Serializable
-data class DocumentSummary(
-    val id: String,
-    val filename: String? = null,
-    val status: String? = null,
-    val progress: Double? = null,
-    @SerialName("external_id") val externalId: String? = null,
-    @SerialName("created_at") val createdAt: String? = null,
-    @SerialName("content_type") val contentType: String? = null,
-    @SerialName("file_size") val fileSize: Long? = null,
-    @SerialName("examination_id") val examinationId: String? = null,
-) {
-    /** Best-effort MIME-type guess: the explicit content_type, else guess from
-     *  the filename extension. Used to pick the renderer (image inline vs PDF
-     *  external viewer vs DICOM → WebView). */
-    val effectiveContentType: String
-        get() {
-            contentType?.let { return it }
-            val ext = filename?.substringAfterLast('.', missingDelimiterValue = "")?.lowercase()
-            return when (ext) {
-                "png" -> "image/png"
-                "jpg", "jpeg" -> "image/jpeg"
-                "gif" -> "image/gif"
-                "webp" -> "image/webp"
-                "bmp" -> "image/bmp"
-                "pdf" -> "application/pdf"
-                "txt" -> "text/plain"
-                "html", "htm" -> "text/html"
-                else -> "application/octet-stream"
-            }
-        }
-
-    /** True for image MIME types — Coil renders these inline. */
-    val isImage: Boolean get() = effectiveContentType.startsWith("image/")
-
-    /** True for PDF — handed to the system PDF viewer via FileProvider. */
-    val isPdf: Boolean get() = effectiveContentType == "application/pdf"
-
-    /** Human-readable size label ("2.4 MB"), rounded to one decimal for MB/GB
-     *  and to the integer for KB. */
-    val displaySize: String?
-        get() = fileSize?.let { bytes ->
-            val kib = 1024.0
-            when {
-                bytes < kib -> "${bytes} B"
-                bytes < kib * kib -> "${(bytes / kib).toInt()} KB"
-                bytes < kib * kib * kib -> "%.1f MB".format(bytes / (kib * kib))
-                else -> "%.1f GB".format(bytes / (kib * kib * kib))
-            }
-        }
 }

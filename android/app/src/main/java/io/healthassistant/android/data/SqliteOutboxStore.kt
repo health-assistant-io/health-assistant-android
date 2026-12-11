@@ -41,7 +41,8 @@ class SqliteOutboxStore(
               attempts INTEGER NOT NULL,
               next_attempt_at INTEGER NOT NULL,
               created_at INTEGER NOT NULL,
-              dead_reason TEXT
+              dead_reason TEXT,
+              connection_id TEXT
             )
             """.trimIndent(),
         )
@@ -178,6 +179,12 @@ class SqliteOutboxStore(
         }
     }
 
+    override suspend fun cancel(id: String) =
+        withContext(Dispatchers.IO) {
+            writableDatabase.delete("outbox", "id=?", arrayOf(id))
+            Unit
+        }
+
     override suspend fun revive(id: String) =
         withContext(Dispatchers.IO) {
             writableDatabase.execSQL(
@@ -250,14 +257,22 @@ class SqliteOutboxStore(
     override suspend fun pendingPreviews(
         pathPrefix: String,
         limit: Int,
+        connectionId: String?,
     ): List<PendingPreview> =
         withContext(Dispatchers.IO) {
+            val (selection, args) =
+                if (connectionId == null) {
+                    "status=? AND path LIKE ?" to arrayOf(OutboxStatus.PENDING.name, "$pathPrefix%")
+                } else {
+                    "status=? AND path LIKE ? AND connection_id=?" to
+                        arrayOf(OutboxStatus.PENDING.name, "$pathPrefix%", connectionId)
+                }
             readableDatabase
                 .query(
                     "outbox",
                     arrayOf("id", "method", "path", "created_at"),
-                    "status=? AND path LIKE ?",
-                    arrayOf(OutboxStatus.PENDING.name, "$pathPrefix%"),
+                    selection,
+                    args,
                     null,
                     null,
                     "created_at ASC",
@@ -300,6 +315,7 @@ class SqliteOutboxStore(
             put("next_attempt_at", nextAttemptAt)
             put("created_at", createdAt)
             put("dead_reason", deadReason)
+            put("connection_id", connectionId)
         }
 
     private fun Cursor.toItem() =
@@ -315,6 +331,7 @@ class SqliteOutboxStore(
             nextAttemptAt = getLong(getColumnIndexOrThrow("next_attempt_at")),
             createdAt = getLong(getColumnIndexOrThrow("created_at")),
             deadReason = getString(getColumnIndexOrThrow("dead_reason")),
+            connectionId = getString(getColumnIndexOrThrow("connection_id")),
         )
 
     private companion object {

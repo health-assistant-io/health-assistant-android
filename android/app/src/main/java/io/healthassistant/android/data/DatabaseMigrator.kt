@@ -133,6 +133,7 @@ object DatabaseMigrator {
                                 nextAttemptAt = c.getLong(8),
                                 createdAt = c.getLong(9),
                                 deadReason = c.getString(10),
+                                connectionId = null,
                             )
                     }
                 }

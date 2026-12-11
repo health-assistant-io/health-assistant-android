@@ -69,10 +69,12 @@ app/android/app/  (Jetpack Compose, io.healthassistant.android)
 │   │                                              drill-down (Vico chart, range chips) + the
 │   │                                              read-only glucose daily curve (W1.5)
 │   ├── GlucoseRoute/Screen/ViewModel               CGM curve: stored readings only, no TIR/GMI
-│   ├── RecordsRoute/Screen                        Records hub — five uniform rows (Examinations /
-│   │                                              Medications / Allergies / Vaccines / Clinical events)
+│   ├── RecordsRoute/Screen                        Records hub — uniform rows (Biomarkers / Examinations /
+│   │                                              Documents / Medications / Allergies / Vaccines / Clinical events)
 │   ├── ExaminationsRoute/Screen + RecordsViewModel  Exam list (clickable cards) + FAB (new exam + add reading)
 │   ├── ExaminationDetailRoute/Screen + VM         Native doc list + upload + delete + re-extract + remembered viewer
+│   ├── DocumentsRoute/Screen/VM                   Patient-wide documents hub: type/date/OCR filters, filename search,
+│   │                                              open/download, standalone upload to a chosen patient
 │   ├── DocumentPreviewRoute                       Inline Coil image preview
 │   ├── InboxRoute/Screen + InboxViewModel         Notification inbox (mark-read, mark-all-read)
 │   ├── chat/                                     Native streaming AI chat (ChatRoute/Screen/ViewModel +

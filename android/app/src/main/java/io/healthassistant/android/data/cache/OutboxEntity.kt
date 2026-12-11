@@ -34,6 +34,7 @@ data class OutboxEntity(
     @ColumnInfo(name = "next_attempt_at") val nextAttemptAt: Long,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "dead_reason") val deadReason: String?,
+    @ColumnInfo(name = "connection_id") val connectionId: String?,
 ) {
     override fun equals(other: Any?): Boolean = other is OutboxEntity && other.id == id
 
@@ -54,6 +55,7 @@ fun OutboxEntity.toItem() =
         nextAttemptAt = nextAttemptAt,
         createdAt = createdAt,
         deadReason = deadReason,
+        connectionId = connectionId,
     )
 
 /** Entity ⇄ the shared [OutboxItem] (pure data, no Room types). */
@@ -70,4 +72,5 @@ fun OutboxItem.toEntity() =
         nextAttemptAt = nextAttemptAt,
         createdAt = createdAt,
         deadReason = deadReason,
+        connectionId = connectionId,
     )

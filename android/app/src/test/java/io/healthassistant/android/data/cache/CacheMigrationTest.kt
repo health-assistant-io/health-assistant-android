@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -96,6 +97,7 @@ class CacheMigrationTest {
                         CacheMigrations.MIGRATION_9_10,
                         CacheMigrations.MIGRATION_10_11,
                         CacheMigrations.MIGRATION_11_12,
+                        CacheMigrations.MIGRATION_12_13,
                     ).build()
             try {
                 assertEquals(1, room.cacheDao().rowCount(ACTIVE))
@@ -138,8 +140,11 @@ class CacheMigrationTest {
                 Room
                     .databaseBuilder(context, ObservationDatabase::class.java, DB_NAME_10)
                     .allowMainThreadQueries()
-                    .addMigrations(CacheMigrations.MIGRATION_10_11, CacheMigrations.MIGRATION_11_12)
-                    .build()
+                    .addMigrations(
+                        CacheMigrations.MIGRATION_10_11,
+                        CacheMigrations.MIGRATION_11_12,
+                        CacheMigrations.MIGRATION_12_13,
+                    ).build()
             try {
                 room.doseEventDao().upsert(
                     DoseEventEntity(
@@ -182,7 +187,7 @@ class CacheMigrationTest {
                 Room
                     .databaseBuilder(context, ObservationDatabase::class.java, DB_NAME_11)
                     .allowMainThreadQueries()
-                    .addMigrations(CacheMigrations.MIGRATION_11_12)
+                    .addMigrations(CacheMigrations.MIGRATION_11_12, CacheMigrations.MIGRATION_12_13)
                     .build()
             try {
                 room.supplyDao().upsert(
@@ -217,6 +222,7 @@ class CacheMigrationTest {
                 Room
                     .databaseBuilder(context, ObservationDatabase::class.java, DB_NAME_12)
                     .allowMainThreadQueries()
+                    .addMigrations(CacheMigrations.MIGRATION_12_13)
                     .build()
             try {
                 room.doseEventDao().upsert(
@@ -248,11 +254,44 @@ class CacheMigrationTest {
             }
         }
 
+    @Test
+    fun migrate_12_to_13_adds_the_outbox_connection_id() =
+        runTest {
+            val db = helper.createDatabase(DB_NAME_13, 12)
+            db.execSQL(
+                """
+                INSERT INTO outbox (
+                    id, method, path, payload, lane, content_ref, status, attempts,
+                    next_attempt_at, created_at, dead_reason
+                ) VALUES (
+                    'legacy', 'POST', '/sync', X'7b7d', 'DEFAULT', NULL, 'PENDING', 0, 0, 1, NULL
+                )
+                """.trimIndent(),
+            )
+            db.close()
+
+            helper.runMigrationsAndValidate(DB_NAME_13, 13, true, CacheMigrations.MIGRATION_12_13)
+
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val room =
+                Room
+                    .databaseBuilder(context, ObservationDatabase::class.java, DB_NAME_13)
+                    .allowMainThreadQueries()
+                    .addMigrations(CacheMigrations.MIGRATION_12_13)
+                    .build()
+            try {
+                assertNull("pre-W3 rows stay unassigned", room.outboxDao().get("legacy")?.connectionId)
+            } finally {
+                room.close()
+            }
+        }
+
     private companion object {
         const val DB_NAME = "migration-test.db"
         const val DB_NAME_10 = "migration-dose-test.db"
         const val DB_NAME_11 = "migration-supply-test.db"
         const val DB_NAME_12 = "migration-dose-identity-test.db"
+        const val DB_NAME_13 = "migration-outbox-connection-test.db"
         const val ACTIVE = "active-integration"
     }
 }

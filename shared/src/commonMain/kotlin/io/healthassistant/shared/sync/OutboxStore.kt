@@ -38,6 +38,9 @@ interface OutboxStore {
     suspend fun markRetry(id: String, nextAttemptAt: Long)
     suspend fun markDead(id: String, reason: String)
 
+    /** Drop one item without sending it (a user-cancelled upload). */
+    suspend fun cancel(id: String)
+
     /** Revive a DEAD_LETTER item back to PENDING (resetting attempts), so the
      *  next drain retries it. Phase F dead-letter-retry. */
     suspend fun revive(id: String)
@@ -61,6 +64,8 @@ interface OutboxStore {
     suspend fun pendingPreviews(
         pathPrefix: String,
         limit: Int,
+        /** When set, only rows of this patient are returned. */
+        connectionId: String? = null,
     ): List<PendingPreview>
 
     /** Revive every DEAD_LETTER item back to PENDING (attempts reset); returns how many. */
@@ -151,6 +156,8 @@ class InMemoryOutboxStore : OutboxStore {
         Unit
     }
 
+    override suspend fun cancel(id: String) = mutex.withLock { items.remove(id); Unit }
+
     override suspend fun revive(id: String) = mutex.withLock {
         items[id]?.let {
             items[id] = it.copy(status = OutboxStatus.PENDING, attempts = 0, nextAttemptAt = 0L, deadReason = null)
@@ -183,11 +190,15 @@ class InMemoryOutboxStore : OutboxStore {
     override suspend fun pendingPreviews(
         pathPrefix: String,
         limit: Int,
+        connectionId: String?,
     ): List<PendingPreview> =
         mutex.withLock {
             items.values
-                .filter { it.status == OutboxStatus.PENDING && it.path.startsWith(pathPrefix) }
-                .sortedBy { it.createdAt }
+                .filter {
+                    it.status == OutboxStatus.PENDING &&
+                        it.path.startsWith(pathPrefix) &&
+                        (connectionId == null || it.connectionId == connectionId)
+                }.sortedBy { it.createdAt }
                 .take(limit)
                 .map { PendingPreview(it.id, it.method, it.path, it.createdAt) }
         }
