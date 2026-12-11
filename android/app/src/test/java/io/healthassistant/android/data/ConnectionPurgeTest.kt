@@ -90,6 +90,39 @@ class ConnectionPurgeTest {
     }
 
     @Test
+    fun `a document id shared with a survivor keeps its bytes and viewer copy`() =
+        runTest {
+            seed("conn-a", "a")
+            seed("conn-b", "b")
+            db.documentDao().upsertAll(listOf(document("conn-b", "b").copy(id = "doc-a", filename = "shared.pdf")))
+            byteStore.write("doc-a", "shared-bytes".encodeToByteArray())
+            val viewer = DocumentOpener.cacheBytes(context, "doc-a", ByteArray(1), "shared.pdf")
+
+            ConnectionPurger(context, db, byteStore, staged, timeline, sideEffects).purge("conn-a")
+
+            assertEquals("shared-bytes", byteStore.read("doc-a")?.decodeToString())
+            assertTrue("the survivor's viewer copy remains", viewer.exists())
+            assertEquals(0, db.documentDao().rowCount("conn-a"))
+            assertEquals(2, db.documentDao().rowCount("conn-b"))
+        }
+
+    @Test
+    fun `the survivor is re-registered with its own integration id`() =
+        runTest {
+            val a = ConnectionCredential("http://a", "conn-a")
+            val b = ConnectionCredential("http://b", "conn-b")
+            val plan = planPushRegistrationAfterPurge(listOf(a, b), activeId = "conn-b", purgedId = "conn-b")
+            var refreshed: ConnectionCredential? = null
+
+            assertTrue(
+                refreshSurvivorTarget(plan, { id -> mapOf(a.integrationId to a)[id] }) {
+                    refreshed = it
+                },
+            )
+            assertEquals("conn-a", refreshed?.integrationId)
+        }
+
+    @Test
     fun `a 401 leaves every row and staged byte intact`() =
         runTest {
             seed("conn-a", "a")

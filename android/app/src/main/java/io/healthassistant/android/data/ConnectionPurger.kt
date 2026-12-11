@@ -26,6 +26,21 @@ interface ConnectionPurgeSideEffects {
     fun cancelNotifications(connectionId: String)
 }
 
+/**
+ * Re-register the explicit surviving connection, never whatever `load()`
+ * happens to return while the purged credential is still present.
+ */
+internal suspend fun refreshSurvivorTarget(
+    plan: PushRegistrationPlan,
+    credentialFor: (String) -> ConnectionCredential?,
+    refresh: suspend (ConnectionCredential) -> Unit,
+): Boolean {
+    val id = plan.refreshSurvivorId ?: return false
+    val credential = credentialFor(id) ?: return false
+    refresh(credential)
+    return true
+}
+
 /** What to do with the shared push endpoint after one connection is purged. */
 internal data class PushRegistrationPlan(
     val refreshSurvivorId: String?,
@@ -78,7 +93,11 @@ class AndroidConnectionPurgeSideEffects(
         if (plan.refreshSurvivorId != null) {
             // The endpoint is shared with a surviving connection; restore that
             // connection's server target instead of clearing the install.
-            runCatching { PushRegistration.refreshCapabilities(appContext) }
+            runCatching {
+                refreshSurvivorTarget(plan, credentials::credential) { survivor ->
+                    PushRegistration.refreshCapabilities(appContext, survivor)
+                }
+            }
         } else if (plan.clearInstall) {
             runCatching { PushRegistration.unregister(appContext) }
             PushDeviceStore(appContext).clear()
@@ -124,10 +143,13 @@ class ConnectionPurger(
             upload.contentRef?.let(stagedFiles::delete)
             File(uploadsDir(), "${sanitize(upload.id)}.bin").delete()
         }
+        val sharedWithSurvivors = db.documentDao().referencedIdsOutside(connectionId).toSet()
         DocumentPurge.purge(
             context,
             byteStore,
-            documents.map { DocumentPurge.Target(it.id) },
+            documents
+                .filterNot { it.id in sharedWithSurvivors }
+                .map { DocumentPurge.Target(it.id) },
         )
 
         db.withTransaction {

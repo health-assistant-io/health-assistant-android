@@ -7,6 +7,7 @@ import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.data.PushDeviceStore
 import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.onboarding.ConnectionCredential
 import io.healthassistant.shared.push.PushHandshake
 import kotlinx.datetime.TimeZone
 import org.unifiedpush.android.connector.UnifiedPush
@@ -54,6 +55,7 @@ object PushRegistration {
      */
     suspend fun refreshCapabilities(
         context: Context,
+        credential: ConnectionCredential? = CredentialStore(context).load(),
         nowMs: Long = System.currentTimeMillis(),
     ): Boolean {
         val store = PushDeviceStore(context)
@@ -62,7 +64,7 @@ object PushRegistration {
                 CapabilitySyncState(context).clear()
                 return true
             }
-        val credential = CredentialStore(context).load() ?: return true
+        if (credential == null) return true
         val client =
             BridgeClient(
                 baseUrl = credential.baseUrl,
@@ -112,7 +114,7 @@ object PushRegistration {
     ): Boolean {
         val store = PushDeviceStore(context)
         if (!CapabilityHeartbeatPolicy.isDue(store.lastHeartbeatMs(), nowMs, maxAgeMs)) return true
-        return refreshCapabilities(context, nowMs)
+        return refreshCapabilities(context, nowMs = nowMs)
     }
 }
 
