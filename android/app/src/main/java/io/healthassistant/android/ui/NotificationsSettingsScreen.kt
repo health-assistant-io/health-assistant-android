@@ -66,6 +66,7 @@ import io.healthassistant.shared.notifications.RuleSource
 import io.healthassistant.shared.notifications.ServerNotificationPreference
 import io.healthassistant.shared.notifications.ServerNotificationPreferencesEnvelope
 import io.healthassistant.shared.notifications.UnifiedNotificationRule
+import io.healthassistant.shared.reminders.QuietHoursWindow
 import io.healthassistant.shared.sync.MutationOutcome
 import io.healthassistant.shared.sync.MutationQueue
 import io.healthassistant.shared.sync.OutboxStatus
@@ -73,6 +74,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -395,6 +397,9 @@ fun NotificationsSettingsRoute(
                 ),
         )
     val state by vm.state.collectAsStateWithLifecycle()
+    val lockScreenNames by reminders.lockScreenNames.collectAsStateWithLifecycle(initialValue = false)
+    val quietHours by reminders.quietHours.collectAsStateWithLifecycle(initialValue = null)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val db: io.healthassistant.android.data.cache.ObservationDatabase = org.koin.compose.koinInject()
     val caches =
         remember(client) {
@@ -421,6 +426,14 @@ fun NotificationsSettingsRoute(
         onOpenChannelSettings = { channelId ->
             runCatching { context.startActivity(NotificationChannels.channelSettingsIntent(context, channelId)) }
         },
+        lockScreenNames = lockScreenNames,
+        quietHours = quietHours,
+        onLockScreenNamesChange = { enabled ->
+            scope.launch { reminders.setLockScreenNames(enabled) }
+        },
+        onQuietHoursChange = { window ->
+            scope.launch { reminders.setQuietHours(window) }
+        },
     )
 }
 
@@ -436,6 +449,10 @@ fun NotificationsSettingsScreen(
     onCreateTrigger: (ruleType: String, biomarkerId: String, operator: String, value: Double, severity: String?) -> Unit,
     onOpenSystemSettings: () -> Unit,
     onOpenChannelSettings: (channelId: String) -> Unit,
+    lockScreenNames: Boolean = false,
+    quietHours: QuietHoursWindow? = null,
+    onLockScreenNamesChange: (Boolean) -> Unit = {},
+    onQuietHoursChange: (QuietHoursWindow?) -> Unit = {},
 ) {
     var showCreateTrigger by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -508,6 +525,40 @@ fun NotificationsSettingsScreen(
                                 )
                                 Spacer(Modifier.height(8.dp))
                             }
+                        }
+                        item {
+                            HorizontalDivider()
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                stringResource(R.string.notif_privacy_section),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        stringResource(R.string.notif_lock_screen_names),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
+                                    Text(
+                                        stringResource(R.string.notif_lock_screen_names_body),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.outline,
+                                    )
+                                }
+                                Switch(
+                                    checked = lockScreenNames,
+                                    onCheckedChange = onLockScreenNamesChange,
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            QuietHoursEditor(quietHours, onQuietHoursChange)
+                            Spacer(Modifier.height(12.dp))
+                            HorizontalDivider()
+                            Spacer(Modifier.height(12.dp))
                         }
                         if (state.rows.isEmpty()) {
                             item {
@@ -639,6 +690,110 @@ fun NotificationsSettingsScreen(
             },
             onDismiss = { showCreateTrigger = false },
         )
+    }
+}
+
+/**
+ * W2.3.3 — the local quiet-hours editor. Off by default; the window is stored
+ * with the device's IANA zone and an optional per-kind exemption for medication
+ * reminders. Security/system kinds are never affected by the window.
+ */
+@Composable
+private fun QuietHoursEditor(
+    window: QuietHoursWindow?,
+    onChange: (QuietHoursWindow?) -> Unit,
+) {
+    val enabled = window != null
+    val zone = remember { TimeZone.currentSystemDefault().id }
+    var start by remember(window) { mutableStateOf(window?.start?.wire ?: "22:00") }
+    var end by remember(window) { mutableStateOf(window?.end?.wire ?: "07:00") }
+    var allowMedication by remember(window) { mutableStateOf(window?.allowKinds?.contains("medication") == true) }
+
+    fun persist(
+        nextStart: String,
+        nextEnd: String,
+        allow: Boolean,
+    ) {
+        val next = QuietHoursWindow.parse(nextStart, nextEnd, zone, if (allow) setOf("medication") else emptySet())
+        if (next != null) onChange(next)
+    }
+    val parsed = QuietHoursWindow.parse(start, end, zone, if (allowMedication) setOf("medication") else emptySet())
+    val invalid = enabled && parsed == null
+
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.notif_quiet_hours), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(R.string.notif_quiet_hours_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
+        }
+        Switch(
+            checked = enabled,
+            onCheckedChange = { on ->
+                onChange(
+                    if (on) {
+                        parsed ?: QuietHoursWindow.parse("22:00", "07:00", zone, emptySet())
+                    } else {
+                        null
+                    },
+                )
+            },
+        )
+    }
+    if (enabled) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = start,
+                onValueChange = {
+                    start = it
+                    persist(it, end, allowMedication)
+                },
+                label = { Text(stringResource(R.string.notif_quiet_hours_start)) },
+                singleLine = true,
+                isError = invalid,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = end,
+                onValueChange = {
+                    end = it
+                    persist(start, it, allowMedication)
+                },
+                label = { Text(stringResource(R.string.notif_quiet_hours_end)) },
+                singleLine = true,
+                isError = invalid,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (invalid) {
+            Text(
+                stringResource(R.string.notif_quiet_hours_invalid),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.notif_quiet_hours_allow_medication),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(
+                checked = allowMedication,
+                onCheckedChange = { checked ->
+                    allowMedication = checked
+                    persist(start, end, checked)
+                },
+            )
+        }
     }
 }
 

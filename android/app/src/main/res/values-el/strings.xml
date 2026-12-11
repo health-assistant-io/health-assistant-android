@@ -505,6 +505,8 @@
     <string name="medications_day_sun">Κυρ</string>
     <string name="medication_reminder_title">Ώρα για %1$s</string>
     <string name="medication_reminder_body">Θυμηθείτε να πάρετε %1$s</string>
+    <string name="medication_reminder_generic_title">Ώρα για προγραμματισμένη δόση</string>
+    <string name="medication_reminder_generic_body">Ανοίξτε το Health Assistant για να δείτε το φάρμακό σας.</string>
     <string name="dose_action_taken">Ελήφθη</string>
     <string name="dose_action_skipped">Παραλείφθηκε</string>
     <string name="dose_action_snooze">Αναβολή</string>
@@ -592,6 +594,15 @@
     <string name="notifications_settings_failed">Δεν φορτώθηκαν οι ρυθμίσεις ειδοποιήσεων.</string>
     <string name="notifications_preferences_section">Προτιμήσεις</string>
     <string name="notifications_preferences_empty">Κανένας ρυθμιζόμενος τύπος ειδοποίησης.</string>
+    <string name="notif_privacy_section">Σε αυτό το τηλέφωνο</string>
+    <string name="notif_lock_screen_names">Εμφάνιση ονομάτων φαρμάκων στην οθόνη κλειδώματος</string>
+    <string name="notif_lock_screen_names_body">Ανενεργό από προεπιλογή. Οι υπενθυμίσεις παραμένουν γενικές στην οθόνη κλειδώματος και οι λεπτομέρειες εμφανίζονται μόνο μετά το ξεκλείδωμα.</string>
+    <string name="notif_quiet_hours">Ώρες ησυχίας</string>
+    <string name="notif_quiet_hours_body">Απόκρυψη ειδοποιήσεων υπενθύμισης σε ένα διάστημα. Η δόση καταγράφεται ακόμη, και οι ειδοποιήσεις ασφαλείας δεν κρύβονται ποτέ.</string>
+    <string name="notif_quiet_hours_start">Έναρξη</string>
+    <string name="notif_quiet_hours_end">Λήξη</string>
+    <string name="notif_quiet_hours_allow_medication">Διατήρηση υπενθυμίσεων φαρμάκων στις ώρες ησυχίας</string>
+    <string name="notif_quiet_hours_invalid">Χρησιμοποιήστε ΩΩ:ΛΛ, π.χ. 22:00</string>
     <string name="triggers_section">Ειδοποιήσεις βιοδεικτών</string>
     <string name="triggers_empty">Κανόνας ειδοποίησης δεν υπάρχει — προσθέστε έναν για να ενημερώνεστε όταν μια μέτρηση ξεπεράσει ένα όριο.</string>
     <string name="triggers_add">Προσθήκη κανόνα ειδοποίησης</string>

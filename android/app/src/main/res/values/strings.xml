@@ -541,6 +541,8 @@
     <string name="medications_day_sun">Sun</string>
     <string name="medication_reminder_title">Time to take %1$s</string>
     <string name="medication_reminder_body">Remember to take %1$s</string>
+    <string name="medication_reminder_generic_title">Time for a scheduled dose</string>
+    <string name="medication_reminder_generic_body">Open Health Assistant to see your medication.</string>
     <string name="dose_action_taken">Taken</string>
     <string name="dose_action_skipped">Skipped</string>
     <string name="dose_action_snooze">Snooze</string>
@@ -625,6 +627,15 @@
     <string name="notifications_settings_failed">Couldn\'t load notification settings.</string>
     <string name="notifications_preferences_section">Preferences</string>
     <string name="notifications_preferences_empty">No configurable notification kinds.</string>
+    <string name="notif_privacy_section">On this phone</string>
+    <string name="notif_lock_screen_names">Show medication names on the lock screen</string>
+    <string name="notif_lock_screen_names_body">Off by default. Reminders stay generic on the lock screen and details are shown only after you unlock.</string>
+    <string name="notif_quiet_hours">Quiet hours</string>
+    <string name="notif_quiet_hours_body">Hide reminder notifications during a window. The dose is still recorded, and security alerts are never hidden.</string>
+    <string name="notif_quiet_hours_start">Start</string>
+    <string name="notif_quiet_hours_end">End</string>
+    <string name="notif_quiet_hours_allow_medication">Keep medication reminders during quiet hours</string>
+    <string name="notif_quiet_hours_invalid">Use HH:MM, for example 22:00</string>
     <string name="triggers_section">Biomarker alerts</string>
     <string name="triggers_empty">No alert rules — add one to get notified when a reading crosses a threshold.</string>
     <string name="triggers_add">Add alert rule</string>

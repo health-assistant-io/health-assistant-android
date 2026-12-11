@@ -8,6 +8,7 @@ import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.data.PushDeviceStore
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.push.PushHandshake
+import kotlinx.datetime.TimeZone
 import org.unifiedpush.android.connector.UnifiedPush
 
 /**
@@ -39,13 +40,22 @@ object PushRegistration {
     }
 
     /**
-     * W2.1 — report the current `reminders_enabled` capability for the already
-     * registered endpoint (the server may require it before suppressing its own
-     * medication reminders). Returns false when the refresh could not reach the
-     * server so the caller can schedule a retry. A no-op when this install has
-     * no endpoint yet: the next registration carries the value.
+     * W2.1 + W2-exit — report the current `reminders_enabled` capability and the
+     * device's IANA zone for the **already registered** endpoint. This is the
+     * capability heartbeat: it reuses the stored endpoint (the `(user, device)`
+     * upsert never creates a second target) and never asks the distributor for a
+     * new endpoint, so `onNewEndpoint`/the endpoint handshake are not restarted.
+     *
+     * If an older server rotates the one-time challenge on every registration,
+     * the app completes that same handshake in place with the challenge id from
+     * the authenticated response: the endpoint never lapses back to pending and
+     * the user is never asked to confirm again. Returns false on any failure so
+     * the caller can schedule a retried heartbeat/backoff.
      */
-    suspend fun refreshCapabilities(context: Context): Boolean {
+    suspend fun refreshCapabilities(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
         val store = PushDeviceStore(context)
         val endpoint =
             store.endpoint() ?: run {
@@ -66,10 +76,22 @@ object PushRegistration {
                 endpointUrl = endpoint,
                 appVersion = null,
                 remindersEnabled = MedicationReminderRepository(context).currentPrefs().enabled,
+                timezone = TimeZone.currentSystemDefault().id,
             )
-        val ok = runCatching { client.requestText("POST", "/notifications/register-device", body) }.isSuccess
+        val response = runCatching { client.requestText("POST", "/notifications/register-device", body) }
+        val ok = response.isSuccess
+        if (ok) {
+            // Best effort: the challenge push may confirm it concurrently, in
+            // which case a second confirm is a harmless 409 — never a failed beat.
+            runCatching {
+                PushHandshake.pendingChallengeId(response.getOrThrow())?.let { challenge ->
+                    client.requestText("POST", "/notifications/confirm-device", PushHandshake.confirmBody(challenge))
+                }
+            }
+        }
         val state = CapabilitySyncState(context)
         if (ok) {
+            store.markHeartbeat(nowMs)
             state.clear()
         } else {
             state.markFailed()
@@ -77,4 +99,35 @@ object PushRegistration {
         }
         return ok
     }
+
+    /**
+     * Run the capability heartbeat only when the stored target is stale (or the
+     * install never reported one — an upgrade). A no-op when there is no
+     * endpoint/credential yet; the normal registration path carries both.
+     */
+    suspend fun heartbeatIfStale(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+        maxAgeMs: Long = CapabilityHeartbeatPolicy.DEFAULT_MAX_AGE_MS,
+    ): Boolean {
+        val store = PushDeviceStore(context)
+        if (!CapabilityHeartbeatPolicy.isDue(store.lastHeartbeatMs(), nowMs, maxAgeMs)) return true
+        return refreshCapabilities(context, nowMs)
+    }
+}
+
+/**
+ * The freshness rule for the daily capability heartbeat. The server treats an
+ * app binding older than its 7-day window as stale and resumes its own
+ * medication reminders, which would double-fire with the local ones; a daily
+ * beat keeps `last_seen_at` fresh with a comfortable margin.
+ */
+object CapabilityHeartbeatPolicy {
+    const val DEFAULT_MAX_AGE_MS: Long = 24L * 60 * 60 * 1000
+
+    fun isDue(
+        lastSeenMs: Long?,
+        nowMs: Long,
+        maxAgeMs: Long = DEFAULT_MAX_AGE_MS,
+    ): Boolean = lastSeenMs == null || nowMs - lastSeenMs > maxAgeMs
 }

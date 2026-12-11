@@ -6,6 +6,28 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+### Added
+
+- **A daily capability heartbeat keeps reminder ownership honest.** The app
+  re-reports its medication-reminder setting and its IANA timezone to the stored
+  push endpoint once a day (and on first start or a zone change), so the
+  server's app-binding never goes stale and resumes a second medication reminder
+  beside the local one. An upgraded install reports its real setting on first
+  start.
+- **Quiet hours on this phone.** Reminders can be silenced during a chosen
+  window (22:00–07:00 by default shape, off by default). The dose is still
+  recorded for adherence and escalation; security and system alerts are never
+  silenced.
+- **Lock-screen privacy.** Reminder notifications are generic ("Time for a
+  scheduled dose") and hidden on the lock screen unless "Show medication names
+  on the lock screen" is turned on.
+
+### Fixed
+
+- **Double medication reminders.** The server now receives the device's current
+  capability and zone at least daily, closing the stale-binding window that
+  produced one local and one server reminder for the same dose.
+
 ## [v1.3.0-rc.3] - 2026-12-11
 
 ### Added

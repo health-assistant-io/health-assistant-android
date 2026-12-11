@@ -415,7 +415,16 @@ reminders off stays off) and is never read as a String, which would throw on an
 upgrading install. The push
 registration carries `reminders_enabled` (true only when the toggle is on, and
 refreshed on every toggle change) so the server can require the capability before
-suppressing. Known double-fire windows: (a) until the core side lands (#301), a
+suppressing. A **daily capability heartbeat** (`CapabilityHeartbeatScheduler`)
+re-reports `reminders_enabled` and the device's IANA `timezone` for the stored
+endpoint (a network-constrained, unique, backoff-retried WorkManager job), and a
+one-time beat runs on app start when the last report is older than a day. It
+reuses the saved endpoint and never asks the distributor for a new one, so the
+`(user, device)` upsert cannot create a second target; a server that rotates the
+one-time challenge is completed in place. This keeps the server's 7-day binding
+window from lapsing (which would resume its own medication reminder beside the
+local one), and an upgraded install reports its real toggle value on first
+start. Known double-fire windows: (a) until the core side lands (#301), a
 bound patient with local reminders on can receive **both** the local dose and the
 server's scheduled reminder — the local channel's notification id is per dose, so
 they are two distinct notifications, not a duplicate of one; (b) a device that
@@ -423,6 +432,17 @@ registers before the toggle exists on the server reports the flag but an old
 bridge ignores it; (c) local reminders off + server suppression already active
 would leave no reminder — the reason the capability must be required, not
 assumed.
+
+**Local quiet hours and lock-screen privacy (W2.3.3 / W2.4).** The device
+reminder is generic by default ("Time for a scheduled dose") and is posted with
+`VISIBILITY_SECRET`, so no medication name reaches the lock screen unless the
+patient turns on "Show medication names on the lock screen". A local quiet-hours
+window (`notifications.quiet_hours`-shaped: `HH:MM` start/end, IANA zone, a
+per-kind allow list; off by default, `start == end` inert) suppresses only the
+notification at fire time. The worker still records the due occurrence as a
+local-only dose row (`status = scheduled`, `DoseSyncState.LOCAL`, no outbox
+item), so adherence counts a missed dose and the server's escalation clock is
+not fooled. Security/system/clinical kinds are never suppressed.
 
 ### App-lock gate (Phase B.4)
 

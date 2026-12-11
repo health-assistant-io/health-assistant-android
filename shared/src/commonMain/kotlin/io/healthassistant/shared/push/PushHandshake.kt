@@ -59,9 +59,11 @@ object PushHandshake {
      *
      * [remindersEnabled] is the W2.1 capability report: the server suppresses
      * its own medication reminders for an app-bound patient (W2.0.7), so it must
-     * be able to require that this device actually runs them. The field is
-     * additive — an older bridge ignores unknown keys (its handler reads the
-     * known ones individually).
+     * be able to require that this device actually runs them. [timezone] is the
+     * device's **IANA** zone (`Europe/Athens`, `America/Los_Angeles`) so the
+     * server can evaluate the patient's quiet hours and next dose in the zone
+     * the phone actually uses. Both fields are additive — an older bridge
+     * ignores unknown keys (its handler reads the known ones individually).
      */
     fun registrationBody(
         deviceId: String,
@@ -69,6 +71,7 @@ object PushHandshake {
         endpointUrl: String,
         appVersion: String?,
         remindersEnabled: Boolean,
+        timezone: String? = null,
     ): ByteArray =
         buildJsonObject {
             put("device_id", deviceId)
@@ -76,6 +79,7 @@ object PushHandshake {
             put("endpoint_url", endpointUrl)
             appVersion?.takeIf { it.isNotBlank() }?.let { put("app_version", it) }
             put("reminders_enabled", remindersEnabled)
+            timezone?.trim()?.takeIf { it.isNotBlank() }?.let { put("timezone", it) }
         }.let { json.encodeToString(JsonObject.serializer(), it).encodeToByteArray() }
 
     /** Encoded `POST /notifications/confirm-device` body. */

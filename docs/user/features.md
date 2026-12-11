@@ -92,6 +92,11 @@ Three widgets, all reading your saved (offline) data:
   medications show a taken count instead). "Share dose list" exports the actual
   taken/skipped doses of the last 30 days as plain text through the Android
   share sheet.
+- **Private by default on the lock screen** — reminders read "Time for a
+  scheduled dose" unless you turn on "Show medication names on the lock screen".
+- **Quiet hours** — hide reminder notifications during a window you choose
+  (for example 22:00–07:00). The dose is still recorded so adherence stays
+  honest, and security alerts are never hidden.
 - **Supply tracking** — optionally record how many doses you have and a
   low-supply threshold; a local notification fires once when the estimate
   reaches it. This is stored only on this device (no server field yet).
