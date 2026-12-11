@@ -6,6 +6,8 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.3.0-rc.4] - 2026-12-11
+
 ### Added
 
 - **A daily capability heartbeat keeps reminder ownership honest.** The app
