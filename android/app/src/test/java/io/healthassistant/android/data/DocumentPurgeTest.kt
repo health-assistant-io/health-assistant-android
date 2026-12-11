@@ -3,28 +3,34 @@ package io.healthassistant.android.data
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.healthassistant.android.data.cache.FileDocumentByteStore
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 
-/** Disconnect must not leave document bytes or viewer copies behind. */
+/** Disconnect must purge only the removed connection's bytes and viewer copies. */
 @RunWith(RobolectricTestRunner::class)
 class DocumentPurgeTest {
     @Test
-    fun `purge clears the byte store and the viewer cache`() {
+    fun `disconnecting B leaves A's documents intact and removes B's`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = FileDocumentByteStore(context)
-        store.write("doc-1", "pdf".encodeToByteArray())
+        store.write("doc-a", "a-pdf".encodeToByteArray())
+        store.write("doc-b", "b-pdf".encodeToByteArray())
 
         val viewerDir = File(context.cacheDir, DocumentPurge.VIEWER_DIR).apply { mkdirs() }
-        File(viewerDir, "doc-1.pdf").writeText("viewer copy")
+        val aViewer = File(viewerDir, "a.pdf").apply { writeText("a viewer copy") }
+        val bViewer = File(viewerDir, "b.pdf").apply { writeText("b viewer copy") }
 
-        DocumentPurge.purge(context, store)
+        DocumentPurge.purge(context, store, listOf(DocumentPurge.Target("doc-b", "b.pdf")))
 
-        assertEquals(0L, store.totalBytes())
-        assertFalse("viewer copies are deleted", viewerDir.exists())
+        assertArrayEquals("A's bytes survive B's disconnect", "a-pdf".encodeToByteArray(), store.read("doc-a"))
+        assertNull("B's bytes are gone", store.read("doc-b"))
+        assertTrue("A's viewer copy survives", aViewer.exists())
+        assertFalse("B's viewer copy is deleted", bViewer.exists())
     }
 }

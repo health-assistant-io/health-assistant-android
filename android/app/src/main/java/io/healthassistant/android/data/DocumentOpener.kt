@@ -48,11 +48,17 @@ object DocumentOpener {
         filename: String?,
     ): File {
         val dir = File(context.cacheDir, CACHE_DIR).apply { mkdirs() }
-        val safeName = sanitizeFilename(filename) ?: "$docId.bin"
-        val file = File(dir, safeName)
+        val file = File(dir, cacheFileName(docId, filename))
         file.writeBytes(bytes)
         return file
     }
+
+    /** The viewer-cache filename for [docId], shared with the purge path so a
+     *  disconnect can delete exactly this connection's copies. */
+    fun cacheFileName(
+        docId: String,
+        filename: String?,
+    ): String = sanitizeFilename(filename) ?: "$docId.bin"
 
     /**
      * Launch a document viewer for [file]. This is the single entry point —

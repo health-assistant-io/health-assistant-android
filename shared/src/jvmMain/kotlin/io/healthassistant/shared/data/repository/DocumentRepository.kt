@@ -37,7 +37,8 @@ class DocumentRepository(
         return try {
             val docs = gateway.listForExam(examId)
             cache.storeAllSynced(docs, CacheRefreshMeta.success(CacheDomain.DOCUMENTS, System.currentTimeMillis()))
-            cache.reconcileForExam(examId, docs.map { it.id })
+            // A full page may be truncated, so never reconcile deletions against it.
+            if (docs.size < SNAPSHOT_LIMIT) cache.reconcileForExam(examId, docs.map { it.id })
             RefreshOutcome.REFRESHED
         } catch (e: Exception) {
             meta.recordRefresh(CacheRefreshMeta.failure(CacheDomain.DOCUMENTS, e.message))

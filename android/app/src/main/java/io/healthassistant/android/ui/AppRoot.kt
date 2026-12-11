@@ -37,6 +37,7 @@ import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.DocumentPurge
 import io.healthassistant.android.data.MutationQueueProvider
 import io.healthassistant.android.data.ServerReachabilityMonitor
+import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.debug.DebugCommand
 import io.healthassistant.android.debug.DebugDriver
 import io.healthassistant.android.monitoring.DataQualityRoute
@@ -96,6 +97,7 @@ fun AppRoot(
     val queueProvider: MutationQueueProvider = koinInject()
     val alertEngineHost: AlertEngineHost = koinInject()
     val documentByteStore: io.healthassistant.shared.data.cache.DocumentByteStore = koinInject()
+    val db: ObservationDatabase = koinInject()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -172,7 +174,14 @@ fun AppRoot(
             },
             onRemove = { id ->
                 store.remove(id)
-                DocumentPurge.purge(context, documentByteStore)
+                scope.launch {
+                    val docs =
+                        db
+                            .documentDao()
+                            .documentsForConnection(id)
+                            .map { DocumentPurge.Target(it.id, it.filename) }
+                    DocumentPurge.purge(context, documentByteStore, docs)
+                }
                 connections = store.loadAll()
                 activeCred = store.load()
                 if (activeCred == null) showSwitcher = false
@@ -459,8 +468,18 @@ fun AppRoot(
                     onOpenPrivacy = { navController.navigate(HARoutes.PRIVACY) },
                     onOpenAbout = { navController.navigate(HARoutes.ABOUT) },
                     onDisconnect = {
+                        val removedId = activeCred?.integrationId
                         activeCred?.let { store.remove(it.integrationId) }
-                        DocumentPurge.purge(context, documentByteStore)
+                        removedId?.let { id ->
+                            scope.launch {
+                                val docs =
+                                    db
+                                        .documentDao()
+                                        .documentsForConnection(id)
+                                        .map { DocumentPurge.Target(it.id, it.filename) }
+                                DocumentPurge.purge(context, documentByteStore, docs)
+                            }
+                        }
                         connections = store.loadAll()
                         activeCred = store.load()
                     },

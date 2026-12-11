@@ -115,6 +115,9 @@ interface DocumentCacheDao {
     @Query("DELETE FROM document_cache WHERE connection_id = :connectionId")
     suspend fun clearAll(connectionId: String)
 
+    @Query("SELECT * FROM document_cache WHERE connection_id = :connectionId")
+    suspend fun documentsForConnection(connectionId: String): List<CachedDocument>
+
     @Query("SELECT COUNT(*) FROM document_cache WHERE connection_id = :connectionId")
     suspend fun rowCount(connectionId: String): Int
 

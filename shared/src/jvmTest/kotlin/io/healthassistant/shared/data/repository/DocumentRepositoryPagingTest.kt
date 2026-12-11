@@ -19,6 +19,7 @@ class DocumentRepositoryPagingTest {
     ) : DocumentCache {
         val rows = MutableStateFlow(initial.associateBy { it.id })
         var reconciledIds: List<String>? = null
+        var reconciledExam: Pair<String, List<String>>? = null
 
         override suspend fun storeAll(docs: List<DocumentSummary>) {
             rows.value = rows.value + docs.associateBy { it.id }
@@ -32,7 +33,9 @@ class DocumentRepositoryPagingTest {
         override suspend fun reconcileForExam(
             examId: String,
             ids: List<String>,
-        ) = Unit
+        ) {
+            reconciledExam = examId to ids
+        }
 
         override suspend fun delete(id: String) {
             rows.value = rows.value - id
@@ -87,6 +90,26 @@ class DocumentRepositoryPagingTest {
             assertEquals(RefreshOutcome.REFRESHED, repo.refreshAll())
 
             assertFalse("a truncated page must not trigger reconciliation", cache.reconciledIds != null)
+            assertEquals(501, cache.rows.value.size)
+        }
+
+    @Test
+    fun `a full 500-row exam page never deletes the rows it did not return`() =
+        runTest {
+            val cached = (0..500).map { DocumentSummary(id = "d$it", filename = "$it.pdf") }
+            val page = (1..500).map { DocumentSummary(id = "d$it", filename = "$it.pdf") }
+            val cache = FakeCache(cached)
+            val repo =
+                DocumentRepository(
+                    cache,
+                    Gateway(page),
+                    ConnectivityProvider { true },
+                    FakeCacheMetaStore(),
+                )
+
+            assertEquals(RefreshOutcome.REFRESHED, repo.refreshForExam("exam-1"))
+
+            assertFalse("a truncated exam page must not reconcile", cache.reconciledExam != null)
             assertEquals(501, cache.rows.value.size)
         }
 
