@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 fun RecordsRoute(
     onOpenBiomarkers: () -> Unit = {},
     onOpenExaminations: () -> Unit = {},
+    onOpenDocuments: () -> Unit = {},
     onOpenMedications: () -> Unit = {},
     onOpenAllergies: () -> Unit = {},
     onOpenVaccines: () -> Unit = {},
@@ -23,6 +24,7 @@ fun RecordsRoute(
     RecordsScreen(
         onOpenBiomarkers = onOpenBiomarkers,
         onOpenExaminations = onOpenExaminations,
+        onOpenDocuments = onOpenDocuments,
         onOpenMedications = onOpenMedications,
         onOpenAllergies = onOpenAllergies,
         onOpenVaccines = onOpenVaccines,

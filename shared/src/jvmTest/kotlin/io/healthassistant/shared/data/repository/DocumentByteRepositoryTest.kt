@@ -209,6 +209,10 @@ class DocumentByteRepositoryTest {
             emptyList<io.healthassistant.shared.data.DocumentSummary>(),
         )
 
+        override fun observeAll() = kotlinx.coroutines.flow.MutableStateFlow(
+            emptyList<io.healthassistant.shared.data.DocumentSummary>(),
+        )
+
         override suspend fun setLocalManifest(
             docId: String,
             localPath: String,

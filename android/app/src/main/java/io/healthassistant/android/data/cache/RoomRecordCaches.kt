@@ -114,6 +114,8 @@ class RoomDocumentCache(
     override fun observeForExam(examId: String): Flow<List<DocumentSummary>> =
         dao.observeForExam(connectionId, examId).map { rows -> rows.map { it.toSummary() } }
 
+    override fun observeAll(): Flow<List<DocumentSummary>> = dao.observeAll(connectionId).map { rows -> rows.map { it.toSummary() } }
+
     override suspend fun setLocalManifest(
         docId: String,
         localPath: String,
@@ -203,6 +205,8 @@ class RoomDocumentManifestCache(
     override suspend fun delete(id: String): Unit = unsupported()
 
     override fun observeForExam(examId: String): Flow<List<DocumentSummary>> = unsupported()
+
+    override fun observeAll(): Flow<List<DocumentSummary>> = unsupported()
 
     override suspend fun setLocalManifest(
         docId: String,

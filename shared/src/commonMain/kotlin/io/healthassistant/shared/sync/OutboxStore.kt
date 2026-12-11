@@ -38,6 +38,9 @@ interface OutboxStore {
     suspend fun markRetry(id: String, nextAttemptAt: Long)
     suspend fun markDead(id: String, reason: String)
 
+    /** Drop one item without sending it (a user-cancelled upload). */
+    suspend fun cancel(id: String)
+
     /** Revive a DEAD_LETTER item back to PENDING (resetting attempts), so the
      *  next drain retries it. Phase F dead-letter-retry. */
     suspend fun revive(id: String)
@@ -150,6 +153,8 @@ class InMemoryOutboxStore : OutboxStore {
         items[id]?.let { items[id] = it.copy(status = OutboxStatus.DEAD_LETTER, deadReason = reason) }
         Unit
     }
+
+    override suspend fun cancel(id: String) = mutex.withLock { items.remove(id); Unit }
 
     override suspend fun revive(id: String) = mutex.withLock {
         items[id]?.let {

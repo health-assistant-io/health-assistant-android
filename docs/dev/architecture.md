@@ -126,8 +126,11 @@ PENDING ──▶ IN_FLIGHT ──▶ SYNCED        (success → delete row)
 
 User mutations go through `MutationQueue` rather than calling the bridge inline.
 **Medications, allergies and examination creates are wired (C0.5), as are
-document uploads (LARGE lane) and destructive exam/document actions
-(online-only).** Every mutation gets a **client-generated UUID** as its outbox id
+document uploads (LARGE lane, exam-linked or standalone `POST /documents`) and
+destructive exam/document actions (online-only).** Every outbox row carries the
+target `connectionId`; the drain resolves that row's client, so a write queued for
+another patient is never sent with the previously active patient's credential.
+Every mutation gets a **client-generated UUID** as its outbox id
 (the idempotency key); `create`/`update`/`delete` return a typed
 `MutationOutcome` and `status(id)` exposes the id, state and any conflict for the
 Sync screen.
@@ -255,7 +258,7 @@ bookkeeping clears manifest columns across all connections
 |---|---|---|---|
 | Home | `HomeScreen` | `HomeViewModel` | `combine()` over 7 flows: monitor + bridge reads + dashboard prefs + edit state |
 | **Today** (Phase E) | `TodayScreen` | `TodayViewModel` | 4 parallel bridge reads: latest vitals + medications + exams + inbox preview |
-| Records | `RecordsScreen` | — | Hub of six record-type rows (Biomarkers / Examinations / Medications / Allergies / Vaccines / Clinical events) → detail routes |
+| Records | `RecordsScreen` | — | Hub of record-type rows (Biomarkers / Examinations / Documents / Medications / Allergies / Vaccines / Clinical events) → detail routes |
 | Profile | `ProfileScreen` | `ProfileViewModel` | Connection + sync settings + a11y + app-lock + about |
 
 ### Detail routes (no bottom bar)
@@ -264,6 +267,7 @@ bookkeeping clears manifest columns across all connections
 |---|---|---|---|
 | `examinations` | `ExaminationsScreen` | `RecordsViewModel` | Exam list + FAB dropdown (new exam + add reading) |
 | `exam_detail/{id}` | `ExaminationDetailScreen` | `ExaminationDetailViewModel` | Native doc list + upload + delete + re-extract + remembered viewer |
+| `documents` | `DocumentsScreen` | `DocumentsViewModel` | Patient-wide documents hub (exam-less included), filters/search, download, standalone upload |
 | `doc_preview/{id}` | `DocumentPreviewRoute` | — | Inline Coil image preview |
 | `inbox` | `InboxScreen` | `InboxViewModel` | Notification inbox (mark-read, mark-all-read) |
 | `sync` | `SyncScreen` | `SyncViewModel` | Plain-language sync status + failed-readings retry |

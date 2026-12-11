@@ -343,6 +343,19 @@ object CacheMigrations {
             }
         }
 
+    /**
+     * W3 — v12 → v13 adds `connection_id` to the outbox so a queued write is
+     * sent through the client of the patient it was made for. Additive only:
+     * pre-existing rows stay NULL and fall back to the active connection on the
+     * next drain; new document writes always set the column.
+     */
+    val MIGRATION_12_13: Migration =
+        object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `outbox` ADD COLUMN `connection_id` TEXT")
+            }
+        }
+
     private fun rebuild(
         db: SupportSQLiteDatabase,
         conn: String,
@@ -821,5 +834,6 @@ object CacheMigrations {
             MIGRATION_9_10,
             MIGRATION_10_11,
             MIGRATION_11_12,
+            MIGRATION_12_13,
         )
 }

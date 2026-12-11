@@ -60,6 +60,12 @@ class SyncCoordinator(
          * upload file and not leak it.
          */
         val onLargeItemSettled: ((OutboxItem, Boolean) -> Unit)? = null,
+        /**
+         * Optional per-item sender. The Android adapter resolves the client for
+         * the row's `connectionId`, so a LARGE upload queued for patient B is
+         * never sent with patient A's client after a connection switch.
+         */
+        val senderForItem: ((OutboxItem) -> SyncSender)? = null,
     )
 
     data class DrainResult(
@@ -178,7 +184,8 @@ class SyncCoordinator(
             } else {
                 item.payload
             }
-        when (val r = sender.send(item.method, item.path, body)) {
+        val itemSender = config.senderForItem?.invoke(item) ?: sender
+        when (val r = itemSender.send(item.method, item.path, body)) {
             is SendResult.Success -> {
                 store.markSynced(listOf(item.id))
                 config.onSyncedItems?.invoke(listOf(item))

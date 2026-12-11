@@ -35,6 +35,7 @@ object HARoutes {
 
     // Phase H — the native clinical-record list screens (reached from Records).
     const val EXAMINATIONS = "examinations"
+    const val DOCUMENTS = "documents"
     const val MEDICATIONS = "medications"
     const val ALLERGIES = "allergies"
     const val VACCINES = "vaccines"

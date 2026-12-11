@@ -3,16 +3,14 @@ package io.healthassistant.android.data
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
+import io.healthassistant.shared.data.upload.ConnectionRouter
+import io.healthassistant.shared.data.upload.DocumentUploadOutcome
+import io.healthassistant.shared.data.upload.DocumentUploadRepository
 import io.healthassistant.shared.sync.LargeDocumentBody
 import io.healthassistant.shared.sync.OutboxItem
-import io.healthassistant.shared.sync.OutboxLane
 import io.healthassistant.shared.sync.OutboxStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 
@@ -37,6 +35,17 @@ interface DocumentUploader {
         uri: Uri,
         resolver: ContentResolver,
     ): DocumentUploadResult
+
+    /** Upload a letter/PDF to a patient without inventing an examination.
+     *  [targetConnectionId] defaults to the active connection. */
+    suspend fun enqueueStandalone(
+        uri: Uri,
+        resolver: ContentResolver,
+        targetConnectionId: String? = null,
+    ): DocumentUploadResult
+
+    /** Drop a queued upload (and its staged bytes) before it drains. */
+    suspend fun cancel(id: String)
 }
 
 /**
@@ -44,25 +53,52 @@ interface DocumentUploader {
  * dir) and enqueues a LARGE-lane [OutboxItem]. The item id is the bridge
  * idempotency key and the bridge body is built at drain time by
  * [LargeDocumentFiles], so an offline upload survives a process restart.
+ *
+ * Standalone uploads use `POST /documents`; both shapes share the same local
+ * 25 MiB gate and the row carries the target `connectionId`.
  */
 class DocumentUploadQueue(
     private val store: OutboxStore,
     private val stagedFiles: StagedFileStore,
-    private val idGenerator: () -> String = { UUID.randomUUID().toString() },
-    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val connections: ConnectionRouter,
+    idGenerator: () -> String = { UUID.randomUUID().toString() },
+    clock: () -> Long = { System.currentTimeMillis() },
     private val uploadCapBytes: Long = MAX_UPLOAD_BYTES,
 ) : DocumentUploader {
+    private val repository =
+        DocumentUploadRepository(
+            store = store,
+            staging = stagedFiles,
+            connections = connections,
+            idGenerator = idGenerator,
+            clock = clock,
+            capBytes = uploadCapBytes,
+        )
+
     override suspend fun enqueue(
         examId: String,
         uri: Uri,
         resolver: ContentResolver,
+    ): DocumentUploadResult = enqueuePicked(uri, resolver, targetConnectionId = null, path = "/examinations/$examId/documents")
+
+    override suspend fun enqueueStandalone(
+        uri: Uri,
+        resolver: ContentResolver,
+        targetConnectionId: String?,
+    ): DocumentUploadResult = enqueuePicked(uri, resolver, targetConnectionId, path = "/documents")
+
+    override suspend fun cancel(id: String) = repository.cancel(id)
+
+    private suspend fun enqueuePicked(
+        uri: Uri,
+        resolver: ContentResolver,
+        targetConnectionId: String?,
+        path: String,
     ): DocumentUploadResult =
         withContext(Dispatchers.IO) {
             val declaredSize = resolver.querySize(uri)
-            if (declaredSize != null && declaredSize > uploadCapBytes) return@withContext DocumentUploadResult.TooLarge
             val filename = resolver.queryFileName(uri) ?: "upload.bin"
-            val contentType = resolver.getType(uri)
-            val id = idGenerator()
+            if (declaredSize != null && declaredSize > uploadCapBytes) return@withContext DocumentUploadResult.TooLarge
             val bytes =
                 runCatching {
                     resolver.openInputStream(uri)?.use { input ->
@@ -81,37 +117,22 @@ class DocumentUploadQueue(
                 }.getOrElse { e ->
                     return@withContext DocumentUploadResult.Failed(e.message ?: "Couldn't read the file.")
                 }
-            val contentRef =
-                runCatching { stagedFiles.write(id, bytes) }.getOrElse {
-                    return@withContext DocumentUploadResult.Failed("Couldn't stage the file.")
-                }
-            val payload = metadataJson(filename, contentType)
-            store.enqueue(
-                OutboxItem(
-                    id = id,
-                    method = "POST",
-                    path = "/examinations/$examId/documents",
-                    payload = payload,
-                    lane = OutboxLane.LARGE,
-                    contentRef = contentRef,
-                    createdAt = clock(),
-                ),
-            )
-            DocumentUploadResult.Queued(id, filename)
-        }
-
-    private fun metadataJson(
-        filename: String,
-        contentType: String?,
-    ): ByteArray {
-        val meta: JsonObject =
-            buildJsonObject {
-                put("filename", filename)
-                contentType?.let { put("content_type", it) }
-                put("include_in_extraction", false)
+            when (
+                val outcome =
+                    repository.upload(
+                        bytes = bytes,
+                        filename = filename,
+                        contentType = resolver.getType(uri),
+                        targetConnectionId = targetConnectionId,
+                        path = path,
+                        declaredSize = declaredSize,
+                    )
+            ) {
+                is DocumentUploadOutcome.Queued -> DocumentUploadResult.Queued(outcome.id, outcome.filename)
+                DocumentUploadOutcome.TooLarge -> DocumentUploadResult.TooLarge
+                is DocumentUploadOutcome.Failed -> DocumentUploadResult.Failed(outcome.message)
             }
-        return JSON.encodeToString(JsonObject.serializer(), meta).encodeToByteArray()
-    }
+        }
 
     private fun ContentResolver.queryFileName(uri: Uri): String? =
         query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -125,8 +146,6 @@ class DocumentUploadQueue(
 
     companion object {
         const val MAX_UPLOAD_BYTES = 25L * 1024 * 1024
-
-        private val JSON = Json { encodeDefaults = false }
     }
 }
 
@@ -147,4 +166,13 @@ class LargeDocumentFiles(
     fun delete(item: OutboxItem) {
         item.contentRef?.let(stagedFiles::delete)
     }
+}
+
+/** Android adapter: the active patient is the credential store's active id. */
+class CredentialConnectionRouter(
+    private val credentials: CredentialStore,
+) : ConnectionRouter {
+    override fun activeConnectionId(): String? = credentials.load()?.integrationId
+
+    override fun setActive(connectionId: String) = credentials.setActive(connectionId)
 }

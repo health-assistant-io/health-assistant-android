@@ -103,6 +103,15 @@ interface DocumentCacheDao {
         examId: String,
     ): Flow<List<CachedDocument>>
 
+    @Query(
+        """
+        SELECT * FROM document_cache
+        WHERE connection_id = :connectionId
+        ORDER BY created_at DESC, rowid DESC
+        """,
+    )
+    fun observeAll(connectionId: String): Flow<List<CachedDocument>>
+
     @Query("DELETE FROM document_cache WHERE connection_id = :connectionId")
     suspend fun clearAll(connectionId: String)
 

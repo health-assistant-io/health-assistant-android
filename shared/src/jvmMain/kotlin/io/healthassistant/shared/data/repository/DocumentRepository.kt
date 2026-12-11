@@ -28,6 +28,9 @@ class DocumentRepository(
     /** The documents attached to [examId], newest created first. Reactive. */
     fun observeForExam(examId: String): Flow<List<DocumentSummary>> = cache.observeForExam(examId)
 
+    /** Every document of the active connection, newest first. Reactive. */
+    fun observeAll(): Flow<List<DocumentSummary>> = cache.observeAll()
+
     /** Best-effort refresh of one exam's document snapshot. */
     suspend fun refreshForExam(examId: String): RefreshOutcome {
         if (!connectivity.isOnline()) return RefreshOutcome.OFFLINE

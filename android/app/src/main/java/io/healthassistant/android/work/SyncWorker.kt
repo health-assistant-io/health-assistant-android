@@ -9,6 +9,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import io.healthassistant.android.alerts.AlertEngineHost
+import io.healthassistant.android.data.ConnectionScopedSender
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.DoseActionService
 import io.healthassistant.android.data.EncryptedStagedFileStore
@@ -62,8 +63,9 @@ class SyncWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        val credentialStore = CredentialStore(applicationContext)
         val credential =
-            CredentialStore(applicationContext).load()
+            credentialStore.load()
                 ?: return Result.success() // no connection → nothing to sync
 
         val koin = GlobalContext.getOrNull()
@@ -91,6 +93,7 @@ class SyncWorker(
             )
         val pipeline = HealthSyncPipeline(outbox)
         val stagedUploads = LargeDocumentFiles(EncryptedStagedFileStore(applicationContext))
+        val scopedSender = ConnectionScopedSender(credentialStore, client, credential.integrationId)
 
         val settings = settingsRepo?.current()
         val sources = registry?.syncEnabled(settings ?: SyncSettings()).orEmpty()
@@ -120,6 +123,7 @@ class SyncWorker(
                     onSyncOutcome = { outcome -> monitorRepo?.recordSyncOutcome(outcome) },
                     largeBody = stagedUploads::body,
                     onLargeItemSettled = { item, _ -> stagedUploads.delete(item) },
+                    senderForItem = scopedSender::senderFor,
                 ),
             )
 

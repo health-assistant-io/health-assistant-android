@@ -74,6 +74,8 @@ class RoomOutboxStore(
         reason: String,
     ) = dao.markDead(id, OutboxStatus.DEAD_LETTER, reason)
 
+    override suspend fun cancel(id: String) = dao.delete(id)
+
     override suspend fun revive(id: String) = dao.revive(id, OutboxStatus.PENDING)
 
     override suspend fun clear() {

@@ -3,6 +3,7 @@ package io.healthassistant.android.data
 import android.content.Context
 import androidx.security.crypto.EncryptedFile
 import androidx.security.crypto.MasterKey
+import io.healthassistant.shared.data.upload.UploadStaging
 import java.io.File
 
 /**
@@ -11,15 +12,15 @@ import java.io.File
  * tests supply an in-memory fake. [write] returns the opaque reference stored
  * in the outbox (never logged with PHI).
  */
-interface StagedFileStore {
-    fun write(
+interface StagedFileStore : UploadStaging {
+    override fun write(
         id: String,
         bytes: ByteArray,
     ): String
 
     fun read(contentRef: String): ByteArray?
 
-    fun delete(contentRef: String)
+    override fun delete(contentRef: String)
 }
 
 /**

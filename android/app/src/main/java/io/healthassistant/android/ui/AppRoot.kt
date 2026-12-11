@@ -418,6 +418,7 @@ fun AppRoot(
                 RecordsRoute(
                     onOpenBiomarkers = { navController.navigate(HARoutes.BIOMARKERS) },
                     onOpenExaminations = { navController.navigate(HARoutes.EXAMINATIONS) },
+                    onOpenDocuments = { navController.navigate(HARoutes.DOCUMENTS) },
                     onOpenMedications = { navController.navigate(HARoutes.MEDICATIONS) },
                     onOpenAllergies = { navController.navigate(HARoutes.ALLERGIES) },
                     onOpenVaccines = { navController.navigate(HARoutes.VACCINES) },
@@ -608,6 +609,23 @@ fun AppRoot(
                     onOpenExam = { examId ->
                         navController.navigate(HARoutes.examDetail(examId)) {
                             popUpTo(navController.graph.findStartDestination().id)
+                        }
+                    },
+                )
+            }
+            composable(HARoutes.DOCUMENTS) {
+                DocumentsRoute(
+                    client = client ?: return@composable,
+                    onBack = { navController.popBackStack() },
+                    onOpenExam = { examId -> navController.navigate(HARoutes.examDetail(examId)) },
+                    onPreviewImage = { docId, filename ->
+                        navController.navigate(HARoutes.docPreview(docId, filename))
+                    },
+                    onConnectionChanged = {
+                        activeCred = store.load()
+                        connections = store.loadAll()
+                        navController.navigate(HARoutes.DOCUMENTS) {
+                            popUpTo(HARoutes.DOCUMENTS) { inclusive = true }
                         }
                     },
                 )

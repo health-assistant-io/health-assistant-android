@@ -114,6 +114,14 @@ class ExaminationDetailViewModelTest {
             )
             return DocumentUploadResult.Queued(id, "scan.pdf")
         }
+
+        override suspend fun enqueueStandalone(
+            uri: Uri,
+            resolver: ContentResolver,
+            targetConnectionId: String?,
+        ): DocumentUploadResult = enqueue("standalone", uri, resolver)
+
+        override suspend fun cancel(id: String) = store.cancel(id)
     }
 
     @Test
@@ -267,6 +275,8 @@ private class DetailFakeDocumentCache : DocumentCache {
     }
 
     override fun observeForExam(examId: String): Flow<List<DocumentSummary>> = docs
+
+    override fun observeAll(): Flow<List<DocumentSummary>> = docs
 
     override suspend fun applyDeltas(rows: List<DocumentDeltaRow>) = Unit
 

@@ -41,6 +41,7 @@ import io.healthassistant.android.R
 fun RecordsScreen(
     onOpenBiomarkers: () -> Unit = {},
     onOpenExaminations: () -> Unit = {},
+    onOpenDocuments: () -> Unit = {},
     onOpenMedications: () -> Unit = {},
     onOpenAllergies: () -> Unit = {},
     onOpenVaccines: () -> Unit = {},
@@ -69,6 +70,11 @@ fun RecordsScreen(
             icon = Icons.Outlined.Folder,
             label = stringResource(R.string.records_examinations),
             onClick = onOpenExaminations,
+        )
+        RecordTypeRow(
+            icon = Icons.Outlined.Folder,
+            label = stringResource(R.string.records_documents_section),
+            onClick = onOpenDocuments,
         )
         RecordTypeRow(
             icon = Icons.Outlined.Medication,
