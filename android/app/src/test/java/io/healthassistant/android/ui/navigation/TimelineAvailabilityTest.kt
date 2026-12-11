@@ -28,6 +28,8 @@ class TimelineAvailabilityTest {
         assertFalse(HATab.Timeline in visibleTabs(SurfaceAvailability.NOT_PERMITTED))
         assertTrue(HATab.Timeline in visibleTabs(SurfaceAvailability.ENABLED))
         assertTrue("unknown keeps the tab while the probe runs", HATab.Timeline in visibleTabs(SurfaceAvailability.UNKNOWN))
+        assertTrue("family is never gated by the timeline probe", HATab.Family in visibleTabs(SurfaceAvailability.DISABLED))
+        assertTrue("family is never gated by the timeline probe", HATab.Family in visibleTabs(SurfaceAvailability.NOT_PERMITTED))
     }
 
     @Test

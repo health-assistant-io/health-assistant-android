@@ -11,8 +11,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** R1 gate: the bottom navigation bar renders all four top-level destinations
- *  and routes tab taps to [onTabSelected]. Uses `setContent` so it stays
+/** R1 gate: the bottom navigation bar renders all top-level destinations and
+ *  routes tab taps to [onTabSelected]. Uses `setContent` so it stays
  *  independent of AppRoot's onboarding/credential state. */
 @RunWith(RobolectricTestRunner::class)
 class HABottomBarTest {
@@ -29,6 +29,8 @@ class HABottomBarTest {
 
         composeRule.onNodeWithText("Home").assertIsDisplayed()
         composeRule.onNodeWithText("Records").assertIsDisplayed()
+        composeRule.onNodeWithText("Timeline").assertIsDisplayed()
+        composeRule.onNodeWithText("Family").assertIsDisplayed()
         composeRule.onNodeWithText("Profile").assertIsDisplayed()
     }
 

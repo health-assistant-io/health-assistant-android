@@ -33,6 +33,8 @@ import io.healthassistant.android.R
 import io.healthassistant.android.alerts.AlertEngineHost
 import io.healthassistant.android.chat.ChatRoute
 import io.healthassistant.android.data.AndroidTimelineCache
+import io.healthassistant.android.data.BridgeGrantsSource
+import io.healthassistant.android.data.ConnectionMeta
 import io.healthassistant.android.data.ConnectionRepository
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.DocumentPurge
@@ -112,6 +114,7 @@ fun AppRoot(
     var serverError by remember { mutableStateOf<String?>(null) }
     var showSwitcher by remember { mutableStateOf(false) }
     var showPostConnectHc by remember { mutableStateOf(false) }
+    var addPerson by remember { mutableStateOf(false) }
     val welcomeShown by onboardingPrefs.welcomeShown.collectAsState(initial = false)
     val uiPrefs by uiPrefsRepository.uiPreferences.collectAsState(initial = UiPreferences())
     val simpleMode = uiPrefs.mode == UiMode.SIMPLE
@@ -221,12 +224,14 @@ fun AppRoot(
         )
     }
 
-    if (!connected) {
+    if (!connected || addPerson) {
         // Phase D migration — the onboarding form (paste-code + manual fields +
         // validation errors) lives in the VM so it survives process death. The
         // probe + credential-store flow stays here (it mutates AppRoot state),
         // driven through the VM's connect callback. QR scanning needs an
-        // Activity, so it is launched here and fed back into the VM.
+        // Activity, so it is launched here and fed back into the VM. A connected
+        // user opens this same screen from Family › Add person; cancelling
+        // returns to the app.
         val onboardingVm: OnboardingViewModel =
             viewModel(
                 factory =
@@ -242,7 +247,8 @@ fun AppRoot(
                                     store.save(probe.credential)
                                     activeCred = probe.credential
                                     connections = store.loadAll()
-                                    showPostConnectHc = HealthConnectSource(context).isAvailable()
+                                    showPostConnectHc = !connected && HealthConnectSource(context).isAvailable()
+                                    addPerson = false
                                 } else {
                                     serverError = result.exceptionOrNull()?.message ?: connectionFailedMsg
                                 }
@@ -262,7 +268,7 @@ fun AppRoot(
                 result.contents?.let { onboardingVm.onScanResult(it) }
             }
         val onboardingState by onboardingVm.state.collectAsStateWithLifecycle()
-        if (!welcomeShown && prefilled == null) {
+        if (!welcomeShown && prefilled == null && !addPerson) {
             WelcomeScreen(
                 onFinish = { scope.launch { onboardingPrefs.setWelcomeShown() } },
             )
@@ -271,6 +277,7 @@ fun AppRoot(
                 state = onboardingState,
                 connecting = connecting,
                 serverError = serverError,
+                onCancel = if (addPerson) ({ addPerson = false }) else null,
                 onScan = {
                     val options =
                         ScanOptions()
@@ -482,6 +489,50 @@ fun AppRoot(
                 SearchRoute(
                     client = client ?: return@composable,
                     onBack = { navController.popBackStack() },
+                )
+            }
+            composable(HATab.Family.route) {
+                FamilyRoute(
+                    connections = connections,
+                    activeId = activeCred?.integrationId,
+                    metaFor = { id -> store.meta(id) },
+                    grantsFor = { id ->
+                        store
+                            .loadAll()
+                            .firstOrNull { it.integrationId == id }
+                            ?.let { BridgeGrantsSource(it.baseUrl, it.integrationId, it.apiSecret) }
+                    },
+                    onSelect = { id ->
+                        store.setActive(id)
+                        activeCred = store.load()
+                        connections = store.loadAll()
+                    },
+                    onOpen = { id ->
+                        store.setActive(id)
+                        activeCred = store.load()
+                        connections = store.loadAll()
+                        navController.navigate(HATab.Home.route) {
+                            popUpTo(navController.graph.findStartDestination().id)
+                            launchSingleTop = true
+                        }
+                    },
+                    onAddPerson = { addPerson = true },
+                    onSavePerson = { id, name, relationship ->
+                        val current = store.meta(id)
+                        store.setMeta(
+                            id,
+                            ConnectionMeta(
+                                displayName = name,
+                                relationship = relationship,
+                                lastSyncedAtMs = current.lastSyncedAtMs,
+                            ),
+                        )
+                        connections = store.loadAll()
+                    },
+                    onOpenWebAccess = {
+                        val origin = activeCred?.frontendBaseUrl ?: activeCred?.baseUrl
+                        webAppUrl(origin, "admin/tenant/access")?.let { WebAppLauncher.launch(context, it) }
+                    },
                 )
             }
             composable(HATab.Profile.route) {

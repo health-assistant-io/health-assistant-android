@@ -4,16 +4,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.healthassistant.android.R
 import io.healthassistant.shared.data.SurfaceAvailability
 
-/** The fixed top-level destinations in the bottom NavigationBar. Home absorbs
- *  the daily check-in sections of the old Today tab (2026-08-17 merge) and
- *  Insights lives under Records as the Biomarkers page — the graph detail is a
- *  drill-down route. Timeline is a top-level tab only when the server's
- *  timeline route is usable; [visibleTabs] owns that decision. */
+/** The fixed top-level destinations in the bottom NavigationBar: Home, Records,
+ *  Family and Profile. Home absorbs the daily check-in sections of the old
+ *  Today tab (2026-08-17 merge) and Insights lives under Records as the
+ *  Biomarkers page — the graph detail is a drill-down route. Timeline is also
+ *  a top-level tab, but only when the server's timeline route is usable;
+ *  [visibleTabs] owns that decision. */
 enum class HATab(
     val route: String,
     val labelRes: Int,
@@ -22,6 +24,7 @@ enum class HATab(
     Home("home", R.string.nav_home, Icons.Outlined.Home),
     Records("records", R.string.nav_records, Icons.Outlined.Folder),
     Timeline("timeline", R.string.nav_timeline, Icons.Outlined.History),
+    Family("family", R.string.nav_family, Icons.Outlined.People),
     Profile("profile", R.string.nav_profile, Icons.Outlined.Person),
     ;
 

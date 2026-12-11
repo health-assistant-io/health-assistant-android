@@ -51,8 +51,9 @@ class PullSyncWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        val credentialStore = CredentialStore(applicationContext)
         val credential =
-            CredentialStore(applicationContext).load()
+            credentialStore.load()
                 ?: return Result.success()
 
         val koin = GlobalContext.getOrNull() ?: return Result.success()
@@ -130,6 +131,7 @@ class PullSyncWorker(
             // results / clinical events) per the Phase I channel model.
             PullSyncNotifications.postPullSummary(applicationContext, result)
         }
+        credentialStore.markSynced(credential.integrationId)
         return Result.success()
     }
 
