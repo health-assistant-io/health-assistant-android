@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import io.healthassistant.android.HAApplication
 import io.healthassistant.android.R
 import io.healthassistant.android.notifications.NotificationChannels
 
@@ -61,11 +60,12 @@ object SyncNotifications {
         context: Context,
         remaining: Int,
     ) {
+        val spec = NotificationChannels.MEDICATION
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (mgr.getNotificationChannel(HAApplication.CHANNEL_MEDICATION) == null) return
+        if (mgr.getNotificationChannel(spec.id) == null) return
         val notif =
             NotificationCompat
-                .Builder(context, HAApplication.CHANNEL_MEDICATION)
+                .Builder(context, spec.id)
                 .setSmallIcon(android.R.drawable.stat_notify_error)
                 .setContentTitle(context.getString(R.string.supply_low_title))
                 .setContentText(context.getString(R.string.supply_low_body, remaining))

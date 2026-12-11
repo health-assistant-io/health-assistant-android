@@ -4,6 +4,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- W2.5 native chat: voice input is transcribed through the bridge
+         POST /ai/transcribe route (no photo/file attachment). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Health Connect read permissions (Phase A of health-connect-sync plan) -->
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />

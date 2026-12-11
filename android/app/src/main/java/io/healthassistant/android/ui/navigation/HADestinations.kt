@@ -28,6 +28,7 @@ enum class HATab(
 /** Detail routes (full-Scaffold screens reached from a tab; no bottom bar). */
 object HARoutes {
     const val SYNC = "sync"
+    const val CHAT = "chat"
     const val INBOX = "inbox"
     const val DATA_QUALITY = "data_quality"
     const val GLUCOSE = "glucose"
