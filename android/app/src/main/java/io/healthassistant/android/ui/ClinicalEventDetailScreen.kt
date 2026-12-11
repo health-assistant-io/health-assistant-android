@@ -175,13 +175,14 @@ fun ClinicalEventDetailRoute(
     client: BridgeClient,
     eventId: String,
     onBack: () -> Unit,
+    targetConnectionId: String? = null,
 ) {
     val queueProvider: MutationQueueProvider = koinInject()
-    val queue = remember(client) { queueProvider.forClient(client) }
+    val form = rememberFormConnection(client, queueProvider, targetConnectionId)
     val vm: ClinicalEventDetailViewModel =
         viewModel(
-            key = "event_detail_${client.integrationId}_$eventId",
-            factory = ClinicalEventDetailViewModel.factory(client, queue, eventId),
+            key = "event_detail_${form.connectionId}_$eventId",
+            factory = ClinicalEventDetailViewModel.factory(form.client, form.queue, eventId),
         )
     val state by vm.state.collectAsStateWithLifecycle()
 

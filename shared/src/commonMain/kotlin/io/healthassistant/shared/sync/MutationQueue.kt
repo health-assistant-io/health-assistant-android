@@ -86,7 +86,7 @@ class MutationQueue(
     private val clock: () -> Long,
     private val conflictCodes: Set<Int> = setOf(409, 412),
     /** The patient this queue writes for; scopes pending previews. */
-    private val connectionId: String? = null,
+    val connectionId: String? = null,
 ) {
     /**
      * Queue a create (client-wins). The generated client UUID is passed to

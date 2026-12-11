@@ -103,29 +103,31 @@ import kotlin.time.Duration.Companion.days
 fun MedicationsRoute(
     client: BridgeClient,
     onBack: () -> Unit,
+    targetConnectionId: String? = null,
 ) {
     val pullSync: PullSyncRepository = koinInject()
     val db: ObservationDatabase = koinInject()
     val connectivity: ConnectivityProvider = koinInject()
     val queueProvider: MutationQueueProvider = koinInject()
     val context = LocalContext.current
-    val queue = remember(client) { queueProvider.forClient(client) }
-    val caches = remember(client) { RoomCaches(db, client.integrationId) }
+    val form = rememberFormConnection(client, queueProvider, targetConnectionId)
+    val queue = form.queue
+    val caches = remember(form) { RoomCaches(db, form.connectionId) }
     val doseActions =
-        remember(client) {
+        remember(form) {
             DoseActionService.forConnection(
                 queue,
                 db.doseEventDao(),
-                client.integrationId,
+                form.connectionId,
                 context,
                 supplyDao = db.supplyDao(),
             )
         }
-    val supplyStore = remember(db, client) { RoomSupplyStore(db.supplyDao(), client.integrationId) }
+    val supplyStore = remember(db, form) { RoomSupplyStore(db.supplyDao(), form.connectionId) }
     val doseRows by
         db
             .doseEventDao()
-            .observe(client.integrationId)
+            .observe(form.connectionId)
             .collectAsStateWithLifecycle(initialValue = emptyList<DoseEventEntity>())
     val supplyRows by supplyStore.observe().collectAsStateWithLifecycle(initialValue = emptyList())
     val doseLedger = remember(doseRows) { doseRows.map { it.toLocalDoseRow() } }
@@ -133,12 +135,12 @@ fun MedicationsRoute(
     val zone = MedicationReminderResync.reminderZone()
     val scope = rememberCoroutineScope()
     val repo =
-        remember(client) {
-            ClinicalRecordRepository(caches.records, BridgeClinicalRecordGateway(client), connectivity, caches.meta)
+        remember(form) {
+            ClinicalRecordRepository(caches.records, BridgeClinicalRecordGateway(form.client), connectivity, caches.meta)
         }
     val vm: MedicationsViewModel =
         viewModel(
-            key = "medications-${client.integrationId}",
+            key = "medications-${form.connectionId}",
             factory =
                 MedicationsViewModel.factory(
                     queue,

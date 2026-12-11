@@ -120,6 +120,13 @@ class ExaminationDetailViewModelTest {
             targetConnectionId: String?,
         ): DocumentUploadResult = enqueue("standalone", uri, resolver)
 
+        override suspend fun enqueueBytes(
+            bytes: ByteArray,
+            filename: String,
+            contentType: String?,
+            targetConnectionId: String?,
+        ): DocumentUploadResult = DocumentUploadResult.Failed("not used")
+
         override suspend fun cancel(
             id: String,
             connectionId: String?,

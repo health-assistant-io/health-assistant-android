@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -114,6 +115,7 @@ fun DocumentsRoute(
     val state by vm.state.collectAsStateWithLifecycle()
     var showTargetDialog by remember { mutableStateOf(false) }
     var pendingTarget by remember { mutableStateOf<String?>(null) }
+    var cameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
 
     val picker =
         androidx.activity.compose.rememberLauncherForActivityResult(
@@ -122,6 +124,27 @@ fun DocumentsRoute(
         ) { uri ->
             if (uri != null) vm.upload(uri, context, pendingTarget)
         }
+    val cameraLauncher =
+        androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts
+                .TakePicture(),
+        ) { saved ->
+            val uri = cameraUri
+            if (saved && uri != null) vm.upload(uri, context, state.activeConnectionId)
+        }
+    val launchCamera = {
+        val dir = java.io.File(context.cacheDir, "documents").apply { mkdirs() }
+        val file = java.io.File(dir, "capture-${java.util.UUID.randomUUID()}.jpg")
+        val uri =
+            androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+        cameraUri = uri
+        runCatching { cameraLauncher.launch(uri) }
+        Unit
+    }
 
     DocumentsScreen(
         state = state,
@@ -131,6 +154,7 @@ fun DocumentsRoute(
         onDownloadDocument = { doc -> vm.downloadDocument(doc, context) },
         onOpenExam = onOpenExam,
         onUploadClick = { showTargetDialog = true },
+        onCaptureClick = launchCamera,
         onCancelUpload = vm::cancelUpload,
         onRetry = vm::reload,
     )
@@ -204,11 +228,13 @@ fun DocumentsScreen(
     onDownloadDocument: (DocumentSummary) -> Unit,
     onOpenExam: (String) -> Unit,
     onUploadClick: () -> Unit,
+    onCaptureClick: () -> Unit = {},
     onCancelUpload: (String) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uploadLabel = stringResource(R.string.documents_upload)
+    val captureLabel = stringResource(R.string.documents_take_photo)
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -217,6 +243,11 @@ fun DocumentsScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onCaptureClick) {
+                        Icon(Icons.Outlined.PhotoCamera, contentDescription = captureLabel)
                     }
                 },
             )

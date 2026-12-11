@@ -44,6 +44,14 @@ interface DocumentUploader {
         targetConnectionId: String? = null,
     ): DocumentUploadResult
 
+    /** Stage already-read bytes (share-sheet/camera intake). */
+    suspend fun enqueueBytes(
+        bytes: ByteArray,
+        filename: String,
+        contentType: String?,
+        targetConnectionId: String?,
+    ): DocumentUploadResult
+
     /** Drop a queued upload (and its staged bytes) before it drains. A row
      *  belonging to another patient is not touched. */
     suspend fun cancel(
@@ -90,6 +98,33 @@ class DocumentUploadQueue(
         resolver: ContentResolver,
         targetConnectionId: String?,
     ): DocumentUploadResult = enqueuePicked(uri, resolver, targetConnectionId, path = "/documents")
+
+    /** Queue bytes that were already read and validated by the caller (share
+     *  sheet intake). The repository still enforces the 25 MiB cap and the
+     *  target patient before staging. */
+    override suspend fun enqueueBytes(
+        bytes: ByteArray,
+        filename: String,
+        contentType: String?,
+        targetConnectionId: String?,
+    ): DocumentUploadResult {
+        if (bytes.size.toLong() > uploadCapBytes) return DocumentUploadResult.TooLarge
+        return when (
+            val outcome =
+                repository.upload(
+                    bytes = bytes,
+                    filename = filename,
+                    contentType = contentType,
+                    targetConnectionId = targetConnectionId,
+                    path = "/documents",
+                    declaredSize = bytes.size.toLong(),
+                )
+        ) {
+            is DocumentUploadOutcome.Queued -> DocumentUploadResult.Queued(outcome.id, outcome.filename)
+            DocumentUploadOutcome.TooLarge -> DocumentUploadResult.TooLarge
+            is DocumentUploadOutcome.Failed -> DocumentUploadResult.Failed(outcome.message)
+        }
+    }
 
     override suspend fun cancel(
         id: String,

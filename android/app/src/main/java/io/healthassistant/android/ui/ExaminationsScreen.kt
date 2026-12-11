@@ -96,25 +96,27 @@ fun ExaminationsRoute(
     client: BridgeClient,
     onBack: () -> Unit,
     onOpenExam: (String) -> Unit,
+    targetConnectionId: String? = null,
 ) {
     val context = LocalContext.current
     val db: ObservationDatabase = koinInject()
     val connectivity: ConnectivityProvider = koinInject()
     val queueProvider: MutationQueueProvider = koinInject()
     val loadFailedMsg = stringResource(R.string.records_load_failed)
-    val queue = remember(client) { queueProvider.forClient(client) }
-    val caches = remember(client) { RoomCaches(db, client.integrationId) }
+    val form = rememberFormConnection(client, queueProvider, targetConnectionId)
+    val queue = form.queue
+    val caches = remember(form) { RoomCaches(db, form.connectionId) }
     val examRepo =
-        remember(client) {
-            ExaminationRepository(caches.examinations, BridgeExaminationGateway(client), connectivity, caches.meta)
+        remember(form) {
+            ExaminationRepository(caches.examinations, BridgeExaminationGateway(form.client), connectivity, caches.meta)
         }
     val vm: RecordsViewModel =
         viewModel(
-            key = "examinations-${client.integrationId}",
+            key = "examinations-${form.connectionId}",
             factory =
                 RecordsViewModel.factory(
                     queue,
-                    client,
+                    form.client,
                     examRepo,
                     loadFailedMsg,
                     { SyncScheduler.syncNow(context) },

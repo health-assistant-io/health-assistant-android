@@ -5,25 +5,58 @@ import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.sync.BridgeSyncSender
 import io.healthassistant.shared.sync.MutationQueue
 import io.healthassistant.shared.sync.OutboxStore
+import io.healthassistant.shared.sync.SyncSender
 import java.util.UUID
 
 /**
  * Android adapter for the platform-neutral [MutationQueue] (BUG-012): supplies
- * the process-wide [OutboxStore] plus the UUID/clock seams the app owns. The
- * queue is connection-scoped, so callers build one per active [BridgeClient].
+ * the process-wide [OutboxStore] plus the UUID/clock seams the app owns. A
+ * queue is connection-scoped, so callers bind it to the patient the form was
+ * opened for ([forConnection]) rather than to whichever connection is active at
+ * submit time.
  */
 class MutationQueueProvider(
     private val store: OutboxStore,
     private val credentials: CredentialStore,
 ) {
-    fun forClient(client: BridgeClient): MutationQueue =
-        MutationQueue(
+    fun forClient(client: BridgeClient): MutationQueue = forConnection(client.integrationId, client)
+
+    /**
+     * A queue whose rows and immediate sends always target [connectionId]. The
+     * [activeClient] is reused when it already belongs to that patient; another
+     * saved connection is resolved from the credential store, and a removed one
+     * gets a refusing sender so the drain dead-letters `connection_gone` instead
+     * of borrowing the active patient.
+     */
+    fun forConnection(
+        connectionId: String,
+        activeClient: BridgeClient? = null,
+    ): MutationQueue {
+        val sender: SyncSender =
+            clientFor(connectionId, activeClient)?.let(::BridgeSyncSender)
+                ?: ReasonSender("connection_gone")
+        return MutationQueue(
             store = store,
-            sender = BridgeSyncSender(client),
+            sender = sender,
             idGenerator = { UUID.randomUUID().toString() },
             clock = { System.currentTimeMillis() },
-            connectionId = client.integrationId,
+            connectionId = connectionId,
         )
+    }
+
+    /** The client for [connectionId], reusing [activeClient] when it matches. */
+    fun clientFor(
+        connectionId: String,
+        activeClient: BridgeClient? = null,
+    ): BridgeClient? {
+        if (activeClient?.integrationId == connectionId) return activeClient
+        val credential = credentials.loadAll().firstOrNull { it.integrationId == connectionId } ?: return null
+        return BridgeClient(
+            baseUrl = credential.baseUrl,
+            integrationId = credential.integrationId,
+            apiSecret = credential.apiSecret,
+        )
+    }
 
     fun documentUploads(context: Context): DocumentUploadQueue =
         DocumentUploadQueue(

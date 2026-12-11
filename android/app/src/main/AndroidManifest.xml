@@ -143,6 +143,31 @@
         </activity>
 
         <!--
+          Share-sheet intake: a PDF or image shared from another app is staged
+          through the same document upload queue (active patient by default).
+          No storage permission: the bytes arrive as a granted content URI.
+        -->
+        <activity
+            android:name=".intake.ShareIntakeActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.HealthAssistant">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <!--
           Health Connect app recognition (required so the HC permission gateway
           honors our permission requests). HC looks for an activity handling
           ACTION_SHOW_PERMISSIONS_RATIONALE (API < 34) and, on Android 14+,
