@@ -1,5 +1,21 @@
 package io.healthassistant.android.data
 
+import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.sync.MutationQueue
+
+/** The queue/client seam a form uses to bind one patient. */
+interface FormQueueFactory {
+    fun clientFor(
+        connectionId: String,
+        activeClient: BridgeClient? = null,
+    ): BridgeClient?
+
+    fun forConnection(
+        connectionId: String,
+        activeClient: BridgeClient? = null,
+    ): MutationQueue
+}
+
 /**
  * The patient a create/edit form writes for. The target is resolved once when
  * the screen opens and never re-read at submit time, so a connection switch

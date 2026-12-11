@@ -1,6 +1,7 @@
 package io.healthassistant.android.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import io.healthassistant.android.data.cache.ObservationDatabase
@@ -13,22 +14,29 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 
 /**
- * Legacy outbox rows written before the patient column existed stay unscoped
- * unless the device has exactly one connection; a multi-patient device keeps
- * the explicit `connection_unknown` dead-letter rather than guessing.
+ * Legacy outbox rows written before the patient column existed are stamped
+ * exactly once. A later launch with a changed saved-connection set must never
+ * retarget a row, and a multi-patient first launch leaves it dead-lettered.
  */
 @RunWith(RobolectricTestRunner::class)
 class OutboxConnectionBackfillTest {
+    @get:Rule
+    val tmpFolder: TemporaryFolder = TemporaryFolder.builder().assureDeletion().build()
+
+    private lateinit var context: Context
     private lateinit var db: ObservationDatabase
 
     @Before
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        context = ApplicationProvider.getApplicationContext()
         db = Room.inMemoryDatabaseBuilder(context, ObservationDatabase::class.java).allowMainThreadQueries().build()
     }
 
@@ -36,6 +44,8 @@ class OutboxConnectionBackfillTest {
     fun tearDown() {
         db.close()
     }
+
+    private fun dataStore() = PreferenceDataStoreFactory.create(produceFile = { File(tmpFolder.newFolder(), "backfill.preferences_pb") })
 
     private fun legacy(id: String) =
         OutboxItem(
@@ -47,28 +57,35 @@ class OutboxConnectionBackfillTest {
         )
 
     @Test
-    fun `one saved connection backfills every legacy row`() =
+    fun `the stamp runs once and a later changed connection set cannot retarget`() =
         runTest {
             val store = RoomOutboxStore(db)
+            val dataStore = dataStore()
             store.enqueue(legacy("a"))
-            store.enqueue(legacy("b"))
 
-            val changed = OutboxConnectionBackfill.backfill(db.outboxDao(), listOf("conn-only"))
+            val first = OutboxConnectionBackfill.runOnce(context, db.outboxDao(), listOf("conn-a"), dataStore)
 
-            assertEquals(2, changed)
-            assertEquals("conn-only", store.get("a")!!.connectionId)
-            assertEquals("conn-only", store.get("b")!!.connectionId)
+            assertEquals(1, first)
+            assertEquals("conn-a", store.get("a")!!.connectionId)
+
+            val second = OutboxConnectionBackfill.runOnce(context, db.outboxDao(), listOf("conn-b"), dataStore)
+
+            assertEquals("a second launch must not stamp again", 0, second)
+            assertEquals("conn-a", store.get("a")!!.connectionId)
         }
 
     @Test
-    fun `several saved connections keep legacy rows unscoped and dead-lettered`() =
+    fun `several connections on the first launch leave the row unscoped for good`() =
         runTest {
             val store = RoomOutboxStore(db)
+            val dataStore = dataStore()
             store.enqueue(legacy("a"))
 
-            val changed = OutboxConnectionBackfill.backfill(db.outboxDao(), listOf("conn-a", "conn-b"))
+            val first = OutboxConnectionBackfill.runOnce(context, db.outboxDao(), listOf("conn-a", "conn-b"), dataStore)
+            val later = OutboxConnectionBackfill.runOnce(context, db.outboxDao(), listOf("conn-a"), dataStore)
 
-            assertEquals(0, changed)
+            assertEquals(0, first)
+            assertEquals(0, later)
             val row = store.get("a")!!
             assertNull(row.connectionId)
             val sender =
@@ -83,14 +100,17 @@ class OutboxConnectionBackfillTest {
         }
 
     @Test
-    fun `no saved connection leaves the row untouched`() =
+    fun `no saved connection leaves the row untouched and sets the flag`() =
         runTest {
             val store = RoomOutboxStore(db)
+            val dataStore = dataStore()
             store.enqueue(legacy("a"))
 
-            val changed = OutboxConnectionBackfill.backfill(db.outboxDao(), emptyList())
+            val first = OutboxConnectionBackfill.runOnce(context, db.outboxDao(), emptyList(), dataStore)
+            val later = OutboxConnectionBackfill.runOnce(context, db.outboxDao(), listOf("conn-later"), dataStore)
 
-            assertEquals(0, changed)
+            assertEquals(0, first)
+            assertEquals("the one-shot already ran, so a later connection cannot adopt the row", 0, later)
             assertNull(store.get("a")!!.connectionId)
         }
 }

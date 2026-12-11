@@ -75,12 +75,14 @@ class HAApplication : Application() {
         // runs before the legacy-row stamp so a revoked connection can never
         // become the backfill target.
         runBlocking { get<AccessRevocationController>().sweepPending() }
-        // Scope legacy outbox rows only when the patient is unambiguous: the
-        // device has exactly one saved connection. Otherwise the drain keeps
-        // the row's `connection_unknown` dead-letter instead of guessing.
+        // Legacy outbox rows are stamped exactly once, at the v13 migration
+        // boundary. The persisted flag means a later launch with a different
+        // saved connection set can never retarget a row; unstamped rows keep
+        // dead-lettering `connection_unknown`.
         runBlocking {
             val db = get<ObservationDatabase>()
-            OutboxConnectionBackfill.backfill(
+            OutboxConnectionBackfill.runOnce(
+                this@HAApplication,
                 db.outboxDao(),
                 get<CredentialStore>().loadAll().map { it.integrationId },
             )

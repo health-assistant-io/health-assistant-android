@@ -18,7 +18,7 @@ import java.util.UUID
 class MutationQueueProvider(
     private val store: OutboxStore,
     private val credentials: CredentialStore,
-) {
+) : FormQueueFactory {
     fun forClient(client: BridgeClient): MutationQueue = forConnection(client.integrationId, client)
 
     /**
@@ -28,9 +28,9 @@ class MutationQueueProvider(
      * gets a refusing sender so the drain dead-letters `connection_gone` instead
      * of borrowing the active patient.
      */
-    fun forConnection(
+    override fun forConnection(
         connectionId: String,
-        activeClient: BridgeClient? = null,
+        activeClient: BridgeClient?,
     ): MutationQueue {
         val sender: SyncSender =
             clientFor(connectionId, activeClient)?.let(::BridgeSyncSender)
@@ -45,9 +45,9 @@ class MutationQueueProvider(
     }
 
     /** The client for [connectionId], reusing [activeClient] when it matches. */
-    fun clientFor(
+    override fun clientFor(
         connectionId: String,
-        activeClient: BridgeClient? = null,
+        activeClient: BridgeClient?,
     ): BridgeClient? {
         if (activeClient?.integrationId == connectionId) return activeClient
         val credential = credentials.loadAll().firstOrNull { it.integrationId == connectionId } ?: return null

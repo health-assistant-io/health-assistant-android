@@ -104,11 +104,18 @@ val appModule: Module =
         // DB construction.
         single {
             val ctx: android.content.Context = get()
-            val activeConnectionId = get<CredentialStore>().load()?.integrationId.orEmpty()
+            val credentials = get<CredentialStore>()
+            val activeConnectionId = credentials.load()?.integrationId.orEmpty()
+            val soleConnectionId =
+                credentials
+                    .loadAll()
+                    .map { it.integrationId }
+                    .distinct()
+                    .singleOrNull()
             Room
                 .databaseBuilder(ctx, ObservationDatabase::class.java, "ha_observations.db")
                 .openHelperFactory(net.sqlcipher.database.SupportFactory(DatabaseKeyProvider.passphrase(ctx)))
-                .addMigrations(*CacheMigrations.all(activeConnectionId))
+                .addMigrations(*CacheMigrations.all(activeConnectionId, soleConnectionId))
                 .build()
         }
         single { get<ObservationDatabase>().cacheDao() }

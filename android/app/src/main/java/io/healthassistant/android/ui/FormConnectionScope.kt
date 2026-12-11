@@ -3,7 +3,7 @@ package io.healthassistant.android.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import io.healthassistant.android.data.FormConnection
-import io.healthassistant.android.data.MutationQueueProvider
+import io.healthassistant.android.data.FormQueueFactory
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.sync.MutationQueue
 
@@ -23,7 +23,7 @@ class FormConnectionScope(
 @Composable
 fun rememberFormConnection(
     client: BridgeClient,
-    queueProvider: MutationQueueProvider,
+    queueProvider: FormQueueFactory,
     targetConnectionId: String? = null,
 ): FormConnectionScope {
     val target = remember { FormConnection.resolve(targetConnectionId, client.integrationId) }

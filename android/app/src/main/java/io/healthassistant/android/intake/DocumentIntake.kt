@@ -70,6 +70,9 @@ sealed interface IntakeResult {
 class DocumentIntake(
     private val uploader: DocumentUploader,
     private val maxBytes: Long = DocumentUploadQueue.MAX_UPLOAD_BYTES,
+    private val openStream: (ContentResolver, android.net.Uri) -> java.io.InputStream? = { resolver, uri ->
+        resolver.openInputStream(uri)
+    },
 ) {
     suspend fun enqueue(
         files: List<SharedFile>,
@@ -110,7 +113,7 @@ class DocumentIntake(
         file: SharedFile,
         resolver: ContentResolver,
     ): ByteArray? {
-        val input = resolver.openInputStream(file.uri) ?: error("Couldn't read the file.")
+        val input = openStream(resolver, file.uri) ?: error("Couldn't read the file.")
         input.use { stream ->
             val output = ByteArrayOutputStream()
             val chunk = ByteArray(DEFAULT_BUFFER_SIZE)

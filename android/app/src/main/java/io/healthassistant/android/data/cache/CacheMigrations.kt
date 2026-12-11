@@ -345,17 +345,24 @@ object CacheMigrations {
 
     /**
      * W3 — v12 → v13 adds `connection_id` to the outbox so a queued write is
-     * sent through the client of the patient it was made for. Additive only:
-     * pre-existing rows stay NULL because their patient cannot be proven; the
-     * drain dead-letters a NULL row (`connection_unknown`) instead of guessing
-     * the active patient. New document writes always set the column.
+     * sent through the client of the patient it was made for. Additive only.
+     * A pre-existing row is stamped only when the install has exactly one saved
+     * connection ([backfillConnectionId] non-null); otherwise it stays NULL and
+     * the drain dead-letters it (`connection_unknown`) instead of guessing the
+     * active patient. The stamp is part of the one-way migration, so a later
+     * connection change cannot retarget it.
      */
-    val MIGRATION_12_13: Migration =
+    fun migration12to13(backfillConnectionId: String?): Migration =
         object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `outbox` ADD COLUMN `connection_id` TEXT")
+                backfillConnectionId
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { id -> db.execSQL("UPDATE `outbox` SET `connection_id` = ? WHERE `connection_id` IS NULL", arrayOf(id)) }
             }
         }
+
+    val MIGRATION_12_13: Migration = migration12to13(null)
 
     private fun rebuild(
         db: SupportSQLiteDatabase,
@@ -816,15 +823,14 @@ object CacheMigrations {
     /**
      * Every migration for the Room builder. The v8 → v9 rebuild backfills
      * `connection_id` from the ACTIVE connection's id (pre-M9 installs only
-     * ever cached the active connection — see `CredentialStore.load`).
+     * ever cached the active connection — see `CredentialStore.load`). The
+     * v12 → v13 outbox column backfills from [soleConnectionId] only when the
+     * install has exactly one saved connection.
      */
-    fun all(activeConnectionId: String): Array<Migration> =
-        arrayOf(
-            *ALL,
-            migration8to9(activeConnectionId),
-        )
-
-    val ALL: Array<Migration> =
+    fun all(
+        activeConnectionId: String,
+        soleConnectionId: String? = null,
+    ): Array<Migration> =
         arrayOf(
             MIGRATION_2_3,
             MIGRATION_3_4,
@@ -835,6 +841,7 @@ object CacheMigrations {
             MIGRATION_9_10,
             MIGRATION_10_11,
             MIGRATION_11_12,
-            MIGRATION_12_13,
+            migration12to13(soleConnectionId),
+            migration8to9(activeConnectionId),
         )
 }

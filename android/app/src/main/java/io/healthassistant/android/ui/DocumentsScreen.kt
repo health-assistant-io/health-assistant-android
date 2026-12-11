@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +54,7 @@ import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.data.cache.RoomCaches
 import io.healthassistant.android.data.repository.BridgeDocumentByteGateway
 import io.healthassistant.android.data.repository.BridgeDocumentGateway
+import io.healthassistant.android.intake.CameraCapture
 import io.healthassistant.android.ui.theme.spacing
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.data.DocumentDateFilter
@@ -66,6 +68,7 @@ import io.healthassistant.shared.data.ocrState
 import io.healthassistant.shared.data.repository.ConnectivityProvider
 import io.healthassistant.shared.data.repository.DocumentByteRepository
 import io.healthassistant.shared.data.repository.DocumentRepository
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -113,9 +116,13 @@ fun DocumentsRoute(
                 ),
         )
     val state by vm.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     var showTargetDialog by remember { mutableStateOf(false) }
+    var pendingAction by remember { mutableStateOf(IntakeAction.FILE) }
     var pendingTarget by remember { mutableStateOf<String?>(null) }
     var cameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var cameraFile by remember { mutableStateOf<java.io.File?>(null) }
+    var cameraTarget by remember { mutableStateOf<String?>(null) }
 
     val picker =
         androidx.activity.compose.rememberLauncherForActivityResult(
@@ -129,21 +136,34 @@ fun DocumentsRoute(
             androidx.activity.result.contract.ActivityResultContracts
                 .TakePicture(),
         ) { saved ->
+            val file = cameraFile
             val uri = cameraUri
-            if (saved && uri != null) vm.upload(uri, context, state.activeConnectionId)
+            val target = cameraTarget
+            cameraFile = null
+            cameraUri = null
+            if (!saved) {
+                CameraCapture.discard(file)
+                return@rememberLauncherForActivityResult
+            }
+            if (file != null && uri != null) {
+                scope.launch {
+                    val before = credentialStore.load()?.integrationId
+                    val result = CameraCapture(uploader).capture(file, uri, context.contentResolver, target)
+                    vm.captured(result, context, before)
+                }
+            }
         }
-    val launchCamera = {
-        val dir = java.io.File(context.cacheDir, "documents").apply { mkdirs() }
-        val file = java.io.File(dir, "capture-${java.util.UUID.randomUUID()}.jpg")
-        val uri =
-            androidx.core.content.FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                file,
-            )
+    val launchCamera: (String) -> Unit = { target ->
+        val file = CameraCapture.newPhoto(context)
+        val uri = CameraCapture.uri(context, file)
+        cameraFile = file
         cameraUri = uri
-        runCatching { cameraLauncher.launch(uri) }
-        Unit
+        cameraTarget = target
+        runCatching { cameraLauncher.launch(uri) }.onFailure {
+            CameraCapture.discard(file)
+            cameraFile = null
+            cameraUri = null
+        }
     }
 
     DocumentsScreen(
@@ -153,8 +173,14 @@ fun DocumentsRoute(
         onOpenDocument = { doc -> vm.openDocument(doc, context, onPreviewImage) },
         onDownloadDocument = { doc -> vm.downloadDocument(doc, context) },
         onOpenExam = onOpenExam,
-        onUploadClick = { showTargetDialog = true },
-        onCaptureClick = launchCamera,
+        onUploadClick = {
+            pendingAction = IntakeAction.FILE
+            showTargetDialog = true
+        },
+        onCaptureClick = {
+            pendingAction = IntakeAction.CAMERA
+            showTargetDialog = true
+        },
         onCancelUpload = vm::cancelUpload,
         onRetry = vm::reload,
     )
@@ -166,15 +192,20 @@ fun DocumentsRoute(
             onPick = { id ->
                 pendingTarget = id
                 showTargetDialog = false
-                picker.launch(arrayOf("application/pdf", "image/*", "*/*"))
+                when (pendingAction) {
+                    IntakeAction.FILE -> picker.launch(arrayOf("application/pdf", "image/*", "*/*"))
+                    IntakeAction.CAMERA -> launchCamera(id)
+                }
             },
             onDismiss = { showTargetDialog = false },
         )
     }
 }
 
+private enum class IntakeAction { FILE, CAMERA }
+
 @Composable
-private fun UploadTargetDialog(
+internal fun UploadTargetDialog(
     connections: List<DocumentConnectionOption>,
     activeId: String?,
     onPick: (String) -> Unit,

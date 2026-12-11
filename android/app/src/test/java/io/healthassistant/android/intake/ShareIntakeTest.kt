@@ -105,22 +105,78 @@ class ShareIntakeTest {
         }
 
     @Test
-    fun `an oversized share is refused before staging`() =
+    fun `a shared pdf is staged for the chosen patient, not the active one`() =
         runBlocking {
             val store = InMemoryOutboxStore()
             val staged = FakeStagedFileStore()
-            val file = tempFile(("%PDF-1.7\n" + "x".repeat(64)).toByteArray(), ".pdf")
+            val router = FakeRouter("conn-a")
+            val file = tempFile("%PDF-1.7\nbody".toByteArray(), ".pdf")
 
             val results =
-                DocumentIntake(queue(store, staged), maxBytes = 16)
-                    .enqueue(listOf(SharedFile(Uri.fromFile(file), "application/pdf")), context.contentResolver)
+                DocumentIntake(queue(store, staged, router))
+                    .enqueue(
+                        listOf(SharedFile(Uri.fromFile(file), "application/pdf")),
+                        context.contentResolver,
+                        targetConnectionId = "conn-b",
+                    )
 
             try {
-                assertEquals(IntakeResult.TooLarge, results.single())
-                assertNull(store.get("doc-1"))
-                assertTrue("nothing may be staged over the cap", staged.files.isEmpty())
+                assertTrue("queued: $results", results.single() is IntakeResult.Queued)
+                assertEquals("conn-b", store.get("doc-1")!!.connectionId)
+                assertEquals("the chosen patient becomes active for the queue", "conn-b", router.current)
             } finally {
                 file.delete()
             }
         }
+
+    @Test
+    fun `an oversized share stops reading at the cap plus one buffer`() =
+        runBlocking {
+            val store = InMemoryOutboxStore()
+            val staged = FakeStagedFileStore()
+            val payload = ByteArray((16 + 8192) * 3)
+            "%PDF-".encodeToByteArray().copyInto(payload)
+            val counting = CountingInputStream(payload.inputStream())
+
+            val results =
+                DocumentIntake(
+                    queue(store, staged),
+                    maxBytes = 16,
+                    openStream = { _, _ -> counting },
+                ).enqueue(
+                    listOf(SharedFile(Uri.parse("content://share/big"), "application/pdf")),
+                    context.contentResolver,
+                )
+
+            assertEquals(IntakeResult.TooLarge, results.single())
+            assertTrue(
+                "read ${counting.bytesRead} bytes; the cap must stop at one buffer",
+                counting.bytesRead <= 16 + 8192,
+            )
+            assertNull(store.get("doc-1"))
+            assertTrue("nothing may be staged over the cap", staged.files.isEmpty())
+        }
+
+    private class CountingInputStream(
+        private val delegate: java.io.InputStream,
+    ) : java.io.InputStream() {
+        var bytesRead = 0
+            private set
+
+        override fun read(): Int {
+            val value = delegate.read()
+            if (value >= 0) bytesRead++
+            return value
+        }
+
+        override fun read(
+            buffer: ByteArray,
+            offset: Int,
+            length: Int,
+        ): Int {
+            val count = delegate.read(buffer, offset, length)
+            if (count > 0) bytesRead += count
+            return count
+        }
+    }
 }
