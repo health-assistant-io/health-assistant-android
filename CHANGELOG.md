@@ -24,7 +24,8 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 - Every icon-only action is labelled, the small text style is now 12 sp, text scales to 130% without shrinking, and both shipped locales carry every key - enforced by tests and by lint treating missing translations and content descriptions as errors. Simple mode now gates deep links too, not just the visible tabs.
 
-`versionCode` 9. Pins core `v0.15.0-rc.4`.
+`versionCode` 9. Pins core `v0.15.0-rc.5`.
+
 ### Added
 
 - **An all-time timeline and one global search.** A Timeline tab merges
