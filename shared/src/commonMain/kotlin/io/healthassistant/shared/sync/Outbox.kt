@@ -43,7 +43,15 @@ sealed class SendResult {
      *  ingest counters; null when the body had none or the path is not `/sync`. */
     data class Success(val outcome: SyncOutcome? = null) : SendResult()
 
-    data class Transient(val statusCode: Int? = null, val message: String? = null) : SendResult()
+    data class Transient(
+        val statusCode: Int? = null,
+        val message: String? = null,
+        val code: String? = null,
+    ) : SendResult()
 
-    data class Permanent(val statusCode: Int? = null, val message: String? = null) : SendResult()
+    data class Permanent(
+        val statusCode: Int? = null,
+        val message: String? = null,
+        val code: String? = null,
+    ) : SendResult()
 }

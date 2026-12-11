@@ -6,6 +6,19 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+### Added
+
+- **Share-sheet and camera intake.** A file shared from another app or a photo taken in the app lands in the chosen patient's documents through the durable upload queue, with the size limit checked before it leaves the phone.
+- **Document bytes are encrypted at rest.** Downloaded documents live as AES-256-GCM files keyed by the app's Keystore master key; legacy plaintext files migrate on first open, and the transient viewer copy is purged on background, screen lock and after five minutes.
+
+### Fixed
+
+- **Revocation now means revocation, not a bad signature.** A 401 (HMAC secret rotation or clock skew) is shown as an actionable "reconnect" state and retried, never a wipe; only the server's typed `integration_revoked` code from a signed/unsigned probe purges. The typed code is honoured by the foreground probe, the periodic background status probe, and the sync and pull workers, so a device that never opens the app still erases its cache. A purge covers Room caches, outbox and staged uploads, documents, viewer copies, timeline, alert rules, reminder cache/work, notifications and push registration, scoped to that connection, with an interrupted purge retried at startup.
+
+### Device-only verification still open
+
+- 130% font-scale screenshots and a full TalkBack walkthrough have not been completed on a device; automated accessibility tests and lint pass, but these two are not claimed as done.
+
 ## [v1.3.0-rc.5] - 2026-12-11
 
 ### Added

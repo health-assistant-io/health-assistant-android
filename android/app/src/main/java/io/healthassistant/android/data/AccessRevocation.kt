@@ -112,15 +112,14 @@ class AccessRevocationController(
     }
 
     /**
-     * Signed probe. A 2xx clears attention; a typed revocation code purges;
-     * a 401 raises attention; anything else is left for the next retry.
+     * Unsigned `GET /status` probe. A 2xx clears attention; the server's typed
+     * `integration_revoked` code purges; a 401 raises attention; anything else
+     * is left for the next retry. No HMAC can fail this probe.
      */
-    suspend fun probe(
-        credential: ConnectionCredential,
-        client: BridgeClient,
-    ): ProbeOutcome =
-        try {
-            client.requestText("GET", "/notifications/unread-count")
+    suspend fun probe(credential: ConnectionCredential): ProbeOutcome {
+        val client = BridgeClient(credential.baseUrl, credential.integrationId, apiSecret = null)
+        return try {
+            client.getStatus()
             if (_attention.value?.connectionId == credential.integrationId) {
                 _attention.value = null
             }
@@ -131,7 +130,10 @@ class AccessRevocationController(
             throw e
         } catch (_: Exception) {
             ProbeOutcome.Retry
+        } finally {
+            client.close()
         }
+    }
 
     fun clearAttention() {
         _attention.value = null

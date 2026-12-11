@@ -168,12 +168,11 @@ fun AppRoot(
 
     // Signed probe of the active connection. Only the typed
     // `integration_revoked` code purges; 401 and every other status retry.
-    LaunchedEffect(activeCred?.integrationId, client) {
+    LaunchedEffect(activeCred?.integrationId) {
         val credential = activeCred ?: return@LaunchedEffect
-        val active = client ?: return@LaunchedEffect
         while (true) {
             DocumentOpener.purgeExpired(context)
-            revocationController.probe(credential, active)
+            revocationController.probe(credential)
             delay(REVOCATION_PROBE_MS)
         }
     }

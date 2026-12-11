@@ -92,6 +92,7 @@ class HAApplication : Application() {
         SyncScheduler.schedulePullPeriodic(this)
         SyncScheduler.scheduleDocumentEvictor(this)
         SyncScheduler.scheduleWidgetRefresh(this)
+        SyncScheduler.scheduleRevocationProbe(this)
         // W2.1 — re-derive the medication reminder schedule from the records
         // (cached when offline) so a dose tick survives a reboot/reschedule.
         MedicationReminderResync.request(this)

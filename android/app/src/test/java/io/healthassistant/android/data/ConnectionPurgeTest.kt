@@ -134,8 +134,9 @@ class ConnectionPurgeTest {
             assertTrue("A's timeline snapshot survives", "conn-a" in timeline.saved)
             assertEquals("conn-b", sideEffects.reminderClearedFor)
             assertEquals("conn-b", sideEffects.alertRulesPurgedFor)
+            assertEquals("conn-b", sideEffects.remindersCancelledFor)
             assertEquals("conn-b", sideEffects.notificationsCancelledFor)
-            assertTrue("the push registration is cleared", sideEffects.pushCleared)
+            assertEquals("conn-b", sideEffects.pushClearedFor)
         }
 
     private suspend fun seed(
@@ -410,7 +411,8 @@ class ConnectionPurgeTest {
     private class FakeSideEffects : ConnectionPurgeSideEffects {
         var reminderClearedFor: String? = null
         var alertRulesPurgedFor: String? = null
-        var pushCleared = false
+        var pushClearedFor: String? = null
+        var remindersCancelledFor: String? = null
         var notificationsCancelledFor: String? = null
 
         override suspend fun clearReminderCache(connectionId: String) {
@@ -421,8 +423,12 @@ class ConnectionPurgeTest {
             alertRulesPurgedFor = connectionId
         }
 
-        override suspend fun clearPushRegistration() {
-            pushCleared = true
+        override suspend fun clearPushRegistration(connectionId: String) {
+            pushClearedFor = connectionId
+        }
+
+        override fun cancelReminders(connectionId: String) {
+            remindersCancelledFor = connectionId
         }
 
         override fun cancelNotifications(connectionId: String) {
