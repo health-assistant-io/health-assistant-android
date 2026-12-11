@@ -867,4 +867,6 @@
     <string name="grant_status_pending">Σε εκκρεμότητα</string>
     <string name="grant_status_revoked">Ανακλήθηκε</string>
     <string name="grant_status_expired">Έληξε</string>
+    <string name="family_web_access_blocked_title">Δεν είναι δυνατό το άνοιγμα της εφαρμογής ιστού</string>
+    <string name="family_web_access_blocked">Η διεύθυνση ιστού αυτής της σύνδεσης δεν είναι αξιόπιστος κεντρικός υπολογιστής HTTPS. Ανοίξτε την εφαρμογή ιστού του διακομιστή σας χειροκίνητα.</string>
 </resources>

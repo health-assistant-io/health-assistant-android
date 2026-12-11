@@ -903,4 +903,6 @@
     <string name="grant_status_pending">Pending</string>
     <string name="grant_status_revoked">Revoked</string>
     <string name="grant_status_expired">Expired</string>
+    <string name="family_web_access_blocked_title">Can\'t open the web app</string>
+    <string name="family_web_access_blocked">This connection\'s web address is not a trusted HTTPS host. Open your server\'s web app manually.</string>
 </resources>

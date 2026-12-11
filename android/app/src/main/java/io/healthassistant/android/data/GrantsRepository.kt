@@ -3,7 +3,9 @@ package io.healthassistant.android.data
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.bridge.BridgeException
 import io.healthassistant.shared.data.GrantsEnvelope
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import java.util.UUID
 
 /** One outbound access grant as the owner sees it. `name` may be null when the
  *  server cannot resolve a label; the screen supplies the fallback copy. */
@@ -73,6 +75,8 @@ class BridgeGrantsSource(
                     )
                 },
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: BridgeException) {
             if (e.statusCode == 404 && e.code == "feature_disabled") {
                 GrantsResult.FeatureDisabled
@@ -87,10 +91,16 @@ class BridgeGrantsSource(
     }
 
     override suspend fun revoke(grantId: String): RevokeResult {
+        // Never interpolate an arbitrary string into the request path.
+        val id =
+            runCatching { UUID.fromString(grantId).toString() }.getOrNull()
+                ?: return RevokeResult.Failed()
         val client = newClient()
         return try {
-            client.requestText("DELETE", "/grants/$grantId")
+            client.requestText("DELETE", "/grants/$id")
             RevokeResult.Revoked
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: BridgeException) {
             RevokeResult.Failed(forbidden = e.statusCode == 403)
         } catch (e: Exception) {

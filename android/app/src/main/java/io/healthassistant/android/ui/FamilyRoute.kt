@@ -20,6 +20,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.healthassistant.android.R
 import io.healthassistant.android.data.ConnectionMeta
 import io.healthassistant.android.data.GrantsSource
+import io.healthassistant.android.web.trustedWebAppUrl
 import io.healthassistant.shared.onboarding.ConnectionCredential
 
 /**
@@ -38,14 +39,30 @@ fun FamilyRoute(
     onOpen: (String) -> Unit,
     onAddPerson: () -> Unit,
     onSavePerson: (String, String?, String?) -> Unit,
-    onOpenWebAccess: () -> Unit,
+    onOpenWebAccess: (String) -> Unit,
 ) {
     val vm: FamilyViewModel = viewModel(factory = FamilyViewModel.factory(grantsFor))
     val state by vm.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<FamilyConnectionItem?>(null) }
+    var webAccessBlocked by remember { mutableStateOf(false) }
+    val activeCredential = connections.firstOrNull { it.integrationId == activeId }
 
     LaunchedEffect(activeId) {
         vm.loadAccess(activeId)
+    }
+
+    val inviteCaregiver = {
+        val url =
+            trustedWebAppUrl(
+                frontendOrigin = activeCredential?.frontendBaseUrl,
+                connectionBaseUrl = activeCredential?.baseUrl,
+                path = "admin/tenant/access",
+            )
+        if (url != null) {
+            onOpenWebAccess(url)
+        } else {
+            webAccessBlocked = true
+        }
     }
 
     FamilyScreen(
@@ -57,11 +74,24 @@ fun FamilyRoute(
         onOpen = onOpen,
         onAddPerson = onAddPerson,
         onEditPerson = { editing = it },
-        onInviteCaregiver = onOpenWebAccess,
+        onInviteCaregiver = inviteCaregiver,
         onRevoke = { grant -> vm.revoke(activeId, grant.id) },
         onRetryAccess = { vm.loadAccess(activeId) },
         onDismissRevokeError = vm::dismissRevokeError,
     )
+
+    if (webAccessBlocked) {
+        AlertDialog(
+            onDismissRequest = { webAccessBlocked = false },
+            title = { Text(stringResource(R.string.family_web_access_blocked_title)) },
+            text = { Text(stringResource(R.string.family_web_access_blocked)) },
+            confirmButton = {
+                TextButton(onClick = { webAccessBlocked = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            },
+        )
+    }
 
     editing?.let { item ->
         val meta = metaFor(item.id)

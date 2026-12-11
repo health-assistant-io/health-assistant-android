@@ -8,13 +8,16 @@ import io.healthassistant.android.data.GrantItem
 import io.healthassistant.android.data.GrantsResult
 import io.healthassistant.android.data.GrantsSource
 import io.healthassistant.android.data.RevokeResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -200,6 +203,64 @@ class FamilyAccessTest {
         }
     }
 
+    @Test
+    fun a_slow_response_for_the_previous_connection_is_discarded_after_a_switch() {
+        val aResult = CompletableDeferred<GrantsResult>()
+        val bResult = CompletableDeferred<GrantsResult>()
+        val sources =
+            mapOf(
+                "a" to DeferredListSource(aResult),
+                "b" to DeferredListSource(bResult),
+            )
+        withMain {
+            val vm = FamilyViewModel { id -> sources[id] }
+            vm.loadAccess("a")
+            advanceUntilIdle()
+            vm.loadAccess("b")
+            advanceUntilIdle()
+
+            bResult.complete(GrantsResult.Loaded(listOf(grant())))
+            advanceUntilIdle()
+            assertEquals("b", vm.state.value.connectionId)
+            assertTrue((vm.state.value.access as AccessUiState.Loaded).grants.any { it.id == "g1" })
+
+            aResult.complete(GrantsResult.Loaded(listOf(GrantItem("gA", "A only", "read", "active", null))))
+            advanceUntilIdle()
+
+            assertEquals("b", vm.state.value.connectionId)
+            val access = vm.state.value.access as AccessUiState.Loaded
+            assertTrue(access.grants.any { it.id == "g1" })
+            assertFalse(access.grants.any { it.id == "gA" })
+        }
+    }
+
+    @Test
+    fun a_revoke_result_for_the_previous_connection_is_dropped_after_a_switch() {
+        val revokeResult = CompletableDeferred<RevokeResult>()
+        val bSource = DeferredRevokeSource(GrantsResult.Loaded(listOf(grant())), revokeResult)
+        val aSource = FakeSource(list = GrantsResult.Loaded(listOf(GrantItem("gA", "A only", "read", "active", null))))
+        withMain {
+            val vm =
+                FamilyViewModel { id ->
+                    if (id == "b") bSource else aSource
+                }
+            vm.loadAccess("b")
+            advanceUntilIdle()
+            vm.revoke("b", "g1")
+            advanceUntilIdle()
+
+            vm.loadAccess("a")
+            advanceUntilIdle()
+
+            revokeResult.complete(RevokeResult.Failed(forbidden = true))
+            advanceUntilIdle()
+
+            assertEquals("a", vm.state.value.connectionId)
+            assertEquals(null, vm.state.value.revokeError)
+            assertTrue((vm.state.value.access as AccessUiState.Loaded).grants.any { it.id == "gA" })
+        }
+    }
+
     private val dispatcher = StandardTestDispatcher()
 
     private fun withMain(block: suspend kotlinx.coroutines.test.TestScope.() -> Unit) {
@@ -219,4 +280,23 @@ private class FakeSource(
     override suspend fun list(): GrantsResult = list
 
     override suspend fun revoke(grantId: String): RevokeResult = revoke
+}
+
+/** A list read that ignores cancellation until the test releases it, so the
+ *  deferred stale response really arrives after the switch. */
+private class DeferredListSource(
+    private val result: CompletableDeferred<GrantsResult>,
+) : GrantsSource {
+    override suspend fun list(): GrantsResult = withContext(NonCancellable) { result.await() }
+
+    override suspend fun revoke(grantId: String): RevokeResult = RevokeResult.Revoked
+}
+
+private class DeferredRevokeSource(
+    private val listResult: GrantsResult,
+    private val revokeResult: CompletableDeferred<RevokeResult>,
+) : GrantsSource {
+    override suspend fun list(): GrantsResult = listResult
+
+    override suspend fun revoke(grantId: String): RevokeResult = withContext(NonCancellable) { revokeResult.await() }
 }

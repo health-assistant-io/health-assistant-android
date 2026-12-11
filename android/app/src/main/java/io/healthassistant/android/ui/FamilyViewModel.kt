@@ -35,6 +35,9 @@ sealed interface AccessUiState {
 enum class RevokeError { FORBIDDEN, FAILED }
 
 data class FamilyAccessState(
+    /** The connection this section's state belongs to. Results are applied
+     *  only while this still equals the requested connection. */
+    val connectionId: String? = null,
     val access: AccessUiState = AccessUiState.Loading,
     val revokingId: String? = null,
     val revokeError: RevokeError? = null,
@@ -60,10 +63,11 @@ class FamilyViewModel(
         loadJob?.cancel()
         // Clear the previous patient's grants immediately — never show one
         // patient's access under another while the new read is in flight.
-        _state.value = FamilyAccessState(access = AccessUiState.Loading)
+        _state.value = FamilyAccessState(connectionId = connectionId, access = AccessUiState.Loading)
+        val requestedId = connectionId
         val source =
             connectionId?.let(grantsFor) ?: run {
-                _state.value = FamilyAccessState(access = AccessUiState.Hidden)
+                _state.value = FamilyAccessState(connectionId = requestedId, access = AccessUiState.Hidden)
                 return
             }
         loadJob =
@@ -74,7 +78,9 @@ class FamilyViewModel(
                         GrantsResult.FeatureDisabled -> AccessUiState.Disabled
                         is GrantsResult.Failed -> AccessUiState.Error
                     }
-                _state.update { it.copy(access = access) }
+                _state.update { current ->
+                    if (current.connectionId == requestedId) current.copy(access = access) else current
+                }
             }
     }
 
@@ -83,28 +89,39 @@ class FamilyViewModel(
         grantId: String,
     ) {
         val source = connectionId?.let(grantsFor) ?: return
+        val requestedId = connectionId
+        // A stale tap from the previous connection's composition is ignored.
+        if (_state.value.connectionId != requestedId) return
         _state.update { it.copy(revokingId = grantId, revokeError = null) }
         viewModelScope.launch {
             when (val result = source.revoke(grantId)) {
                 RevokeResult.Revoked ->
                     _state.update { current ->
-                        val access = current.access
-                        current.copy(
-                            revokingId = null,
-                            access =
-                                if (access is AccessUiState.Loaded) {
-                                    access.copy(grants = access.grants.filterNot { it.id == grantId })
-                                } else {
-                                    access
-                                },
-                        )
+                        if (current.connectionId != requestedId) {
+                            current
+                        } else {
+                            val access = current.access
+                            current.copy(
+                                revokingId = null,
+                                access =
+                                    if (access is AccessUiState.Loaded) {
+                                        access.copy(grants = access.grants.filterNot { it.id == grantId })
+                                    } else {
+                                        access
+                                    },
+                            )
+                        }
                     }
                 is RevokeResult.Failed ->
-                    _state.update {
-                        it.copy(
-                            revokingId = null,
-                            revokeError = if (result.forbidden) RevokeError.FORBIDDEN else RevokeError.FAILED,
-                        )
+                    _state.update { current ->
+                        if (current.connectionId != requestedId) {
+                            current
+                        } else {
+                            current.copy(
+                                revokingId = null,
+                                revokeError = if (result.forbidden) RevokeError.FORBIDDEN else RevokeError.FAILED,
+                            )
+                        }
                     }
             }
         }

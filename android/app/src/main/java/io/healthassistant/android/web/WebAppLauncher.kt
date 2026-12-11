@@ -23,6 +23,29 @@ fun webAppUrl(
 }
 
 /**
+ * The guarded web hand-off URL: [frontendOrigin] must be **https** and its
+ * host must match the connection's configured host. The frontend origin comes
+ * from the unsigned `/status` probe, so a mismatched or cleartext origin is
+ * refused instead of opening a phishing host.
+ */
+fun trustedWebAppUrl(
+    frontendOrigin: String?,
+    connectionBaseUrl: String?,
+    path: String = "",
+): String? {
+    val url = webAppUrl(frontendOrigin, path) ?: return null
+    val target = runCatching { java.net.URI(url) }.getOrNull() ?: return null
+    if (!target.scheme.equals("https", ignoreCase = true)) return null
+    val targetHost = target.host?.lowercase() ?: return null
+    val knownHost =
+        connectionBaseUrl
+            ?.let { runCatching { java.net.URI(it).host }.getOrNull() }
+            ?.lowercase()
+            ?: return null
+    return url.takeIf { targetHost == knownHost }
+}
+
+/**
  * Opens web-app URLs in a Chrome Custom Tab (warmed via [warmUp]), falling
  * back to a plain browser view intent when no Custom Tabs provider answers.
  * The app never holds the web session — login happens in the browser.

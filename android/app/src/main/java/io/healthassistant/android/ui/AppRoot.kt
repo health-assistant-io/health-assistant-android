@@ -529,10 +529,7 @@ fun AppRoot(
                         )
                         connections = store.loadAll()
                     },
-                    onOpenWebAccess = {
-                        val origin = activeCred?.frontendBaseUrl ?: activeCred?.baseUrl
-                        webAppUrl(origin, "admin/tenant/access")?.let { WebAppLauncher.launch(context, it) }
-                    },
+                    onOpenWebAccess = { url -> WebAppLauncher.launch(context, url) },
                 )
             }
             composable(HATab.Profile.route) {
