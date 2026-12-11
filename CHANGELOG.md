@@ -6,6 +6,15 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.3.0-rc.6] - 2026-12-11
+
+### Fixed
+
+- **A revocation purges the right thing, and only on the right signal.** The earlier candidate purged a connection on any 401 - the status a rotated signing secret or a drifting clock produces - which silently deleted unsent writes and staged uploads. A 401 is now a visible "reconnect" with retries and no deletion; the purge happens only on the typed revocation answer from a signed probe, and it also runs from the background sync and a periodic probe, so a device that never opens the app still learns it was revoked.
+- **Cleaning up one connection no longer breaks another.** Unregistering the push target, cancelling reminders and clearing notifications are all scoped to the connection being removed; an armed reminder can no longer fire after its connection is gone.
+- **Document bytes are encrypted at rest**, existing plaintext files migrate on first read, and viewer copies are purged on screen-off, app-lock, backgrounding and after five minutes.
+- **Alert rules belong to a connection** and are purged with it, instead of surviving as an orphan carrying a biomarker name.
+
 ### Added
 
 - **Share-sheet and camera intake.** A file shared from another app or a photo taken in the app lands in the chosen patient's documents through the durable upload queue, with the size limit checked before it leaves the phone.
