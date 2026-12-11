@@ -6,6 +6,8 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.3.0-rc.3] - 2026-12-11
+
 ### Added
 
 - **Medication reminders come from the prescription, not a separate reminder.** Each active medication's reminders are derived from its record (time of day, days of the week, or an every-N-days interval) and stop when the prescription ends or the medication is no longer active; "only when needed" medications never remind, and a frequency the app cannot express (for example "twice a week" without chosen days) says so instead of firing at a guessed time. The next dose is shown and the schedule edited in the medication's detail page; the edit goes through the offline queue and keeps the record's existing cadence, so the server rebuilds its own reminders from the same record and a refused edit says why. Local reminders are on by default for a connected patient and are re-armed after a clock or timezone change. A daylight-saving transition produces exactly one reminder.
