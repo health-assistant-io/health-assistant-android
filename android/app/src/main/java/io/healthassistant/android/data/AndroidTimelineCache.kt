@@ -22,46 +22,30 @@ object AndroidTimelineCache {
     fun store(context: Context): TimelineCacheStore = EncryptedTimelineCacheStore(context)
 }
 
-/** One encrypted JSON snapshot per connection under `filesDir/timeline_cache`. */
-class EncryptedTimelineCacheStore(
+/** The file-level encryption seam; the production codec is [AndroidTimelineFileCodec]. */
+interface TimelineFileCodec {
+    fun write(
+        file: File,
+        bytes: ByteArray,
+    )
+
+    fun read(file: File): ByteArray
+}
+
+/** AES-256-GCM via [EncryptedFile] and the app's `ha_db_master_key`. */
+class AndroidTimelineFileCodec(
     context: Context,
-) : TimelineCacheStore {
+) : TimelineFileCodec {
     private val appContext = context.applicationContext
-    private val dir = File(appContext.filesDir, AndroidTimelineCache.DIR)
-    private val json =
-        Json {
-            ignoreUnknownKeys = true
-            encodeDefaults = false
-        }
 
-    override suspend fun load(connectionId: String): TimelineCacheSnapshot? =
-        withContext(Dispatchers.IO) {
-            val file = fileFor(connectionId)
-            if (!file.isFile) return@withContext null
-            runCatching {
-                val text = encryptedFile(file).openFileInput().use { it.readBytes().decodeToString() }
-                json.decodeFromString(TimelineCacheSnapshot.serializer(), text)
-            }.getOrNull()
-        }
-
-    override suspend fun save(
-        connectionId: String,
-        snapshot: TimelineCacheSnapshot,
+    override fun write(
+        file: File,
+        bytes: ByteArray,
     ) {
-        withContext(Dispatchers.IO) {
-            dir.mkdirs()
-            val bytes = json.encodeToString(TimelineCacheSnapshot.serializer(), snapshot).encodeToByteArray()
-            encryptedFile(fileFor(connectionId)).openFileOutput().use { it.write(bytes) }
-        }
+        encryptedFile(file).openFileOutput().use { it.write(bytes) }
     }
 
-    override suspend fun clear(connectionId: String) {
-        withContext(Dispatchers.IO) {
-            fileFor(connectionId).delete()
-        }
-    }
-
-    private fun fileFor(connectionId: String): File = File(dir, "timeline-${connectionId.sanitised()}.bin")
+    override fun read(file: File): ByteArray = encryptedFile(file).openFileInput().use { it.readBytes() }
 
     private fun encryptedFile(file: File): EncryptedFile =
         EncryptedFile
@@ -74,6 +58,57 @@ class EncryptedTimelineCacheStore(
                     .build(),
                 EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB,
             ).build()
+}
+
+/** One encrypted JSON snapshot per connection under `filesDir/timeline_cache`. */
+class EncryptedTimelineCacheStore(
+    context: Context,
+    private val codec: TimelineFileCodec = AndroidTimelineFileCodec(context),
+) : TimelineCacheStore {
+    private val dir = File(context.applicationContext.filesDir, AndroidTimelineCache.DIR)
+    private val json =
+        Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = false
+        }
+
+    override suspend fun load(connectionId: String): TimelineCacheSnapshot? =
+        withContext(Dispatchers.IO) {
+            val file = fileFor(connectionId)
+            if (!file.isFile) return@withContext null
+            runCatching {
+                val text = codec.read(file).decodeToString()
+                json.decodeFromString(TimelineCacheSnapshot.serializer(), text)
+            }.getOrNull()
+        }
+
+    override suspend fun save(
+        connectionId: String,
+        snapshot: TimelineCacheSnapshot,
+    ) {
+        withContext(Dispatchers.IO) {
+            dir.mkdirs()
+            val file = fileFor(connectionId)
+            val temp = File(dir, "${file.name}.tmp")
+            val bytes = json.encodeToString(TimelineCacheSnapshot.serializer(), snapshot).encodeToByteArray()
+            codec.write(temp, bytes)
+            if (!temp.renameTo(file)) {
+                // A rename over an existing file can fail on some providers;
+                // keep the old snapshot until the new one is in place.
+                if (file.delete() && temp.renameTo(file)) return@withContext
+                temp.copyTo(file, overwrite = true)
+                temp.delete()
+            }
+        }
+    }
+
+    override suspend fun clear(connectionId: String) {
+        withContext(Dispatchers.IO) {
+            fileFor(connectionId).delete()
+        }
+    }
+
+    private fun fileFor(connectionId: String): File = File(dir, "timeline-${connectionId.sanitised()}.bin")
 
     private fun String.sanitised(): String =
         map { if (it.isLetterOrDigit() || it == '-' || it == '_') it else '_' }.joinToString("").take(80)

@@ -43,7 +43,9 @@ class TimelineViewModel(
     val state: StateFlow<TimelineUiState> = mutableState
 
     private var paging = TimelinePagingState()
+    private var generation = 0
     private var loadJob: Job? = null
+    private var pagingJob: Job? = null
 
     init {
         reload()
@@ -57,40 +59,64 @@ class TimelineViewModel(
         updateFilter(mutableState.value.filter.copy(dateRange = range, from = range.fromIso(nowMs())))
     }
 
+    /**
+     * Any filter change supersedes every in-flight read: the generation is
+     * bumped before the new load starts, so a late page from the previous
+     * filter (and its cursor) can never be applied to the new one.
+     */
     private fun updateFilter(filter: TimelineFilter) {
+        invalidate()
         paging = TimelinePagingState()
         mutableState.update { it.copy(filter = filter, items = emptyList(), phase = TimelinePhase.LOADING) }
-        reload()
+        startLoad(filter, refreshing = false, generation = generation)
     }
 
     fun reload() {
-        loadJob?.cancel()
-        loadJob =
-            viewModelScope.launch {
-                mutableState.update { it.copy(refreshing = false, loadingMore = false) }
-                apply(repository.load(connectionId, mutableState.value.filter), replace = true)
-            }
+        startLoad(mutableState.value.filter, refreshing = false, generation = invalidate())
     }
 
     fun refresh() {
+        startLoad(mutableState.value.filter, refreshing = true, generation = invalidate())
+    }
+
+    private fun invalidate(): Int {
+        generation += 1
+        loadJob?.cancel()
+        pagingJob?.cancel()
+        pagingJob = null
+        return generation
+    }
+
+    private fun startLoad(
+        filter: TimelineFilter,
+        refreshing: Boolean,
+        generation: Int,
+    ) {
         loadJob?.cancel()
         loadJob =
             viewModelScope.launch {
-                mutableState.update { it.copy(refreshing = true) }
-                apply(repository.load(connectionId, mutableState.value.filter), replace = true)
+                mutableState.update { it.copy(refreshing = refreshing, loadingMore = false) }
+                val result = repository.load(connectionId, filter)
+                if (generation != this@TimelineViewModel.generation) return@launch
+                apply(result, replace = true)
             }
     }
 
     fun loadMore() {
         val current = mutableState.value
         if (!current.hasMore || current.loadingMore || current.refreshing) return
-        viewModelScope.launch {
-            mutableState.update { it.copy(loadingMore = true) }
-            apply(
-                repository.more(connectionId, current.filter, paging, current.cachedAtMs),
-                replace = false,
-            )
-        }
+        val gen = generation
+        val filter = current.filter
+        val from = paging
+        val cachedAt = current.cachedAtMs
+        mutableState.update { it.copy(loadingMore = true) }
+        pagingJob?.cancel()
+        pagingJob =
+            viewModelScope.launch {
+                val result = repository.more(connectionId, filter, from, cachedAt)
+                if (gen != generation) return@launch
+                apply(result, replace = false)
+            }
     }
 
     private fun apply(
@@ -100,11 +126,9 @@ class TimelineViewModel(
         when (result) {
             is TimelineResult.Content -> {
                 paging = result.state
-                val empty = result.state.items.isEmpty()
                 val phase =
                     when {
-                        empty && result.fromCache -> TimelinePhase.OFFLINE
-                        empty -> TimelinePhase.EMPTY
+                        result.state.items.isEmpty() -> TimelinePhase.EMPTY
                         else -> TimelinePhase.CONTENT
                     }
                 mutableState.update {

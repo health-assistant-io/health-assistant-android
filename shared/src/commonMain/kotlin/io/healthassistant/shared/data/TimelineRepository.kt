@@ -66,6 +66,7 @@ class TimelineRepository(
     private val network: NetworkStatus,
     private val clock: Clock = SystemClock,
     pageSize: Int = TimelinePager.DEFAULT_PAGE_SIZE,
+    private val cacheTtlMs: Long = DEFAULT_CACHE_TTL_MS,
 ) {
     private val pager = TimelinePager(gateway, pageSize)
 
@@ -90,6 +91,10 @@ class TimelineRepository(
         fallback: TimelineResult = TimelineResult.OfflineEmpty,
     ): TimelineResult {
         val snapshot = cache.load(connectionId)?.takeIf { it.filterKey == filter.key } ?: return fallback
+        if (!snapshot.isFresh(clock.nowMs(), cacheTtlMs)) {
+            cache.clear(connectionId)
+            return fallback
+        }
         return TimelineResult.Content(
             state = snapshot.state(),
             fromCache = true,
@@ -142,7 +147,17 @@ class TimelineRepository(
         )
         return TimelineResult.Content(state, fromCache = false, cachedAtMs = at)
     }
+
+    companion object {
+        /** A cached page is shown offline for at most 30 days. */
+        const val DEFAULT_CACHE_TTL_MS: Long = 30L * 24 * 60 * 60 * 1000
+    }
 }
+
+private fun TimelineCacheSnapshot.isFresh(
+    nowMs: Long,
+    ttlMs: Long,
+): Boolean = nowMs - cachedAtMs <= ttlMs
 
 private fun TimelineCacheSnapshot.state(): TimelinePagingState =
     TimelinePagingState(

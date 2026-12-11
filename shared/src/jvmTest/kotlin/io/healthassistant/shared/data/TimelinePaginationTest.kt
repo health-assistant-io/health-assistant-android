@@ -91,7 +91,8 @@ class TimelinePaginationTest {
         gateway: TimelineGateway,
         cache: TimelineCacheStore,
         online: Boolean = true,
-    ) = TimelineRepository(gateway, cache, NetworkStatus { online }, Clock { fixedNow }, pageSize = 25)
+        cacheTtlMs: Long = TimelineRepository.DEFAULT_CACHE_TTL_MS,
+    ) = TimelineRepository(gateway, cache, NetworkStatus { online }, Clock { fixedNow }, pageSize = 25, cacheTtlMs = cacheTtlMs)
 
     private suspend fun drain(
         repository: TimelineRepository,
@@ -158,7 +159,7 @@ class TimelinePaginationTest {
         }
 
     @Test
-    fun `a soft-deleted record cached before the delete is absent after a refresh`() =
+    fun `a soft-deleted record served from the cache is dropped by the next refresh`() =
         runTest {
             val live = twoYearFixture()
             val cache = MemoryCache()
@@ -172,12 +173,16 @@ class TimelinePaginationTest {
                     cachedAtMs = fixedNow - 1_000,
                 ),
             )
+            val repository = repo(FakeGateway(mapOf("A" to live), "A"), cache)
 
-            val content = repo(FakeGateway(mapOf("A" to live), "A"), cache).load("A", TimelineFilter()) as TimelineResult.Content
+            val cached = repository.cached("A", TimelineFilter()) as TimelineResult.Content
+            assertTrue("the cache-hit path really serves the stale row", cached.fromCache)
+            assertTrue(cached.state.items.any { it.id == "soft-deleted" })
 
-            assertTrue(content.state.items.none { it.id == "soft-deleted" })
+            val refreshed = repository.load("A", TimelineFilter()) as TimelineResult.Content
+            assertTrue(refreshed.state.items.none { it.id == "soft-deleted" })
             assertTrue(cache.load("A")!!.items.none { it.id == "soft-deleted" })
-            assertEquals(25, content.state.items.size)
+            assertEquals(25, refreshed.state.items.size)
         }
 
     @Test
@@ -207,18 +212,19 @@ class TimelinePaginationTest {
         }
 
     @Test
-    fun `a clinical-read-only feed has zero document items`() =
+    fun `the client renders exactly the server's rows and never adds a document row`() =
         runTest {
-            val clinical =
+            val serverRows =
                 listOf(
                     item("observation", "o1", day(0)),
                     item("examination", "e1", day(1)),
                     item("clinical_event", "c1", day(2)),
                 )
             val content =
-                repo(FakeGateway(mapOf("A" to clinical), "A"), MemoryCache()).load("A", TimelineFilter()) as TimelineResult.Content
-            assertEquals(3, content.state.items.size)
-            assertTrue("the handler omits document rows without DOCUMENT_READ", content.state.items.none { it.type == "document" })
+                repo(FakeGateway(mapOf("A" to serverRows), "A"), MemoryCache()).load("A", TimelineFilter()) as TimelineResult.Content
+            assertEquals(serverRows.size, content.state.items.size)
+            assertEquals(serverRows.map { it.key }.toSet(), content.state.items.map { it.key }.toSet())
+            assertTrue("the client must not synthesize a row the server omitted", content.state.items.none { it.type == "document" })
         }
 
     @Test
@@ -259,6 +265,32 @@ class TimelinePaginationTest {
                 TimelineResult.OfflineEmpty,
                 repo(FakeGateway(emptyMap(), "A"), MemoryCache(), online = false).load("A", TimelineFilter()),
             )
+        }
+
+    @Test
+    fun `a cached page older than the ttl is not served and is dropped`() =
+        runTest {
+            val cache = MemoryCache()
+            val fresh = item("observation", "o1", day(0))
+            cache.save(
+                "A",
+                TimelineCacheSnapshot(
+                    filterKey = TimelineFilter().key,
+                    items = listOf(fresh),
+                    nextCursor = null,
+                    hasMore = false,
+                    cachedAtMs = fixedNow - 2_000,
+                ),
+            )
+
+            val withinTtl = repo(FakeGateway(emptyMap(), "A"), cache, online = false, cacheTtlMs = 5_000)
+            val served = withinTtl.load("A", TimelineFilter()) as TimelineResult.Content
+            assertTrue(served.fromCache)
+            assertEquals(listOf(fresh.key), served.state.items.map { it.key })
+
+            val expired = repo(FakeGateway(emptyMap(), "A"), cache, online = false, cacheTtlMs = 1_000)
+            assertEquals(TimelineResult.OfflineEmpty, expired.load("A", TimelineFilter()))
+            assertNull("an expired snapshot is dropped", cache.load("A"))
         }
 
     @Test

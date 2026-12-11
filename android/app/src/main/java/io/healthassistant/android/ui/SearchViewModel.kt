@@ -38,6 +38,7 @@ class SearchViewModel(
     private val query = MutableStateFlow("")
     private val phase = MutableStateFlow(SearchPhase.IDLE)
     private val groups = MutableStateFlow<List<SearchGroup>>(emptyList())
+    private var generation = 0
 
     val state: StateFlow<SearchUiState> =
         combine(query, phase, groups) { q, p, g ->
@@ -46,11 +47,14 @@ class SearchViewModel(
 
     init {
         viewModelScope.launch {
-            query.searchDebounced().collectLatest { raw -> run(raw) }
+            query.searchDebounced().collectLatest { raw ->
+                run(raw, gen = ++generation)
+            }
         }
     }
 
     fun onQueryChange(next: String) {
+        generation += 1
         query.value = next
         if (next.isBlank()) {
             groups.value = emptyList()
@@ -58,18 +62,30 @@ class SearchViewModel(
         }
     }
 
+    /**
+     * Retry is the same serialised run as a typed query, tagged with a newer
+     * generation. A slow retry from an older query therefore cannot overwrite
+     * the result of the query typed after it.
+     */
     fun retry() {
-        viewModelScope.launch { run(query.value) }
+        val gen = ++generation
+        viewModelScope.launch { run(query.value, gen) }
     }
 
-    private suspend fun run(raw: String) {
+    private suspend fun run(
+        raw: String,
+        gen: Int,
+    ) {
+        if (gen != generation) return
         if (SearchQuery.normalized(raw) == null) {
             groups.value = emptyList()
             phase.value = if (raw.isBlank()) SearchPhase.IDLE else SearchPhase.TOO_SHORT
             return
         }
         phase.value = SearchPhase.LOADING
-        when (val result = runner.run(raw)) {
+        val result = runner.run(raw)
+        if (gen != generation) return
+        when (result) {
             is SearchRunResult.Results -> {
                 groups.value = groupSearchHits(result.hits)
                 phase.value = if (result.hits.isEmpty()) SearchPhase.EMPTY else SearchPhase.RESULTS
