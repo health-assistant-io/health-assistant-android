@@ -6,6 +6,26 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.3.0-rc.5] - 2026-12-11
+
+### Added
+
+- **A records hub that reflects the record.** A family surface listing every saved person with the active one marked; a documents hub with every document for the active patient, including ones with no examination; an all-time timeline that merges visits, results, documents, events and doses; and one global search across all of them, grouped by source. Every one of these says plainly when the server has the surface switched off or the credential may not read it, instead of showing an empty screen.
+- **Uploading a document that has no examination**, with the size limit checked before the file leaves the phone.
+- **Editing what you could only read before.** Examinations, medications, allergies, vaccines, clinical events and doctors can be created, edited and deleted offline, and the change drains when the connection returns. A retried create returns the existing record rather than making a second one.
+- **The owner's side of sharing.** People-with-access lists the outbound grants for the active patient and revokes one after a confirmation; a refused revoke is shown and the grant stays.
+
+### Fixed
+
+- **Reminders could double or vanish at the seams.** A daily capability heartbeat keeps the server's view of this device current, so exactly one side reminds; the device reports its timezone so the grace window is measured locally; a finished prescription no longer escalates; and the lock screen no longer names a medication unless the user opts in.
+- **Quiet hours reach device reminders**, suppressing the notification while still recording the dose.
+
+### Accessibility
+
+- Every icon-only action is labelled, the small text style is now 12 sp, text scales to 130% without shrinking, and both shipped locales carry every key - enforced by tests and by lint treating missing translations and content descriptions as errors. Simple mode now gates deep links too, not just the visible tabs.
+
+`versionCode` 9. Pins core `v0.15.0-rc.5`.
+
 ### Added
 
 - **An all-time timeline and one global search.** A Timeline tab merges

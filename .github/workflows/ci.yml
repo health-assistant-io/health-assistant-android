@@ -31,7 +31,7 @@ jobs:
       # drifts with core. Bump this tag (and release.yml) together with the
       # app's SDK usage.
       - name: Clone the sibling core/ repo (bridge Kotlin SDK, pinned)
-        run: git clone --depth 1 --branch v0.15.0-rc.3 https://github.com/health-assistant-io/health-assistant.git "$GITHUB_WORKSPACE/../core"
+        run: git clone --depth 1 --branch v0.15.0-rc.5 https://github.com/health-assistant-io/health-assistant.git "$GITHUB_WORKSPACE/../core"
 
       - uses: actions/setup-java@v6
         with:
