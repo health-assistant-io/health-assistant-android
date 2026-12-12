@@ -20,9 +20,12 @@ fun RecordsRoute(
     onOpenEvents: () -> Unit = {},
     onOpenDoctors: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
+    onOpenSummary: () -> Unit = {},
     showSearch: Boolean = true,
+    showSummary: Boolean = true,
     timelineNoticeRes: Int? = null,
     searchNoticeRes: Int? = null,
+    summaryNoticeRes: Int? = null,
     simpleMode: Boolean = false,
 ) {
     RecordsScreen(
@@ -35,9 +38,12 @@ fun RecordsRoute(
         onOpenEvents = onOpenEvents,
         onOpenDoctors = onOpenDoctors,
         onOpenSearch = onOpenSearch,
+        onOpenSummary = onOpenSummary,
         showSearch = showSearch,
+        showSummary = showSummary,
         timelineNoticeRes = timelineNoticeRes,
         searchNoticeRes = searchNoticeRes,
+        summaryNoticeRes = summaryNoticeRes,
         simpleMode = simpleMode,
     )
 }

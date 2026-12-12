@@ -69,6 +69,7 @@ private val SIMPLE_MODE_BLOCKED_ROOTS: Set<String> =
         HARoutes.DATA_STORAGE,
         HARoutes.NOTIFICATIONS_SETTINGS,
         HARoutes.ACCESSIBILITY,
+        HARoutes.SUMMARY,
     )
 
 /** A deep-link route resolved against the current disclosure level. [blocked]
@@ -101,6 +102,7 @@ object HARoutes {
     const val SEARCH = "search"
     const val DATA_QUALITY = "data_quality"
     const val GLUCOSE = "glucose"
+    const val SUMMARY = "summary"
 
     // Phase H — the native clinical-record list screens (reached from Records).
     const val EXAMINATIONS = "examinations"
