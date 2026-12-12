@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.healthassistant.android.data.ShareRevokeJournal
+import io.healthassistant.android.data.sweepPendingShareRevokes
 import io.healthassistant.shared.data.ShareGateway
 import io.healthassistant.shared.data.ShareLinkRow
 import io.healthassistant.shared.data.ShareListResult
@@ -34,6 +36,7 @@ sealed interface ShareLinksUiState {
 class ShareLinksViewModel(
     private val gateway: ShareGateway,
     private val network: () -> Boolean,
+    private val journal: ShareRevokeJournal,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<ShareLinksUiState>(ShareLinksUiState.Loading)
     val state: StateFlow<ShareLinksUiState> = mutableState.asStateFlow()
@@ -52,6 +55,7 @@ class ShareLinksViewModel(
         }
         mutableState.value = ShareLinksUiState.Loading
         viewModelScope.launch {
+            sweepPendingShareRevokes(gateway, journal)
             mutableState.value =
                 when (val result = gateway.list()) {
                     is ShareListResult.Rows ->
@@ -90,8 +94,9 @@ class ShareLinksViewModel(
         fun factory(
             gateway: ShareGateway,
             network: () -> Boolean,
+            journal: ShareRevokeJournal,
         ) = viewModelFactory {
-            initializer { ShareLinksViewModel(gateway, network) }
+            initializer { ShareLinksViewModel(gateway, network, journal) }
         }
     }
 }

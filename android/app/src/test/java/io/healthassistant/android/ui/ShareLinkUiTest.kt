@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import io.healthassistant.android.data.ShareRevokeJournal
 import io.healthassistant.shared.data.ShareCreateResult
 import io.healthassistant.shared.data.ShareGateway
 import io.healthassistant.shared.data.ShareLinkCreated
@@ -127,7 +128,7 @@ class ShareLinkUiTest {
 
     @Test
     fun `leaving the passcode step asks for confirmation`() {
-        val viewModel = ShareFlowViewModel(FakeGateway())
+        val viewModel = ShareFlowViewModel(FakeGateway(), MemoryJournal())
         viewModel.start(view())
         viewModel.continueFromPreview()
         viewModel.continueFromExpiry()
@@ -258,6 +259,20 @@ class ShareLinkUiTest {
                     SummarySectionView(kind = SummarySectionKind.ALLERGIES, rows = emptyList()),
                 ),
         )
+
+    private class MemoryJournal : ShareRevokeJournal {
+        val ids = mutableSetOf<String>()
+
+        override fun record(linkId: String) {
+            ids += linkId
+        }
+
+        override fun clear(linkId: String) {
+            ids -= linkId
+        }
+
+        override fun pending(): Set<String> = ids.toSet()
+    }
 
     private class FakeGateway : ShareGateway {
         override suspend fun create(

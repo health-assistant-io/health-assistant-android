@@ -4,12 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.healthassistant.android.data.ShareRevokeJournal
 import io.healthassistant.shared.data.SHARE_DEFAULT_EXPIRY_DAYS
 import io.healthassistant.shared.data.SHARE_EXPIRY_OPTIONS
 import io.healthassistant.shared.data.ShareCreateResult
 import io.healthassistant.shared.data.ShareGateway
 import io.healthassistant.shared.data.ShareLinkCreated
 import io.healthassistant.shared.data.SharePasscodeLength
+import io.healthassistant.shared.data.ShareRevokeResult
 import io.healthassistant.shared.data.SummaryView
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +49,7 @@ data class ShareFlowUiState(
  */
 class ShareFlowViewModel(
     private val gateway: ShareGateway,
+    private val journal: ShareRevokeJournal,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(ShareFlowUiState())
     val state: StateFlow<ShareFlowUiState> = mutableState.asStateFlow()
@@ -81,6 +84,7 @@ class ShareFlowViewModel(
     fun createLink() {
         val current = mutableState.value
         if (current.created != null && !current.working) {
+            journal.clear(current.created.id)
             mutableState.update { it.copy(step = ShareStep.CREATED) }
         } else if (!current.working) {
             generate()
@@ -109,6 +113,18 @@ class ShareFlowViewModel(
     }
 
     fun confirmLeave() {
+        val abandoned = mutableState.value.created?.id
+        if (abandoned != null) {
+            viewModelScope.launch {
+                when (gateway.revoke(abandoned)) {
+                    ShareRevokeResult.Revoked, ShareRevokeResult.NotFound -> journal.clear(abandoned)
+                    ShareRevokeResult.FeatureDisabled,
+                    ShareRevokeResult.NotPermitted,
+                    is ShareRevokeResult.Unavailable,
+                    -> Unit
+                }
+            }
+        }
         close()
     }
 
@@ -137,6 +153,7 @@ class ShareFlowViewModel(
             if (request != generation) return@launch
             when (result) {
                 is ShareCreateResult.Created -> {
+                    journal.record(result.link.id)
                     mutableState.update {
                         it.copy(
                             created = result.link,
@@ -147,7 +164,13 @@ class ShareFlowViewModel(
                         )
                     }
                     if (previous != null && previous.id != result.link.id) {
-                        gateway.revoke(previous.id)
+                        when (gateway.revoke(previous.id)) {
+                            ShareRevokeResult.Revoked, ShareRevokeResult.NotFound -> journal.clear(previous.id)
+                            ShareRevokeResult.FeatureDisabled,
+                            ShareRevokeResult.NotPermitted,
+                            is ShareRevokeResult.Unavailable,
+                            -> Unit
+                        }
                     }
                 }
                 ShareCreateResult.FeatureDisabled ->
@@ -161,9 +184,11 @@ class ShareFlowViewModel(
     }
 
     companion object {
-        fun factory(gateway: ShareGateway) =
-            viewModelFactory {
-                initializer { ShareFlowViewModel(gateway) }
-            }
+        fun factory(
+            gateway: ShareGateway,
+            journal: ShareRevokeJournal,
+        ) = viewModelFactory {
+            initializer { ShareFlowViewModel(gateway, journal) }
+        }
     }
 }

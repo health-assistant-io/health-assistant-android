@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import io.healthassistant.android.data.ShareRevokeJournal
 import io.healthassistant.shared.data.ShareCreateResult
 import io.healthassistant.shared.data.ShareGateway
 import io.healthassistant.shared.data.ShareLinkRow
@@ -92,7 +93,7 @@ class ShareLinksUiTest {
     @Test
     fun `a second revoke 404s and the revoked row stays revoked`() {
         val gateway = RevokingGateway()
-        val viewModel = ShareLinksViewModel(gateway) { true }
+        val viewModel = ShareLinksViewModel(gateway, { true }, MemoryJournal())
 
         composeRule.setContent {
             val state by viewModel.state.collectAsState()
@@ -145,6 +146,20 @@ class ShareLinksUiTest {
             expiresAt = expires,
             status = status,
         )
+
+    private class MemoryJournal : ShareRevokeJournal {
+        val ids = mutableSetOf<String>()
+
+        override fun record(linkId: String) {
+            ids += linkId
+        }
+
+        override fun clear(linkId: String) {
+            ids -= linkId
+        }
+
+        override fun pending(): Set<String> = ids.toSet()
+    }
 
     private class RevokingGateway : ShareGateway {
         var calls = 0

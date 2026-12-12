@@ -17,6 +17,7 @@ import io.healthassistant.android.R
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.DocumentOpener
 import io.healthassistant.android.data.MutationQueueProvider
+import io.healthassistant.android.data.PreferencesShareRevokeJournal
 import io.healthassistant.android.data.SummaryLocalCache
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.data.BridgeShareGateway
@@ -58,6 +59,7 @@ fun SummaryRoute(
     val cache = remember(connectionId) { SummaryLocalCache(context, connectionId) }
     val gateway = remember(client) { BridgeSummaryGateway(client) }
     val shareGateway = remember(client) { BridgeShareGateway(client) }
+    val revokeJournal = remember(context) { PreferencesShareRevokeJournal(context) }
     val locale = remember { Locale.getDefault().toLanguageTag() }
 
     val viewModel: SummaryViewModel =
@@ -78,7 +80,7 @@ fun SummaryRoute(
     val shareViewModel: ShareFlowViewModel =
         viewModel(
             key = "share-$connectionId",
-            factory = ShareFlowViewModel.factory(shareGateway),
+            factory = ShareFlowViewModel.factory(shareGateway, revokeJournal),
         )
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shareState by shareViewModel.state.collectAsStateWithLifecycle()
