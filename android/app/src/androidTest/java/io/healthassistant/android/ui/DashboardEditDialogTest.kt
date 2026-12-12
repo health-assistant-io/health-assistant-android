@@ -1,5 +1,6 @@
 package io.healthassistant.android.ui
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -42,9 +43,9 @@ class DashboardEditDialogTest {
         composeRule.onNodeWithText("Heart Rate").assertIsDisplayed()
         composeRule.onNodeWithText("72 bpm").assertIsDisplayed()
         composeRule.onNodeWithText("Fasting Glucose").assertIsDisplayed()
-        // Heart Rate is shown → Remove; the others offer Add.
+        // Heart Rate is shown → Remove; the other two options offer Add.
         composeRule.onNodeWithText("Remove").assertIsDisplayed()
-        composeRule.onNodeWithText("Add").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Add").assertCountEquals(2)
     }
 
     @Test

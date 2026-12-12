@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import io.healthassistant.shared.data.ExaminationSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,11 +31,12 @@ class RecordsScreenTest {
             RecordsScreen()
         }
 
-        composeRule.onNodeWithText("Examinations").assertIsDisplayed()
-        composeRule.onNodeWithText("Medications").assertIsDisplayed()
-        composeRule.onNodeWithText("Allergies").assertIsDisplayed()
-        composeRule.onNodeWithText("Vaccines").assertIsDisplayed()
-        composeRule.onNodeWithText("Clinical events").assertIsDisplayed()
+        // The hub is a long scrollable list; scroll each row into view.
+        composeRule.onNodeWithText("Examinations").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Medications").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Allergies").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Vaccines").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Clinical events").performScrollTo().assertIsDisplayed()
     }
 
     @Test

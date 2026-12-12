@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import io.healthassistant.shared.onboarding.ConnectionCredential
 import io.healthassistant.shared.onboarding.Onboarding
@@ -82,8 +83,8 @@ class OnboardingScreenTest {
         setContent(onConnect = {})
 
         // Manual fields are hidden until "Enter details manually" is tapped.
-        composeRule.onNodeWithText("Enter details manually").performClick()
-        composeRule.onNodeWithText("Server URL").assertIsDisplayed()
-        composeRule.onNodeWithText("Instance ID").assertIsDisplayed()
+        composeRule.onNodeWithText("Enter details manually").performScrollTo().performClick()
+        composeRule.onNodeWithText("Server URL").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Instance ID").performScrollTo().assertIsDisplayed()
     }
 }
