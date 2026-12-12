@@ -1,0 +1,41 @@
+package io.healthassistant.android.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.data.BridgeShareGateway
+import io.healthassistant.shared.data.repository.ConnectivityProvider
+import org.koin.compose.koinInject
+
+@Composable
+fun ShareLinksRoute(
+    client: BridgeClient,
+    patientFallback: String?,
+    onBack: () -> Unit,
+    onCreateNew: () -> Unit,
+) {
+    val connectivity: ConnectivityProvider = koinInject()
+    val gateway = remember(client) { BridgeShareGateway(client) }
+    val viewModel: ShareLinksViewModel =
+        viewModel(
+            key = "share-links-${client.integrationId}",
+            factory = ShareLinksViewModel.factory(gateway) { connectivity.isOnline() },
+        )
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val revoking by viewModel.revoking.collectAsStateWithLifecycle()
+
+    SecureDocumentScreen()
+
+    ShareLinksScreen(
+        state = state,
+        patientName = patientFallback,
+        revokingId = revoking,
+        onBack = onBack,
+        onRefresh = viewModel::refresh,
+        onRevoke = viewModel::revoke,
+        onCreateNew = onCreateNew,
+    )
+}

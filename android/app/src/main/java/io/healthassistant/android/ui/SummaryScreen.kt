@@ -89,8 +89,9 @@ fun SummaryScreen(
     onOpenExam: (String) -> Unit,
     onSharePdf: () -> Unit = {},
     onCreateLink: () -> Unit = {},
+    onOpenSharedLinks: () -> Unit = {},
     onGetFullSummary: () -> Unit = {},
-    sharingEnabled: Boolean = false,
+    sharingEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -117,6 +118,13 @@ fun SummaryScreen(
                             Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.action_more))
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.summary_shared_links)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onOpenSharedLinks()
+                                },
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.summary_refresh)) },
                                 onClick = {
@@ -210,7 +218,7 @@ fun SummaryScreen(
     }
 }
 
-private fun SummaryUiState.content(): SummaryView? =
+internal fun SummaryUiState.content(): SummaryView? =
     when (this) {
         is SummaryUiState.Loaded -> view
         is SummaryUiState.PartiallySynced -> view
@@ -418,11 +426,12 @@ private fun AnchorBlock(
 }
 
 @Composable
-private fun SectionBlock(
+internal fun SectionBlock(
     section: SummarySectionView,
     showAll: Boolean,
     onShowAll: () -> Unit,
     onOpenRow: (SummaryRow) -> Unit,
+    interactive: Boolean = true,
 ) {
     Spacer(Modifier.height(4.dp))
     Text(
@@ -440,7 +449,7 @@ private fun SectionBlock(
         section.rows.isEmpty() -> EmptySection(section.kind)
         else -> {
             val visible = if (showAll) section.rows else section.rows.take(section.kind.limit)
-            visible.forEach { row -> RowItem(section.kind, row, onOpenRow) }
+            visible.forEach { row -> RowItem(section.kind, row, onOpenRow, interactive) }
             if (section.rows.size > section.kind.limit) {
                 TextButton(onClick = onShowAll) {
                     Text(stringResource(R.string.biomarkers_show_all, section.rows.size))
@@ -451,7 +460,7 @@ private fun SectionBlock(
 }
 
 @Composable
-private fun EmptySection(kind: SummarySectionKind) {
+internal fun EmptySection(kind: SummarySectionKind) {
     Text(
         stringResource(emptyTextRes(kind)),
         style = MaterialTheme.typography.bodyMedium,
@@ -467,10 +476,11 @@ private fun EmptySection(kind: SummarySectionKind) {
 }
 
 @Composable
-private fun RowItem(
+internal fun RowItem(
     kind: SummarySectionKind,
     row: SummaryRow,
     onOpenRow: (SummaryRow) -> Unit,
+    interactive: Boolean = true,
 ) {
     val lineTwo = provenanceLine(kind, row)
     val lineTwoA11y = provenanceLine(kind, row, a11y = true)
@@ -480,7 +490,7 @@ private fun RowItem(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
     val tappableModifier =
-        if (row.tappable) {
+        if (row.tappable && interactive) {
             base
                 .clickable { onOpenRow(row) }
                 .clearAndSetSemantics {
@@ -516,7 +526,7 @@ private fun RowItem(
             if (row.status != SummaryStatus.NONE) {
                 StatusChip(row.status)
             }
-            if (row.tappable) {
+            if (row.tappable && interactive) {
                 Icon(
                     Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
@@ -603,8 +613,6 @@ private fun SummaryActionBar(
             when {
                 empty -> Text(stringResource(R.string.summary_empty_no_share), style = MaterialTheme.typography.bodySmall)
                 offline -> Text(stringResource(R.string.share_offline), style = MaterialTheme.typography.bodySmall)
-                !sharingEnabled && !blocked ->
-                    Text(stringResource(R.string.summary_share_unavailable), style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
@@ -702,7 +710,7 @@ private fun ProvenanceSheet(
 }
 
 @Composable
-private fun firstLineValue(row: SummaryRow): String? =
+internal fun firstLineValue(row: SummaryRow): String? =
     when {
         row.value != null -> listOfNotNull(row.value, row.unit).joinToString(" ")
         row.dose != null -> row.dose
@@ -710,7 +718,7 @@ private fun firstLineValue(row: SummaryRow): String? =
     }
 
 @Composable
-private fun provenanceLine(
+internal fun provenanceLine(
     kind: SummarySectionKind,
     row: SummaryRow,
     a11y: Boolean = false,
@@ -778,7 +786,7 @@ private fun sourceLine(row: SummaryRow): String =
     }
 
 @Composable
-private fun rowDescription(
+internal fun rowDescription(
     row: SummaryRow,
     lineTwo: String?,
 ): String {
@@ -802,7 +810,7 @@ private fun rowDescription(
 }
 
 @Composable
-private fun statusLabel(status: SummaryStatus): String? =
+internal fun statusLabel(status: SummaryStatus): String? =
     when (status) {
         SummaryStatus.HIGH -> stringResource(R.string.status_high)
         SummaryStatus.LOW -> stringResource(R.string.status_low)
@@ -811,7 +819,7 @@ private fun statusLabel(status: SummaryStatus): String? =
     }
 
 @Composable
-private fun verbLabel(verb: String): String =
+internal fun verbLabel(verb: String): String =
     when (verb.lowercase()) {
         "new_result" -> stringResource(R.string.summary_change_new_result)
         "new_visit" -> stringResource(R.string.summary_change_new_visit)
@@ -822,7 +830,7 @@ private fun verbLabel(verb: String): String =
         else -> verb
     }
 
-private fun sectionTitleRes(kind: SummarySectionKind): Int =
+internal fun sectionTitleRes(kind: SummarySectionKind): Int =
     when (kind) {
         SummarySectionKind.CHANGES -> R.string.summary_section_changes
         SummarySectionKind.CONDITIONS -> R.string.summary_section_conditions
@@ -833,7 +841,7 @@ private fun sectionTitleRes(kind: SummarySectionKind): Int =
         SummarySectionKind.VISITS -> R.string.summary_section_visits
     }
 
-private fun emptyTextRes(kind: SummarySectionKind): Int =
+internal fun emptyTextRes(kind: SummarySectionKind): Int =
     when (kind) {
         SummarySectionKind.CHANGES -> R.string.summary_none_changes
         SummarySectionKind.CONDITIONS -> R.string.summary_none_conditions
@@ -844,7 +852,7 @@ private fun emptyTextRes(kind: SummarySectionKind): Int =
         SummarySectionKind.VISITS -> R.string.summary_none_visits
     }
 
-private fun rangeText(
+internal fun rangeText(
     range: SummaryRangeText,
     unit: String?,
 ): String {
@@ -856,7 +864,7 @@ private fun rangeText(
     return listOfNotNull(body, unit).joinToString(" ")
 }
 
-private fun formatSummaryDate(raw: String?): String? {
+internal fun formatSummaryDate(raw: String?): String? {
     if (raw.isNullOrBlank()) return null
     val locale = Locale.getDefault()
     val local =
@@ -867,7 +875,7 @@ private fun formatSummaryDate(raw: String?): String? {
     return DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(local)
 }
 
-private fun formatSummaryDateTime(raw: String?): String? {
+internal fun formatSummaryDateTime(raw: String?): String? {
     if (raw.isNullOrBlank()) return null
     val locale = Locale.getDefault()
     val local =

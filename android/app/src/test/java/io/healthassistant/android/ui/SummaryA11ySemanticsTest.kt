@@ -3,7 +3,7 @@ package io.healthassistant.android.ui
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -193,15 +193,14 @@ class SummaryA11ySemanticsTest {
     }
 
     @Test
-    fun `the share actions are disabled with a reason and no dead overflow item`() {
+    fun `the share actions are enabled and the overflow opens shared links`() {
         composeRule.setContent { Screen() }
 
-        composeRule.onNodeWithText("Share as PDF").assertIsNotEnabled()
-        composeRule.onNodeWithText("Create a link").assertIsNotEnabled()
-        composeRule.onNodeWithText("Sharing arrives with the next update.").assertIsDisplayed()
+        composeRule.onNodeWithText("Share as PDF").assertIsEnabled()
+        composeRule.onNodeWithText("Create a link").assertIsEnabled()
 
         composeRule.onNodeWithContentDescription("More").performClick()
-        composeRule.onNodeWithText("Shared links").assertDoesNotExist()
+        composeRule.onNodeWithText("Shared links").assertIsDisplayed()
     }
 
     @Test
