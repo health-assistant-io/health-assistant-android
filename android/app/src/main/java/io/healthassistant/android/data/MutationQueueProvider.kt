@@ -2,6 +2,7 @@ package io.healthassistant.android.data
 
 import android.content.Context
 import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.sync.BridgeSyncSender
 import io.healthassistant.shared.sync.MutationQueue
 import io.healthassistant.shared.sync.OutboxStore
@@ -51,7 +52,7 @@ class MutationQueueProvider(
     ): BridgeClient? {
         if (activeClient?.integrationId == connectionId) return activeClient
         val credential = credentials.loadAll().firstOrNull { it.integrationId == connectionId } ?: return null
-        return BridgeClient(
+        return BridgeClients.create(
             baseUrl = credential.baseUrl,
             integrationId = credential.integrationId,
             apiSecret = credential.apiSecret,

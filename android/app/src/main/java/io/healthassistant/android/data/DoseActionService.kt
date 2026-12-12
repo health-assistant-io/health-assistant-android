@@ -8,7 +8,7 @@ import io.healthassistant.android.work.DoseReminderPolicy
 import io.healthassistant.android.work.MedicationReminderResync
 import io.healthassistant.android.work.MedicationReminderScheduler
 import io.healthassistant.android.work.SyncNotifications
-import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.doses.DoseAction
 import io.healthassistant.shared.doses.DoseActionRequest
 import io.healthassistant.shared.doses.DoseLog
@@ -118,7 +118,7 @@ class DoseActionService(
                 koin
                     .get<MutationQueueProvider>()
                     .forClient(
-                        BridgeClient(
+                        BridgeClients.create(
                             baseUrl = credential.baseUrl,
                             integrationId = credential.integrationId,
                             apiSecret = credential.apiSecret,

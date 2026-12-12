@@ -17,6 +17,7 @@ import io.healthassistant.android.notifications.NotificationCategory
 import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.bridge.BridgeException
+import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.onboarding.ConnectionCredential
 import io.healthassistant.shared.push.PushHandshake
 import kotlinx.datetime.TimeZone
@@ -128,7 +129,7 @@ class MobilePushReceiver : MessagingReceiver() {
             val deviceId = store.deviceId()
             if (credential != null) {
                 val client =
-                    BridgeClient(
+                    BridgeClients.create(
                         baseUrl = credential.baseUrl,
                         integrationId = credential.integrationId,
                         apiSecret = credential.apiSecret,
@@ -154,7 +155,7 @@ class MobilePushReceiver : MessagingReceiver() {
     ) {
         val credential = CredentialStore(context).load() ?: return
         val client =
-            BridgeClient(
+            BridgeClients.create(
                 baseUrl = credential.baseUrl,
                 integrationId = credential.integrationId,
                 apiSecret = credential.apiSecret,
@@ -185,7 +186,7 @@ class MobilePushReceiver : MessagingReceiver() {
     ) {
         val credential = CredentialStore(context).load() ?: return
         val client =
-            BridgeClient(
+            BridgeClients.create(
                 baseUrl = credential.baseUrl,
                 integrationId = credential.integrationId,
                 apiSecret = credential.apiSecret,

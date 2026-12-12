@@ -189,6 +189,26 @@ POST   /timeline                       (signed body {cursor, type, from, to, lim
 builder normalizes + drops unrecognized severities so a request never 422s.
 Display names: `io.healthassistant.shared.data.ClinicalRecordDisplays`.
 
+## Bridge transport (rate limits, coalescing, cold start)
+
+Every bridge client is opened through
+`io.healthassistant.shared.bridge.BridgeClients` (`shared` jvmMain), which
+installs one shared `ThrottledEngine` per `baseUrl` + integration. It owns:
+
+- **`Retry-After`** — a 429 closes a shared gate for the header's value (or a
+  jittered exponential default); every later request waits for the gate, so the
+  SDK's immediate retry is delayed rather than fired.
+- **Read coalescing** — identical GETs (and the read POSTs `/timeline`,
+  `/search`, `/summary` with the same body) share one in-flight call. Writes
+  are never coalesced.
+- **Cold-start budget** — reads are admitted through a burst-of-five,
+  one-per-second token bucket; writes bypass it.
+
+A direct `BridgeClient(...)` construction (tests, or a new call site) bypasses
+all three. Open new clients with `BridgeClients.create`, and read the shared
+gate with `BridgeClients.throttle(baseUrl, integrationId)` when a screen must
+say it is rate-limited (see `HomeViewModel`).
+
 ## Kotlin SDK (0.4.0)
 
 `core/integrations/health-assistant-bridge/kotlin-sdk/` — `BridgeClient` with typed

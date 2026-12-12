@@ -98,6 +98,7 @@
     <string name="home_inbox">Εισερχόμενα</string>
     <string name="home_inbox_empty">Καμία νέα ειδοποίηση.</string>
     <string name="home_empty_dashboard">Καμία μέτρηση ακόμη — συγχρονίστε για να δείτε τα δεδομένα σας.</string>
+    <string name="home_rate_limited">Ο διακομιστής σάς ζήτησε να επιβραδύνουμε — νέα προσπάθεια σε λίγο.</string>
     <string name="status_high">Υψηλό</string>
     <string name="status_low">Χαμηλό</string>
     <string name="status_normal">Φυσιολογικό</string>

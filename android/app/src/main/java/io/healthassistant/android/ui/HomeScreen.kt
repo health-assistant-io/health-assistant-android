@@ -92,6 +92,7 @@ fun HomeScreen(
     readings: List<BiomarkerReading>,
     reachability: ServerReachability,
     loading: Boolean = false,
+    rateLimited: Boolean = false,
     staleMeta: io.healthassistant.shared.data.cache.CacheMetaState? = null,
     online: Boolean = true,
     medications: List<io.healthassistant.bridge.Medication> = emptyList(),
@@ -160,8 +161,14 @@ fun HomeScreen(
             Spacer(Modifier.height(24.dp))
             Text(stringResource(R.string.home_today), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
-            when (homeContentPhase(loading, readings.size)) {
+            when (homeContentPhase(loading, readings.size, rateLimited)) {
                 HomeContentPhase.LOADING -> ListSkeleton(rows = 3, modifier = Modifier.fillMaxWidth())
+                HomeContentPhase.RATE_LIMITED ->
+                    Text(
+                        stringResource(R.string.home_rate_limited),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
                 HomeContentPhase.EMPTY ->
                     Text(
                         stringResource(R.string.home_empty_dashboard),
@@ -231,17 +238,19 @@ fun HomeScreen(
 }
 
 /** What the content area can honestly say: nothing until the first cache read
- *  completes, then empty or content. */
-internal enum class HomeContentPhase { LOADING, EMPTY, CONTENT }
+ *  completes, then empty, content, or "the server asked us to slow down". */
+internal enum class HomeContentPhase { LOADING, EMPTY, CONTENT, RATE_LIMITED }
 
 internal fun homeContentPhase(
     loading: Boolean,
     readingCount: Int,
+    rateLimited: Boolean = false,
 ): HomeContentPhase =
     when {
         loading -> HomeContentPhase.LOADING
-        readingCount == 0 -> HomeContentPhase.EMPTY
-        else -> HomeContentPhase.CONTENT
+        readingCount > 0 -> HomeContentPhase.CONTENT
+        rateLimited -> HomeContentPhase.RATE_LIMITED
+        else -> HomeContentPhase.EMPTY
     }
 
 /** Pure status derivation for the header status chip (JVM-testable). */

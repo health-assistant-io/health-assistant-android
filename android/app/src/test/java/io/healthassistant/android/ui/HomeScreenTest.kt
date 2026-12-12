@@ -355,6 +355,22 @@ class HomeScreenTest {
     }
 
     @Test
+    fun rate_limited_renders_retrying_and_never_the_empty_claim() {
+        composeRule.setContent {
+            HomeScreen(
+                monitor = monitor(),
+                readings = emptyList(),
+                reachability = ServerReachability.Online,
+                rateLimited = true,
+                onSyncNow = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Your server asked us to slow down — retrying shortly.").assertIsDisplayed()
+        composeRule.onNodeWithText("No readings yet — sync to see your health data.").assertDoesNotExist()
+    }
+
+    @Test
     fun loading_renders_a_skeleton_instead_of_the_empty_claim() {
         composeRule.setContent {
             HomeScreen(

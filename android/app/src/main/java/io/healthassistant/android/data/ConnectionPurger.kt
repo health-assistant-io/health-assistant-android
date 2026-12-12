@@ -7,7 +7,7 @@ import io.healthassistant.android.alerts.AlertRulesRepository
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.work.MedicationReminderScheduler
 import io.healthassistant.android.work.PushRegistration
-import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.data.TimelineCacheStore
 import io.healthassistant.shared.data.cache.DocumentByteStore
 import io.healthassistant.shared.onboarding.ConnectionCredential
@@ -80,7 +80,7 @@ class AndroidConnectionPurgeSideEffects(
         val credentials = CredentialStore(appContext)
         val deviceId = PushDeviceStore(appContext).deviceId()
         credentials.credential(connectionId)?.let { target ->
-            val client = BridgeClient(target.baseUrl, target.integrationId, target.apiSecret)
+            val client = BridgeClients.create(target.baseUrl, target.integrationId, target.apiSecret)
             runCatching { client.unregisterDevice(deviceId) }
             client.close()
         }
