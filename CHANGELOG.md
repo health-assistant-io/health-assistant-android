@@ -6,6 +6,10 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Launching no longer waits for the encrypted cache.** The Keystore passphrase and SQLCipher's first-open keying were built and paid on the main thread and then again at the first Home query; the database is now warmed on a background thread the moment the plaintext→SQLCipher migration allows it, and the one-time outbox stamp no longer builds the database on the way. On the API 37 emulator the encrypted cache is open 120 ms after process start instead of 355 ms, and first content lands around 3.1 s; on a POCO X3 the 2 s SQLCipher keying now starts with the app instead of behind the first query. The loading state, never a false empty, is unchanged, and the first-content budget is a recorded device-class figure (`STARTUP_BUDGET_MS`, 4 s) — see `docs/dev/development.md` › *Measuring a cold start*.
+
 ## [v1.3.0-rc.9] - 2026-12-12
 
 ### Fixed

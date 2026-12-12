@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.android.data.PullSyncRepository
 import io.healthassistant.android.data.ServerReachability
 import io.healthassistant.android.data.ServerReachabilityMonitor
+import io.healthassistant.android.data.markProcessPhase
 import io.healthassistant.android.monitoring.SyncMonitor
 import io.healthassistant.android.monitoring.SyncMonitorRepository
 import io.healthassistant.android.settings.DashboardPrefsRepository
@@ -37,6 +38,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -199,6 +201,12 @@ class HomeViewModel(
         )
 
     init {
+        // The startup measurement's last phase: the first cache read has
+        // completed and Home can render real content (debug only).
+        viewModelScope.launch {
+            state.first { !it.loading }
+            markProcessPhase("first-content")
+        }
         // Initial load + every refreshKey bump (pull-to-refresh, "Sync now").
         viewModelScope.launch {
             refreshKey.collect { reload() }

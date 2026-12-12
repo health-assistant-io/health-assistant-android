@@ -63,12 +63,12 @@ class OutboxConnectionBackfillTest {
             val dataStore = dataStore()
             store.enqueue(legacy("a"))
 
-            val first = OutboxConnectionBackfill.runOnce(context, db.outboxDao(), listOf("conn-a"), dataStore)
+            val first = OutboxConnectionBackfill.runOnce(context, { db.outboxDao() }, { listOf("conn-a") }, dataStore)
 
             assertEquals(1, first)
             assertEquals("conn-a", store.get("a")!!.connectionId)
 
-            val second = OutboxConnectionBackfill.runOnce(context, db.outboxDao(), listOf("conn-b"), dataStore)
+            val second = OutboxConnectionBackfill.runOnce(context, { db.outboxDao() }, { listOf("conn-b") }, dataStore)
 
             assertEquals("a second launch must not stamp again", 0, second)
             assertEquals("conn-a", store.get("a")!!.connectionId)
@@ -81,8 +81,8 @@ class OutboxConnectionBackfillTest {
             val dataStore = dataStore()
             store.enqueue(legacy("a"))
 
-            val first = OutboxConnectionBackfill.runOnce(context, db.outboxDao(), listOf("conn-a", "conn-b"), dataStore)
-            val later = OutboxConnectionBackfill.runOnce(context, db.outboxDao(), listOf("conn-a"), dataStore)
+            val first = OutboxConnectionBackfill.runOnce(context, { db.outboxDao() }, { listOf("conn-a", "conn-b") }, dataStore)
+            val later = OutboxConnectionBackfill.runOnce(context, { db.outboxDao() }, { listOf("conn-a") }, dataStore)
 
             assertEquals(0, first)
             assertEquals(0, later)
@@ -106,8 +106,8 @@ class OutboxConnectionBackfillTest {
             val dataStore = dataStore()
             store.enqueue(legacy("a"))
 
-            val first = OutboxConnectionBackfill.runOnce(context, db.outboxDao(), emptyList(), dataStore)
-            val later = OutboxConnectionBackfill.runOnce(context, db.outboxDao(), listOf("conn-later"), dataStore)
+            val first = OutboxConnectionBackfill.runOnce(context, { db.outboxDao() }, { emptyList() }, dataStore)
+            val later = OutboxConnectionBackfill.runOnce(context, { db.outboxDao() }, { listOf("conn-later") }, dataStore)
 
             assertEquals(0, first)
             assertEquals("the one-shot already ran, so a later connection cannot adopt the row", 0, later)

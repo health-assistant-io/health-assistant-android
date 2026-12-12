@@ -1,0 +1,74 @@
+package io.healthassistant.android.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StartupTraceTest {
+    private class FakeClock(
+        vararg steps: Long,
+    ) {
+        private val values = steps
+        private var index = 0
+
+        fun next(): Long = values[index.coerceAtMost(values.lastIndex)].also { index++ }
+    }
+
+    private fun traceOf(
+        origin: Long,
+        vararg steps: Long,
+    ) = StartupTrace(FakeClock(*steps)::next, origin)
+
+    @Test
+    fun `phases report completion offsets from process start`() {
+        val trace = traceOf(1_000, 1_050, 1_400)
+
+        trace.mark("migrate")
+        trace.mark("db-open")
+
+        assertEquals(listOf("migrate" to 50L, "db-open" to 400L), trace.phases())
+        assertEquals(400L, trace.totalMs())
+    }
+
+    @Test
+    fun `the budget is inclusive at the configured boundary`() {
+        val atBudget = traceOf(0, STARTUP_BUDGET_MS)
+        atBudget.mark("db-open")
+        assertFalse(atBudget.overBudget())
+
+        val justOver = traceOf(0, STARTUP_BUDGET_MS + 1)
+        justOver.mark("db-open")
+        assertTrue(justOver.overBudget())
+    }
+
+    @Test
+    fun `an empty trace is within budget`() {
+        assertFalse(traceOf(0, 0).overBudget())
+    }
+
+    @Test
+    fun `a warm open marks the open and reports success`() {
+        val trace = traceOf(0, 42)
+        var opened = false
+
+        val ready = warmCache({ opened = true }, trace)
+
+        assertTrue(opened)
+        assertTrue(ready)
+        assertEquals(listOf("db-open" to 42L), trace.phases())
+    }
+
+    @Test
+    fun `a failed warm open is recorded and never thrown`() {
+        val trace = traceOf(0, 42)
+
+        val ready = warmCache({ throw SecureStorageUnavailableException() }, trace)
+
+        assertFalse(ready)
+        assertEquals(
+            listOf("db-open-failed:SecureStorageUnavailableException" to 42L),
+            trace.phases(),
+        )
+    }
+}
