@@ -71,6 +71,7 @@ import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.chat.ChatCitationTarget
 import io.healthassistant.shared.data.BridgeSearchGateway
+import io.healthassistant.shared.data.BridgeSummaryGateway
 import io.healthassistant.shared.data.BridgeTimelineGateway
 import io.healthassistant.shared.data.SurfaceAvailability
 import io.healthassistant.shared.healthconnect.HcType
@@ -126,6 +127,7 @@ fun AppRoot(
     val simpleMode = uiPrefs.mode == UiMode.SIMPLE
     val connectionFailedMsg = stringResource(R.string.onboarding_connection_failed)
     val simpleModeBlockedMsg = stringResource(R.string.open_route_simple_blocked)
+    val summaryRescopedFmt = stringResource(R.string.summary_rescoped)
     val revocationRemovedMsg = stringResource(R.string.revocation_access_removed)
     val credentialAttentionMsg = stringResource(R.string.credential_attention)
     val reconnectLabel = stringResource(R.string.action_reconnect)
@@ -182,13 +184,24 @@ fun AppRoot(
     // the Records hub, instead of opening an empty screen.
     var timelineSurface by remember(client) { mutableStateOf(SurfaceAvailability.UNKNOWN) }
     var searchSurface by remember(client) { mutableStateOf(SurfaceAvailability.UNKNOWN) }
+    var summarySurface by remember(client) { mutableStateOf(SurfaceAvailability.UNKNOWN) }
     LaunchedEffect(client) {
         val active = client ?: return@LaunchedEffect
         timelineSurface = BridgeTimelineGateway(active).probe()
         searchSurface = BridgeSearchGateway(active).probe()
+        summarySurface = BridgeSummaryGateway(active).probe()
     }
     val tabs = visibleTabs(timelineSurface, simpleMode)
     val searchVisible = searchSurface != SurfaceAvailability.DISABLED && searchSurface != SurfaceAvailability.NOT_PERMITTED
+    val summaryVisible = summarySurface != SurfaceAvailability.DISABLED && summarySurface != SurfaceAvailability.NOT_PERMITTED
+    val summaryNotice =
+        if (summarySurface == SurfaceAvailability.DISABLED) R.string.records_summary_off else null
+    val activePatientLabel =
+        activeCred?.let { cred ->
+            store.meta(cred.integrationId).displayName?.takeIf { it.isNotBlank() }
+                ?: runCatching { java.net.URI(cred.baseUrl).host }.getOrNull()
+                ?: cred.integrationId
+        }
     val timelineNotice =
         when (timelineSurface) {
             SurfaceAvailability.DISABLED -> R.string.records_timeline_off
@@ -528,10 +541,29 @@ fun AppRoot(
                     onOpenEvents = { navController.navigate(HARoutes.EVENTS) },
                     onOpenDoctors = { navController.navigate(HARoutes.DOCTORS) },
                     onOpenSearch = { navController.navigate(HARoutes.SEARCH) },
+                    onOpenSummary = { navController.navigate(HARoutes.SUMMARY) },
                     showSearch = searchVisible,
+                    showSummary = summaryVisible,
                     timelineNoticeRes = timelineNotice,
                     searchNoticeRes = searchNotice,
+                    summaryNoticeRes = summaryNotice,
                     simpleMode = simpleMode,
+                )
+            }
+            composable(HARoutes.SUMMARY) {
+                SummaryRoute(
+                    client = client ?: return@composable,
+                    patientFallback = activePatientLabel,
+                    online = online,
+                    onBack = { navController.popBackStack() },
+                    onOpenSync = { navController.navigate(HARoutes.SYNC) },
+                    onOpenBiomarker = { code -> navController.navigate(HARoutes.biomarkerDetail(code)) },
+                    onOpenExam = { examId -> navController.navigate(HARoutes.examDetail(examId)) },
+                    onRescoped = { name ->
+                        val popped = navController.popBackStack(HATab.Records.route, inclusive = false)
+                        if (!popped) navController.navigate(HATab.Records.route)
+                        scope.launch { snackbarHostState.showSnackbar(summaryRescopedFmt.format(name.orEmpty())) }
+                    },
                 )
             }
             composable(HATab.Timeline.route) {

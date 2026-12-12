@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.LocalHospital
 import androidx.compose.material.icons.outlined.MedicalInformation
@@ -49,9 +50,12 @@ fun RecordsScreen(
     onOpenEvents: () -> Unit = {},
     onOpenDoctors: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
+    onOpenSummary: () -> Unit = {},
     showSearch: Boolean = true,
+    showSummary: Boolean = true,
     timelineNoticeRes: Int? = null,
     searchNoticeRes: Int? = null,
+    summaryNoticeRes: Int? = null,
     simpleMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -64,6 +68,15 @@ fun RecordsScreen(
     ) {
         Text(stringResource(R.string.nav_records), style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(16.dp))
+        if (showSummary && !simpleMode) {
+            RecordTypeRow(
+                icon = Icons.Outlined.Description,
+                label = stringResource(R.string.summary_title),
+                supporting = stringResource(R.string.summary_hub_subtitle),
+                onClick = onOpenSummary,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         Text(stringResource(R.string.records_all_section), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         RecordTypeRow(
@@ -133,6 +146,14 @@ fun RecordsScreen(
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
+        if (summaryNoticeRes != null && !simpleMode) {
+            Text(
+                text = stringResource(summaryNoticeRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
     }
 }
 
@@ -142,6 +163,7 @@ fun RecordsScreen(
 private fun RecordTypeRow(
     icon: ImageVector,
     label: String,
+    supporting: String? = null,
     onClick: () -> Unit,
 ) {
     Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
@@ -150,6 +172,7 @@ private fun RecordTypeRow(
                 Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             },
             headlineContent = { Text(label) },
+            supportingContent = if (supporting != null) ({ Text(supporting) }) else null,
             trailingContent = {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowForward,
