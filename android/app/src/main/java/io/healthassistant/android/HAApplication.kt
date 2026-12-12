@@ -8,12 +8,18 @@ import io.healthassistant.android.data.AppLockManager
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.DatabaseMigrator
 import io.healthassistant.android.data.OutboxConnectionBackfill
+import io.healthassistant.android.data.PreferencesShareRevokeJournal
 import io.healthassistant.android.data.cache.ObservationDatabase
+import io.healthassistant.android.data.sweepPendingShareRevokes
 import io.healthassistant.android.di.appModule
 import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.android.work.CapabilityHeartbeatScheduler
 import io.healthassistant.android.work.MedicationReminderResync
 import io.healthassistant.android.work.SyncScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
@@ -89,6 +95,12 @@ class HAApplication : Application() {
             )
         }
         appLockManager = get()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            sweepPendingShareRevokes(
+                get<CredentialStore>().loadAll(),
+                PreferencesShareRevokeJournal(this@HAApplication),
+            )
+        }
         runBlocking { SyncScheduler.schedulePeriodic(this@HAApplication) }
         SyncScheduler.schedulePullPeriodic(this)
         SyncScheduler.scheduleDocumentEvictor(this)

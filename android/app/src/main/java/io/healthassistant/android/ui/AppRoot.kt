@@ -554,7 +554,17 @@ fun AppRoot(
                     simpleMode = simpleMode,
                 )
             }
-            composable(HARoutes.SUMMARY) {
+            composable(
+                route = HARoutes.SUMMARY_WITH_ARG,
+                arguments =
+                    listOf(
+                        navArgument(HARoutes.SUMMARY_CREATE_ARG) {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                    ),
+            ) { entry ->
                 SummaryRoute(
                     client = client ?: return@composable,
                     patientFallback = activePatientLabel,
@@ -563,10 +573,24 @@ fun AppRoot(
                     onOpenSync = { navController.navigate(HARoutes.SYNC) },
                     onOpenBiomarker = { code -> navController.navigate(HARoutes.biomarkerDetail(code)) },
                     onOpenExam = { examId -> navController.navigate(HARoutes.examDetail(examId)) },
+                    onOpenSharedLinks = { navController.navigate(HARoutes.SHARE_LINKS) },
+                    openShareOnLaunch = entry.arguments?.getString(HARoutes.SUMMARY_CREATE_ARG) == "true",
                     onRescoped = { name ->
                         val popped = navController.popBackStack(HATab.Records.route, inclusive = false)
                         if (!popped) navController.navigate(HATab.Records.route)
                         scope.launch { snackbarHostState.showSnackbar(summaryRescopedFmt.format(name.orEmpty())) }
+                    },
+                )
+            }
+            composable(HARoutes.SHARE_LINKS) {
+                ShareLinksRoute(
+                    client = client ?: return@composable,
+                    patientFallback = activePatientLabel,
+                    onBack = { navController.popBackStack() },
+                    onCreateNew = {
+                        navController.navigate(HARoutes.summary(createLink = true)) {
+                            popUpTo(HARoutes.SHARE_LINKS) { inclusive = true }
+                        }
                     },
                 )
             }
