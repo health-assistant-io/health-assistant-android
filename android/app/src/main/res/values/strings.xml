@@ -97,7 +97,9 @@
     <string name="chat_error_not_found">That conversation wasn\'t found.</string>
 
     <string name="home_syncing">Syncing… %1$d%%</string>
+    <string name="home_loading">Loading…</string>
     <string name="home_up_to_date">Up to date</string>
+    <string name="home_never_synced">Never synced</string>
     <string name="home_couldnt_sync">Some readings couldn\'t sync</string>
     <string name="home_tap_to_review">Tap to review</string>
     <string name="home_today">Today</string>

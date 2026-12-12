@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Medication
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Warning
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import io.healthassistant.android.R
 import io.healthassistant.android.data.ServerReachability
 import io.healthassistant.android.monitoring.SyncMonitor
+import io.healthassistant.android.ui.components.ListSkeleton
 import io.healthassistant.android.ui.components.MetricCard
 import io.healthassistant.android.ui.components.SavedDataBanner
 import io.healthassistant.android.ui.components.relativeTimeMillis
@@ -89,6 +91,7 @@ fun HomeScreen(
     monitor: SyncMonitor,
     readings: List<BiomarkerReading>,
     reachability: ServerReachability,
+    loading: Boolean = false,
     staleMeta: io.healthassistant.shared.data.cache.CacheMetaState? = null,
     online: Boolean = true,
     medications: List<io.healthassistant.bridge.Medication> = emptyList(),
@@ -124,6 +127,8 @@ fun HomeScreen(
             HomeHeader(
                 monitor = monitor,
                 reachability = reachability,
+                loading = loading,
+                knownSyncAtMs = knownSyncAtMs(monitor, staleMeta?.lastSuccessAtEpochMs),
                 staleMeta = staleMeta,
                 onSwitchConnection = onSwitchConnection,
                 viewStyle = viewStyle,
@@ -155,14 +160,16 @@ fun HomeScreen(
             Spacer(Modifier.height(24.dp))
             Text(stringResource(R.string.home_today), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
-            if (readings.isEmpty()) {
-                Text(
-                    stringResource(R.string.home_empty_dashboard),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.outline,
-                )
+            when (homeContentPhase(loading, readings.size)) {
+                HomeContentPhase.LOADING -> ListSkeleton(rows = 3, modifier = Modifier.fillMaxWidth())
+                HomeContentPhase.EMPTY ->
+                    Text(
+                        stringResource(R.string.home_empty_dashboard),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
+                HomeContentPhase.CONTENT -> MetricGrid(readings, onOpenInsights, viewStyle)
             }
-            MetricGrid(readings, onOpenInsights, viewStyle)
 
             if (medications.isNotEmpty()) {
                 Spacer(Modifier.height(24.dp))
@@ -204,7 +211,7 @@ fun HomeScreen(
                         }
                     }
                 }
-                if (inbox.isEmpty()) {
+                if (!loading && inbox.isEmpty()) {
                     Text(
                         stringResource(R.string.home_inbox_empty),
                         style = MaterialTheme.typography.bodySmall,
@@ -223,17 +230,47 @@ fun HomeScreen(
     }
 }
 
+/** What the content area can honestly say: nothing until the first cache read
+ *  completes, then empty or content. */
+internal enum class HomeContentPhase { LOADING, EMPTY, CONTENT }
+
+internal fun homeContentPhase(
+    loading: Boolean,
+    readingCount: Int,
+): HomeContentPhase =
+    when {
+        loading -> HomeContentPhase.LOADING
+        readingCount == 0 -> HomeContentPhase.EMPTY
+        else -> HomeContentPhase.CONTENT
+    }
+
 /** Pure status derivation for the header status chip (JVM-testable). */
-internal enum class HomeStatus { SYNCING, UP_TO_DATE, NEEDS_ATTENTION, OFFLINE }
+internal enum class HomeStatus { LOADING, SYNCING, UP_TO_DATE, NEVER_SYNCED, NEEDS_ATTENTION, OFFLINE }
+
+/** The newest known successful sync: the observations cache's stamp (this or
+ *  an earlier session) or a per-source sync time. Null means nothing has ever
+ *  synced, so "Up to date" would be a claim the app cannot make. */
+internal fun knownSyncAtMs(
+    monitor: SyncMonitor,
+    cacheLastSuccessAtMs: Long?,
+): Long? =
+    listOfNotNull(
+        cacheLastSuccessAtMs?.takeIf { it > 0L },
+        monitor.sources.mapNotNull { it.lastSyncAt }.maxOrNull(),
+    ).maxOrNull()
 
 internal fun homeStatus(
     monitor: SyncMonitor,
     reachability: ServerReachability,
+    loading: Boolean = false,
+    knownSyncAtMs: Long? = null,
 ): HomeStatus =
     when {
         monitor.progress?.active == true -> HomeStatus.SYNCING
+        loading -> HomeStatus.LOADING
         reachability != ServerReachability.Online -> HomeStatus.OFFLINE
         monitor.outboxDeadLettered > 0 -> HomeStatus.NEEDS_ATTENTION
+        knownSyncAtMs == null -> HomeStatus.NEVER_SYNCED
         else -> HomeStatus.UP_TO_DATE
     }
 
@@ -241,6 +278,8 @@ internal fun homeStatus(
 private fun HomeHeader(
     monitor: SyncMonitor,
     reachability: ServerReachability,
+    loading: Boolean,
+    knownSyncAtMs: Long?,
     staleMeta: io.healthassistant.shared.data.cache.CacheMetaState?,
     onSwitchConnection: (() -> Unit)?,
     viewStyle: HomeViewStyle,
@@ -276,6 +315,8 @@ private fun HomeHeader(
         StatusMenuButton(
             monitor = monitor,
             reachability = reachability,
+            loading = loading,
+            knownSyncAtMs = knownSyncAtMs,
             staleMeta = staleMeta,
             onSwitchConnection = onSwitchConnection,
             viewStyle = viewStyle,
@@ -293,6 +334,8 @@ private fun HomeHeader(
 private fun StatusMenuButton(
     monitor: SyncMonitor,
     reachability: ServerReachability,
+    loading: Boolean,
+    knownSyncAtMs: Long?,
     staleMeta: io.healthassistant.shared.data.cache.CacheMetaState?,
     onSwitchConnection: (() -> Unit)?,
     viewStyle: HomeViewStyle,
@@ -301,7 +344,7 @@ private fun StatusMenuButton(
     onSyncNow: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    val status = homeStatus(monitor, reachability)
+    val status = homeStatus(monitor, reachability, loading, knownSyncAtMs)
     val syncing = status == HomeStatus.SYNCING
     Box {
         AssistChip(
@@ -414,8 +457,10 @@ private fun StatusMenuButton(
 @Composable
 private fun statusShortLabel(status: HomeStatus): String =
     when (status) {
+        HomeStatus.LOADING -> stringResource(R.string.home_loading)
         HomeStatus.SYNCING -> stringResource(R.string.home_syncing_short)
         HomeStatus.UP_TO_DATE -> stringResource(R.string.home_up_to_date)
+        HomeStatus.NEVER_SYNCED -> stringResource(R.string.home_never_synced)
         HomeStatus.NEEDS_ATTENTION -> stringResource(R.string.home_couldnt_sync)
         HomeStatus.OFFLINE -> stringResource(R.string.home_offline_short)
     }
@@ -423,8 +468,10 @@ private fun statusShortLabel(status: HomeStatus): String =
 @Composable
 private fun statusTitle(status: HomeStatus): String =
     when (status) {
+        HomeStatus.LOADING -> stringResource(R.string.home_loading)
         HomeStatus.SYNCING -> stringResource(R.string.home_syncing_title)
         HomeStatus.UP_TO_DATE -> stringResource(R.string.home_up_to_date)
+        HomeStatus.NEVER_SYNCED -> stringResource(R.string.home_never_synced)
         HomeStatus.NEEDS_ATTENTION -> stringResource(R.string.home_couldnt_sync)
         HomeStatus.OFFLINE -> stringResource(R.string.home_offline_short)
     }
@@ -437,22 +484,29 @@ private fun statusSupporting(
 ): String? =
     when (status) {
         HomeStatus.NEEDS_ATTENTION -> stringResource(R.string.home_tap_to_review)
+        HomeStatus.LOADING,
+        HomeStatus.NEVER_SYNCED,
+        -> null
         else -> cacheUpdatedLabel(staleMeta) ?: lastSyncLabel(monitor)
     }
 
 @Composable
 private fun statusColor(status: HomeStatus): Color =
     when (status) {
+        HomeStatus.LOADING -> MaterialTheme.colorScheme.outline
         HomeStatus.SYNCING -> MaterialTheme.colorScheme.primary
         HomeStatus.UP_TO_DATE -> io.healthassistant.android.ui.theme.HAHealthColors.good
+        HomeStatus.NEVER_SYNCED -> MaterialTheme.colorScheme.outline
         HomeStatus.NEEDS_ATTENTION -> MaterialTheme.colorScheme.error
         HomeStatus.OFFLINE -> MaterialTheme.colorScheme.outline
     }
 
 private fun statusIcon(status: HomeStatus) =
     when (status) {
+        HomeStatus.LOADING -> Icons.Outlined.Schedule
         HomeStatus.SYNCING -> Icons.Outlined.Sync
         HomeStatus.UP_TO_DATE -> Icons.Outlined.CloudDone
+        HomeStatus.NEVER_SYNCED -> Icons.Outlined.Schedule
         HomeStatus.NEEDS_ATTENTION -> Icons.Outlined.ErrorOutline
         HomeStatus.OFFLINE -> Icons.Outlined.CloudOff
     }

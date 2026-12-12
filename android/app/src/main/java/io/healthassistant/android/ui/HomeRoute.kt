@@ -134,6 +134,7 @@ fun HomeRoute(
         monitor = state.monitor,
         readings = state.readings,
         reachability = state.reachability,
+        loading = state.loading,
         staleMeta = staleMeta,
         online = online,
         medications = state.medications,

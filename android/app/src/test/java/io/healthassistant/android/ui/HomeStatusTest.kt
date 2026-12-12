@@ -40,7 +40,40 @@ class HomeStatusTest {
     }
 
     @Test
-    fun `otherwise up to date`() {
-        assertEquals(HomeStatus.UP_TO_DATE, homeStatus(monitor(), ServerReachability.Online))
+    fun `otherwise up to date only with a known sync`() {
+        assertEquals(HomeStatus.UP_TO_DATE, homeStatus(monitor(), ServerReachability.Online, knownSyncAtMs = 1L))
+    }
+
+    @Test
+    fun `never synced when no successful sync is known`() {
+        assertEquals(HomeStatus.NEVER_SYNCED, homeStatus(monitor(), ServerReachability.Online))
+    }
+
+    @Test
+    fun `loading wins over an otherwise up to date status`() {
+        assertEquals(
+            HomeStatus.LOADING,
+            homeStatus(monitor(), ServerReachability.Online, loading = true, knownSyncAtMs = 1L),
+        )
+    }
+
+    @Test
+    fun `known sync prefers the newest of cache and source stamps`() {
+        val sourceSynced =
+            monitor().copy(
+                sources =
+                    listOf(
+                        io.healthassistant.android.monitoring.SourceState(
+                            sourceId = "health_connect",
+                            displayName = "Health Connect",
+                            available = true,
+                            permissionsGranted = true,
+                            lastSyncAt = 900L,
+                        ),
+                    ),
+            )
+        assertEquals(900L, knownSyncAtMs(sourceSynced, 500L))
+        assertEquals(1200L, knownSyncAtMs(sourceSynced, 1200L))
+        assertEquals(null, knownSyncAtMs(monitor(), 0L))
     }
 }

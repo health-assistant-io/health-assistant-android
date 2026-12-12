@@ -6,6 +6,10 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Home no longer claims an empty or up-to-date record before it has read one.** A cold start shows a loading skeleton until the first local cache read completes, and the status chip says "Loading…" instead of "Up to date"; "Up to date" now requires a known successful sync, while a device that has never synced says so and offline keeps rendering the cached content.
+
 ## [v1.3.0-rc.8] - 2026-12-12
 
 ### Added

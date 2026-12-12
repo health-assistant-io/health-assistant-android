@@ -55,6 +55,7 @@ import io.healthassistant.android.data.cache.RoomCaches
 import io.healthassistant.android.data.repository.BridgeDocumentByteGateway
 import io.healthassistant.android.data.repository.BridgeDocumentGateway
 import io.healthassistant.android.intake.CameraCapture
+import io.healthassistant.android.ui.components.ListSkeleton
 import io.healthassistant.android.ui.theme.spacing
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.data.DocumentDateFilter
@@ -372,6 +373,11 @@ fun DocumentsScreen(
                         Text(stringResource(R.string.records_docs_load_failed))
                         TextButton(onClick = onRetry) { Text(stringResource(R.string.documents_retry)) }
                     }
+                !state.loaded ->
+                    ListSkeleton(
+                        rows = 4,
+                        modifier = Modifier.padding(MaterialTheme.spacing.md),
+                    )
                 state.loaded && state.visible.isEmpty() ->
                     Text(
                         stringResource(R.string.documents_empty),
