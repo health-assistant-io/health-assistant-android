@@ -6,6 +6,10 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The APK is 16 KB page-size compatible.** SQLCipher moves to a release whose native libraries are 16 KB aligned, an existing encrypted database is proven to open with the new one, native libraries are stored uncompressed, and a gate (`scripts/check-16kb.py`) fails the build if any library regresses below 4 KB alignment.
+
 ## [v1.3.0-rc.7] - 2026-12-12
 
 ### Fixed
@@ -15,6 +19,9 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 - **A document shared between connections keeps its bytes** when one of them is purged.
 
 `versionCode` 11. Pins core `v0.15.0-rc.8`.
+### Fixed
+
+- **16 KB page-size devices can install and launch the app.** The APK now stores every native library uncompressed and 16 KB-aligned, and the SQLCipher dependency moved to `net.zetetic:sqlcipher-android` (4.21.0), whose `libsqlcipher.so` is built 16 KB-aligned. An existing encrypted database created by the previous library opens unchanged; `scripts/check-16kb.py` fails CI if a dependency regresses to 4 KB alignment.
 ## [v1.3.0-rc.6] - 2026-12-11
 
 ### Fixed

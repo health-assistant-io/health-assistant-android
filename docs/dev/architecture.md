@@ -504,7 +504,8 @@ observable. BiometricPrompt auto-fires when biometrics are enrolled; a
   `EncryptedSharedPreferences`. The PIN itself is never stored.
 - **On-device databases** (Phase C): the observation cache + the offline outbox
   both live in one **SQLCipher-encrypted Room DB** (`ha_observations.db`,
-  `net.zetetic:android-database-sqlcipher` via `net.sqlcipher.database.SupportFactory`).
+  `net.zetetic:sqlcipher-android` via
+  `net.zetetic.database.sqlcipher.SupportOpenHelperFactory`).
   The passphrase is 32 random bytes generated once + sealed in
   `EncryptedSharedPreferences` (Keystore-backed master key — see
   `DatabaseKeyProvider`). The plaintext `SqliteOutboxStore` was migrated to

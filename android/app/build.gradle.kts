@@ -66,6 +66,15 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+    // 16 KB page-size devices (Android 15+): native libraries must be stored
+    // uncompressed and 16 KB-aligned in the APK so the loader can map them
+    // directly. `useLegacyPackaging = false` is what makes AGP emit Stored,
+    // 16 KB-aligned .so entries; scripts/check-16kb.py enforces it on the APK.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true

@@ -112,9 +112,13 @@ val appModule: Module =
                     .map { it.integrationId }
                     .distinct()
                     .singleOrNull()
+            val openHelperFactory =
+                net.zetetic.database.sqlcipher.SupportOpenHelperFactory(
+                    DatabaseKeyProvider.passphrase(ctx),
+                )
             Room
                 .databaseBuilder(ctx, ObservationDatabase::class.java, "ha_observations.db")
-                .openHelperFactory(net.sqlcipher.database.SupportFactory(DatabaseKeyProvider.passphrase(ctx)))
+                .openHelperFactory(openHelperFactory)
                 .addMigrations(*CacheMigrations.all(activeConnectionId, soleConnectionId))
                 .build()
         }
