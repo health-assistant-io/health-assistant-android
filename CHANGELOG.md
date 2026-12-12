@@ -6,6 +6,15 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.3.0-rc.9] - 2026-12-12
+
+### Fixed
+
+- **The app works against a real server again.** With a phone connected, every request came back "too many requests" and the app never finished its first sync: the server's budget is fixed, but a client that retried immediately and asked the same question from several places at once would still turn any limit into a storm. The app now obeys the server's `Retry-After`, backs off with jitter when it is absent, coalesces identical reads into one request, and meters its own cold-start reads (a burst, then one per second) so launching no longer fires everything at once.
+- **A limited screen says it is limited.** Home shows "Your server asked us to slow down — retrying shortly" and loads when the gate opens; it never shows "no readings" for a rate limit.
+- **No more false empty record on launch.** Home runs an explicit loading phase before the first cache read and cannot claim "up to date" without a known sync - the 13-16 s false empty state measured on a POCO X3.
+
+`versionCode` 13. Pins core `v0.15.0-rc.11`.
 ### Fixed
 
 - **A bridge rate limit is a pause, not a storm.** Every bridge request now shares one governor per connection: a 429 is honoured through its `Retry-After` (or a jittered exponential default) before any retry, identical in-flight reads are coalesced into one call, and cold-start reads are admitted through a burst-of-five, one-per-second budget. The Home tab says it is retrying shortly instead of claiming an empty record, and re-issues the blocked reads when the window closes.
