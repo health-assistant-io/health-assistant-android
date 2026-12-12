@@ -22,8 +22,9 @@ class BridgeSearchGateway(
         q: String,
         types: List<String>?,
         limit: Int,
-    ): SearchGatewayResult =
-        try {
+    ): SearchGatewayResult {
+        if (disabled(ServerFeature.SEARCH)) return SearchGatewayResult.FeatureDisabled
+        return try {
             val body =
                 json
                     .encodeToString(JsonObject.serializer(), searchRequest(q, types, limit))
@@ -41,14 +42,19 @@ class BridgeSearchGateway(
         } catch (e: Exception) {
             SearchGatewayResult.Unavailable
         }
+    }
+
+    private fun disabled(feature: ServerFeature): Boolean =
+        ServerFeatureCache.get(client.integrationId).isDisabled(feature)
 
     /**
      * Probe the kill-switch without searching: a whitespace-only query is
      * rejected with `422 validation` by an enabled server and with
      * `404 feature_disabled` by a disabled one, so no record is ever read.
      */
-    suspend fun probe(): SurfaceAvailability =
-        try {
+    suspend fun probe(): SurfaceAvailability {
+        if (disabled(ServerFeature.SEARCH)) return SurfaceAvailability.DISABLED
+        return try {
             val body =
                 json
                     .encodeToString(JsonObject.serializer(), searchRequest("   ", null, 1))
@@ -62,4 +68,5 @@ class BridgeSearchGateway(
         } catch (e: Exception) {
             SurfaceAvailability.UNKNOWN
         }
+    }
 }

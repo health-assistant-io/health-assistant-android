@@ -8,6 +8,9 @@ import io.healthassistant.android.data.GrantItem
 import io.healthassistant.android.data.GrantsResult
 import io.healthassistant.android.data.GrantsSource
 import io.healthassistant.android.data.RevokeResult
+import io.healthassistant.shared.data.ServerFeature
+import io.healthassistant.shared.data.ServerFeatureCache
+import io.healthassistant.shared.data.isDisabled
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +68,10 @@ class FamilyViewModel(
         // patient's access under another while the new read is in flight.
         _state.value = FamilyAccessState(connectionId = connectionId, access = AccessUiState.Loading)
         val requestedId = connectionId
+        if (connectionId != null && ServerFeatureCache.get(connectionId).isDisabled(ServerFeature.GRANTS)) {
+            _state.value = FamilyAccessState(connectionId = connectionId, access = AccessUiState.Disabled)
+            return
+        }
         val source =
             connectionId?.let(grantsFor) ?: run {
                 _state.value = FamilyAccessState(connectionId = requestedId, access = AccessUiState.Hidden)

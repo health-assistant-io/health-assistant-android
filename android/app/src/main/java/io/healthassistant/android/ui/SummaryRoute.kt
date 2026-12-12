@@ -45,6 +45,7 @@ fun SummaryRoute(
     onOpenBiomarker: (String) -> Unit,
     onOpenExam: (String) -> Unit,
     onOpenSharedLinks: () -> Unit = {},
+    shareLinksVisible: Boolean = true,
     openShareOnLaunch: Boolean = false,
     onRescoped: (String?) -> Unit = {},
 ) {
@@ -168,6 +169,8 @@ fun SummaryRoute(
             onOpenBiomarker = onOpenBiomarker,
             onOpenExam = onOpenExam,
             onOpenSharedLinks = onOpenSharedLinks,
+            sharedLinksVisible = shareLinksVisible,
+            linksEnabled = shareLinksVisible,
             onSharePdf = {
                 pdfOpen = true
                 pdfFailed = false

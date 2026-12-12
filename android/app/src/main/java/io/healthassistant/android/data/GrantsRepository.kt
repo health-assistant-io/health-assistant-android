@@ -3,6 +3,9 @@ package io.healthassistant.android.data
 import io.healthassistant.bridge.BridgeException
 import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.data.GrantsEnvelope
+import io.healthassistant.shared.data.ServerFeature
+import io.healthassistant.shared.data.ServerFeatureCache
+import io.healthassistant.shared.data.isDisabled
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -57,6 +60,9 @@ class BridgeGrantsSource(
     private val apiSecret: String?,
 ) : GrantsSource {
     override suspend fun list(): GrantsResult {
+        if (ServerFeatureCache.get(integrationId).isDisabled(ServerFeature.GRANTS)) {
+            return GrantsResult.FeatureDisabled
+        }
         val client = newClient()
         return try {
             val envelope =

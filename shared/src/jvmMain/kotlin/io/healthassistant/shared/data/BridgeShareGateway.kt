@@ -24,8 +24,9 @@ class BridgeShareGateway(
         passcodeLength: SharePasscodeLength,
         since: String?,
         locale: String?,
-    ): ShareCreateResult =
-        try {
+    ): ShareCreateResult {
+        if (disabled(ServerFeature.SHARE_LINKS)) return ShareCreateResult.FeatureDisabled
+        return try {
             val body =
                 json
                     .encodeToString(
@@ -45,9 +46,11 @@ class BridgeShareGateway(
         } catch (e: Exception) {
             ShareCreateResult.Unavailable()
         }
+    }
 
-    override suspend fun list(): ShareListResult =
-        try {
+    override suspend fun list(): ShareListResult {
+        if (disabled(ServerFeature.SHARE_LINKS)) return ShareListResult.FeatureDisabled
+        return try {
             val text = client.requestText("GET", "/share-links")
             ShareListResult.Rows(
                 json.decodeFromString(ShareLinksEnvelope.serializer(), text).data,
@@ -63,10 +66,12 @@ class BridgeShareGateway(
         } catch (e: Exception) {
             ShareListResult.Unavailable()
         }
+    }
 
     /** `POST /summary` with `format=pdf`; the server-rendered artifact's bytes. */
-    suspend fun pdfSummary(since: String? = null): SummaryPdfResult =
-        try {
+    suspend fun pdfSummary(since: String? = null): SummaryPdfResult {
+        if (disabled(ServerFeature.SUMMARY)) return SummaryPdfResult.FeatureDisabled
+        return try {
             val body =
                 json
                     .encodeToString(
@@ -95,9 +100,11 @@ class BridgeShareGateway(
         } catch (e: Exception) {
             SummaryPdfResult.Unavailable()
         }
+    }
 
-    override suspend fun revoke(id: String): ShareRevokeResult =
-        try {
+    override suspend fun revoke(id: String): ShareRevokeResult {
+        if (disabled(ServerFeature.SHARE_LINKS)) return ShareRevokeResult.FeatureDisabled
+        return try {
             client.requestText("DELETE", "/share-links/$id")
             ShareRevokeResult.Revoked
         } catch (e: CancellationException) {
@@ -116,4 +123,8 @@ class BridgeShareGateway(
         } catch (e: Exception) {
             ShareRevokeResult.Unavailable()
         }
+    }
+
+    private fun disabled(feature: ServerFeature): Boolean =
+        ServerFeatureCache.get(client.integrationId).isDisabled(feature)
 }
