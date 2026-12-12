@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.source.HcAvailability
 import org.junit.Assert.assertEquals
@@ -60,12 +61,13 @@ class SyncSettingsScreenTest {
         composeRule.onNodeWithText("Sync frequency").assertIsDisplayed()
         composeRule.onNodeWithText("Every hour").assertIsDisplayed()
         composeRule.onNodeWithText("Manual only").assertIsDisplayed()
-        // Data types — HR enabled with count, Weight off.
-        composeRule.onNodeWithText("Data types (Health Connect)").assertIsDisplayed()
-        composeRule.onNodeWithText("42 synced").assertIsDisplayed()
-        composeRule.onNodeWithText("8867-4 · loinc").assertIsDisplayed()
+        // Data types — HR enabled with count, Weight off. Below the fold on the
+        // test viewport, so scroll each into view first.
+        composeRule.onNodeWithText("Data types (Health Connect)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("42 synced").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("8867-4 · loinc").performScrollTo().assertIsDisplayed()
         // Advanced section header.
-        composeRule.onNodeWithText("Advanced").assertIsDisplayed()
+        composeRule.onNodeWithText("Advanced").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -93,7 +95,7 @@ class SyncSettingsScreenTest {
             )
         }
 
-        composeRule.onNodeWithText("Weight").performClick()
+        composeRule.onNodeWithText("Weight").performScrollTo().performClick()
 
         assertEquals(1, requested.size)
         assertEquals(HcType.WEIGHT, requestedType)
@@ -123,7 +125,7 @@ class SyncSettingsScreenTest {
             )
         }
 
-        composeRule.onNodeWithText("Heart Rate").performClick()
+        composeRule.onNodeWithText("Heart Rate").performScrollTo().performClick()
 
         assertEquals(HcType.HEART_RATE to false, toggled)
         // Disabling does not need a permission request.

@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import io.healthassistant.shared.healthconnect.HcType
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -89,11 +90,12 @@ class SyncScreenTest {
             )
         }
 
-        composeRule.onNodeWithText("Couldn't send").assertIsDisplayed()
-        composeRule.onNodeWithText("A health reading").assertIsDisplayed()
-        composeRule.onNodeWithText("Tried 5 times").assertIsDisplayed()
-        composeRule.onNodeWithText("Couldn't reach the server").assertIsDisplayed()
-        composeRule.onNodeWithText("Try again").assertIsDisplayed()
+        // The failed-readings section is appended below the sync controls.
+        composeRule.onNodeWithText("Couldn't send").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("A health reading").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Tried 5 times").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Couldn't reach the server").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Try again").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -108,7 +110,7 @@ class SyncScreenTest {
             )
         }
 
-        composeRule.onNodeWithText("Everything sent successfully.").assertIsDisplayed()
+        composeRule.onNodeWithText("Everything sent successfully.").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -124,7 +126,7 @@ class SyncScreenTest {
             )
         }
 
-        composeRule.onNodeWithText("Clear pending readings").performClick()
+        composeRule.onNodeWithText("Clear pending readings").performScrollTo().performClick()
         composeRule.onNodeWithText("Clear pending readings?").assertIsDisplayed()
         composeRule.onNodeWithText("Clear").performClick()
 
