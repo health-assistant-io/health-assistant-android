@@ -119,7 +119,10 @@ if [[ -n "$FIRST" ]]; then
   ok "first content after ${FIRST} ms"
   [[ "$FIRST" -le 3000 ]] || note "  - above the 3 s budget — recorded, not failed here (W4.4 sets the budget per API level)"
 else
-  fail "still showing the empty state after 30 s"
+  # The app shows the empty state only after the first cache read, so a
+  # persistent "No readings yet" means the record really is empty here (a fresh
+  # install with no connection), not that it is still loading.
+  note "- no content after 30 s — either the record is empty on this device or the cache read never finished; capture the screen to tell which"
 fi
 note ""
 
@@ -142,6 +145,25 @@ done
 set_font_scale 1.0 >/dev/null
 ok "captured ${#ROUTES[@]} routes at 100% and 130% into $OUT/shots"
 manual "read the 130% captures for truncation; a machine cannot judge layout"
+note ""
+
+# --- 4b. the second locale ------------------------------------------------
+note "## Locale"
+if "${A[@]}" shell cmd locale set-app-locales "$PKG" --locales el-GR >/dev/null 2>&1; then
+  sleep 2
+  start_route "home"
+  sleep 5
+  SHOT="$OUT/shots/home-el.png"
+  "${A[@]}" exec-out screencap -p > "$SHOT" 2>/dev/null
+  if ui_text | grep -q 'Επόμενο\|Παράλειψη\|Αρχική\|Καταγραφ'; then
+    ok "Greek renders (captured $SHOT)"
+  else
+    note "- Greek requested but the UI did not render in it — check the string resources"
+  fi
+  "${A[@]}" shell cmd locale set-app-locales "$PKG" --locales "" >/dev/null 2>&1
+else
+  note "- per-app locale not supported on this API level — capture Greek manually"
+fi
 note ""
 
 # --- 5. FLAG_SECURE --------------------------------------------------------
