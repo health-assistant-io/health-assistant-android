@@ -1049,6 +1049,7 @@
     <string name="share_create_link">Δημιουργία συνδέσμου</string>
     <string name="share_pdf_warning">Ένα PDF μπορεί να προωθηθεί και δεν ανακαλείται. Ένας σύνδεσμος μπορεί.</string>
     <string name="share_offline">Χρειάζεστε σύνδεση για να δημιουργήσετε σύνδεσμο.</string>
+    <string name="summary_share_unavailable">Η κοινοποίηση έρχεται με την επόμενη ενημέρωση.</string>
     <string name="records_summary_off">Οι συνόψεις επισκέψεων είναι απενεργοποιημένες σε αυτόν τον διακομιστή.</string>
     <string name="summary_offline_no_saved">Δεν υπάρχει αποθηκευμένη σύνοψη σε αυτή τη συσκευή ακόμη.</string>
     <string name="action_more">Περισσότερα</string>

@@ -3,9 +3,11 @@ package io.healthassistant.android.ui
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import io.healthassistant.shared.data.SummaryDestination
 import io.healthassistant.shared.data.SummaryRangeText
 import io.healthassistant.shared.data.SummaryRow
@@ -56,7 +58,101 @@ class SummaryA11ySemanticsTest {
         assertTrue(description.contains("High"))
         assertTrue(description.contains("Outside 3.5 to 5.1"))
         assertFalse("TalkBack must not read an en dash", description.contains("3.5–5.1"))
+        assertTrue("the reading date must be announced", description.contains("2026"))
         assertTrue(description.contains("Double-tap to see the reading"))
+    }
+
+    @Test
+    fun `a medication row announces its frequency and since date`() {
+        composeRule.setContent {
+            Screen(
+                listOf(
+                    SummarySectionView(
+                        kind = SummarySectionKind.MEDICATIONS,
+                        rows =
+                            listOf(
+                                SummaryRow(
+                                    label = "Metformin",
+                                    dose = "500 mg",
+                                    frequency = "twice a day",
+                                    since = "2026-03-03",
+                                    sourceKind = "medication",
+                                    sourceId = "m1",
+                                    sourceDate = "2026-03-03",
+                                    canOpenSheet = true,
+                                ),
+                            ),
+                    ),
+                ),
+            )
+        }
+
+        val description = descriptionOf("Metformin")
+
+        assertTrue(description.contains("twice a day"))
+        assertTrue(description.contains("since"))
+    }
+
+    @Test
+    fun `an allergy row announces its reaction and active status`() {
+        composeRule.setContent {
+            Screen(
+                listOf(
+                    SummarySectionView(
+                        kind = SummarySectionKind.ALLERGIES,
+                        rows =
+                            listOf(
+                                SummaryRow(
+                                    label = "Penicillin",
+                                    detail = "rash",
+                                    statusWord = "active",
+                                    status = SummaryStatus.HIGH,
+                                    sourceKind = "allergy",
+                                    sourceId = "a1",
+                                    canOpenSheet = true,
+                                ),
+                            ),
+                    ),
+                ),
+            )
+        }
+
+        val description = descriptionOf("Penicillin")
+
+        assertTrue(description.contains("rash"))
+        assertTrue(description.contains("High"))
+        assertTrue(description.contains("active"))
+    }
+
+    @Test
+    fun `a visit row announces its date and reason`() {
+        composeRule.setContent {
+            Screen(
+                listOf(
+                    SummarySectionView(
+                        kind = SummarySectionKind.VISITS,
+                        rows =
+                            listOf(
+                                SummaryRow(
+                                    label = "Follow-up",
+                                    date = "2026-11-03",
+                                    detail = "Dr Papadopoulos · Endocrinology",
+                                    sourceKind = "examination",
+                                    sourceId = "e1",
+                                    sourceDate = "2026-11-03",
+                                    canOpenSheet = true,
+                                    destination = SummaryDestination.Examination("e1"),
+                                ),
+                            ),
+                    ),
+                ),
+            )
+        }
+
+        val description = descriptionOf("Follow-up")
+
+        assertTrue("the visit date must be announced", description.contains("2026"))
+        assertTrue(description.contains("Dr Papadopoulos"))
     }
 
     @Test
@@ -97,6 +193,18 @@ class SummaryA11ySemanticsTest {
     }
 
     @Test
+    fun `the share actions are disabled with a reason and no dead overflow item`() {
+        composeRule.setContent { Screen() }
+
+        composeRule.onNodeWithText("Share as PDF").assertIsNotEnabled()
+        composeRule.onNodeWithText("Create a link").assertIsNotEnabled()
+        composeRule.onNodeWithText("Sharing arrives with the next update.").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("More").performClick()
+        composeRule.onNodeWithText("Shared links").assertDoesNotExist()
+    }
+
+    @Test
     fun `the screen has no narrative node`() {
         composeRule.setContent { Screen() }
 
@@ -105,8 +213,41 @@ class SummaryA11ySemanticsTest {
         composeRule.onNodeWithText("Results outside their range").assertIsDisplayed()
     }
 
+    private fun descriptionOf(label: String): String =
+        composeRule
+            .onNodeWithContentDescription(label, substring = true)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            ?.joinToString(" ")
+            .orEmpty()
+
+    private fun resultsSections(): List<SummarySectionView> =
+        listOf(
+            SummarySectionView(
+                kind = SummarySectionKind.RESULTS,
+                rows =
+                    listOf(
+                        SummaryRow(
+                            label = "Potassium",
+                            value = "5.6",
+                            unit = "mmol/L",
+                            status = SummaryStatus.HIGH,
+                            range = SummaryRangeText("3.5", "5.1"),
+                            date = "2026-11-03",
+                            sourceKind = "observation",
+                            sourceId = "potassium",
+                            sourceDate = "2026-11-03",
+                            numeric = true,
+                            canOpenSheet = true,
+                            destination = SummaryDestination.Biomarker("potassium"),
+                        ),
+                    ),
+            ),
+        )
+
     @androidx.compose.runtime.Composable
-    private fun Screen() {
+    private fun Screen(sections: List<SummarySectionView> = resultsSections()) {
         SummaryScreen(
             state =
                 SummaryUiState.Loaded(
@@ -114,29 +255,7 @@ class SummaryA11ySemanticsTest {
                         patientName = "Maria",
                         since = "2026-11-12",
                         madeAt = "2026-12-12T09:14:00Z",
-                        sections =
-                            listOf(
-                                SummarySectionView(
-                                    kind = SummarySectionKind.RESULTS,
-                                    rows =
-                                        listOf(
-                                            SummaryRow(
-                                                label = "Potassium",
-                                                value = "5.6",
-                                                unit = "mmol/L",
-                                                status = SummaryStatus.HIGH,
-                                                range = SummaryRangeText("3.5", "5.1"),
-                                                date = "2026-11-03",
-                                                sourceKind = "observation",
-                                                sourceId = "potassium",
-                                                sourceDate = "2026-11-03",
-                                                numeric = true,
-                                                canOpenSheet = true,
-                                                destination = SummaryDestination.Biomarker("potassium"),
-                                            ),
-                                        ),
-                                ),
-                            ),
+                        sections = sections,
                     ),
                 ),
             onBack = {},

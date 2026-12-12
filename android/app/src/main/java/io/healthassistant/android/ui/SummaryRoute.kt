@@ -3,7 +3,9 @@ package io.healthassistant.android.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,7 +34,6 @@ fun SummaryRoute(
     onOpenSync: () -> Unit,
     onOpenBiomarker: (String) -> Unit,
     onOpenExam: (String) -> Unit,
-    onSharedLinks: () -> Unit = {},
     onRescoped: (String?) -> Unit = {},
 ) {
     val queueProvider: MutationQueueProvider = koinInject()
@@ -62,9 +63,12 @@ fun SummaryRoute(
         )
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    val previousConnectionId = remember { connectionId }
+    var previousConnectionId by remember { mutableStateOf(connectionId) }
     LaunchedEffect(connectionId) {
-        if (previousConnectionId != connectionId) viewModel.onActivePatientChanged(patientFallback)
+        if (shouldRescope(previousConnectionId, connectionId)) {
+            previousConnectionId = connectionId
+            viewModel.onActivePatientChanged(patientFallback)
+        }
     }
     LaunchedEffect(online) { viewModel.onConnectivityChanged(online) }
     LifecycleResumeEffect(viewModel) {
@@ -82,7 +86,6 @@ fun SummaryRoute(
         onOpenSync = onOpenSync,
         onOpenBiomarker = onOpenBiomarker,
         onOpenExam = onOpenExam,
-        onSharedLinks = onSharedLinks,
         onGetFullSummary = viewModel::getFullSummary,
     )
 
@@ -91,3 +94,8 @@ fun SummaryRoute(
         if (current is SummaryUiState.Rescoped) onRescoped(current.patientName)
     }
 }
+
+internal fun shouldRescope(
+    previousConnectionId: String?,
+    connectionId: String,
+): Boolean = previousConnectionId != null && previousConnectionId != connectionId

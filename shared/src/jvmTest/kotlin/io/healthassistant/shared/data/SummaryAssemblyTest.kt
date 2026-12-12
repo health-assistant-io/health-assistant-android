@@ -84,14 +84,23 @@ class SummaryAssemblyTest {
                                 range = SummaryRange(JsonPrimitive(135), JsonPrimitive(145)),
                                 source = source("observation", "sodium"),
                             ),
+                            SummaryItem(
+                                label = "Magnesium",
+                                value = JsonPrimitive(1.1),
+                                unit = "mmol/L",
+                                status = "high",
+                                range = SummaryRange(JsonPrimitive(0.7), JsonPrimitive(1.0)),
+                                source = source("observation", "magnesium"),
+                            ),
                         ),
                     ),
             )
 
         val rows = assembleSummary(payload).section(SummarySectionKind.RESULTS)!!.rows
 
-        assertEquals(listOf("Sodium"), rows.map { it.label })
-        assertEquals(SummaryStatus.NORMAL, rows.single().status)
+        assertEquals(listOf("Magnesium"), rows.map { it.label })
+        assertTrue("a results section must never contain a normal row", rows.none { it.status == SummaryStatus.NORMAL })
+        assertEquals(SummaryStatus.HIGH, rows.single().status)
     }
 
     @Test

@@ -76,7 +76,7 @@ class SummaryViewModel(
                 )
         } else if (mutableState.value is SummaryUiState.Offline) {
             if (lastView == null) {
-                load(updatedAtResume = false)
+                load(updatedAtResume = true)
             } else {
                 mutableState.value = SummaryStateMachine.backOnline(lastView)
             }
@@ -85,7 +85,7 @@ class SummaryViewModel(
 
     /** The reader tapped "Get the full summary" after coming back online. */
     fun getFullSummary() {
-        load(updatedAtResume = false)
+        load(updatedAtResume = true)
     }
 
     /** The active connection changed; never relabel the old patient's content. */

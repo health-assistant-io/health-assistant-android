@@ -195,7 +195,11 @@ fun AppRoot(
     val searchVisible = searchSurface != SurfaceAvailability.DISABLED && searchSurface != SurfaceAvailability.NOT_PERMITTED
     val summaryVisible = summarySurface != SurfaceAvailability.DISABLED && summarySurface != SurfaceAvailability.NOT_PERMITTED
     val summaryNotice =
-        if (summarySurface == SurfaceAvailability.DISABLED) R.string.records_summary_off else null
+        when (summarySurface) {
+            SurfaceAvailability.DISABLED -> R.string.records_summary_off
+            SurfaceAvailability.NOT_PERMITTED -> R.string.summary_not_permitted
+            else -> null
+        }
     val activePatientLabel =
         activeCred?.let { cred ->
             store.meta(cred.integrationId).displayName?.takeIf { it.isNotBlank() }

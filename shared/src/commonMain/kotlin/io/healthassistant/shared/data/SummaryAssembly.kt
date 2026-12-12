@@ -153,8 +153,10 @@ private fun SummaryItem.toRow(kind: SummarySectionKind): SummaryRow? {
 
     if (kind == SummarySectionKind.CHANGES && sourceId == null) return null
     if (numeric && sourceId == null) return null
+    val rowStatus = SummaryStatus.fromWire(status ?: severity)
     if (kind == SummarySectionKind.RESULTS) {
         if (!numeric) return null
+        if (rowStatus != SummaryStatus.HIGH && rowStatus != SummaryStatus.LOW) return null
         val range = range?.toText()
         if (range == null || !range.present) return null
     }
@@ -166,7 +168,7 @@ private fun SummaryItem.toRow(kind: SummarySectionKind): SummaryRow? {
         label = label,
         value = valueText,
         unit = unit?.trim()?.takeIf { it.isNotBlank() },
-        status = SummaryStatus.fromWire(status ?: severity),
+        status = rowStatus,
         range = rangeText,
         date = date?.trim()?.takeIf { it.isNotBlank() },
         verb = verb?.trim()?.takeIf { it.isNotBlank() },

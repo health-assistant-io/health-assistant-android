@@ -90,7 +90,7 @@ fun SummaryScreen(
     onSharePdf: () -> Unit = {},
     onCreateLink: () -> Unit = {},
     onGetFullSummary: () -> Unit = {},
-    onSharedLinks: () -> Unit = {},
+    sharingEnabled: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -118,13 +118,6 @@ fun SummaryScreen(
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.summary_shared_links)) },
-                                onClick = {
-                                    menuOpen = false
-                                    onSharedLinks()
-                                },
-                            )
-                            DropdownMenuItem(
                                 text = { Text(stringResource(R.string.summary_refresh)) },
                                 onClick = {
                                     menuOpen = false
@@ -139,6 +132,7 @@ fun SummaryScreen(
         bottomBar = {
             SummaryActionBar(
                 state = state,
+                sharingEnabled = sharingEnabled,
                 onSharePdf = onSharePdf,
                 onCreateLink = onCreateLink,
             )
@@ -478,7 +472,9 @@ private fun RowItem(
     row: SummaryRow,
     onOpenRow: (SummaryRow) -> Unit,
 ) {
-    val description = rowDescription(kind, row)
+    val lineTwo = provenanceLine(kind, row)
+    val lineTwoA11y = provenanceLine(kind, row, a11y = true)
+    val description = rowDescription(row, lineTwoA11y)
     val base =
         Modifier
             .fillMaxWidth()
@@ -529,7 +525,7 @@ private fun RowItem(
                 )
             }
         }
-        provenanceLine(kind, row)?.let {
+        lineTwo?.let {
             Text(
                 it,
                 style = MaterialTheme.typography.bodySmall,
@@ -590,6 +586,7 @@ private fun Banner(
 @Composable
 private fun SummaryActionBar(
     state: SummaryUiState,
+    sharingEnabled: Boolean,
     onSharePdf: () -> Unit,
     onCreateLink: () -> Unit,
 ) {
@@ -606,20 +603,22 @@ private fun SummaryActionBar(
             when {
                 empty -> Text(stringResource(R.string.summary_empty_no_share), style = MaterialTheme.typography.bodySmall)
                 offline -> Text(stringResource(R.string.share_offline), style = MaterialTheme.typography.bodySmall)
+                !sharingEnabled && !blocked ->
+                    Text(stringResource(R.string.summary_share_unavailable), style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
                     onClick = onSharePdf,
-                    enabled = !blocked && !empty,
+                    enabled = sharingEnabled && !blocked && !empty && !offline,
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.share_as_pdf)) }
                 OutlinedButton(
                     onClick = onCreateLink,
-                    enabled = !blocked && !empty && !offline,
+                    enabled = sharingEnabled && !blocked && !empty && !offline,
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.share_create_link)) }
             }
-            if (state is SummaryUiState.Loaded || state is SummaryUiState.PartiallySynced) {
+            if (sharingEnabled && (state is SummaryUiState.Loaded || state is SummaryUiState.PartiallySynced)) {
                 Text(
                     stringResource(R.string.share_pdf_warning),
                     style = MaterialTheme.typography.bodySmall,
@@ -714,6 +713,7 @@ private fun firstLineValue(row: SummaryRow): String? =
 private fun provenanceLine(
     kind: SummarySectionKind,
     row: SummaryRow,
+    a11y: Boolean = false,
 ): String? {
     val parts = mutableListOf<String>()
     if (kind == SummarySectionKind.RESULTS) {
@@ -721,7 +721,12 @@ private fun provenanceLine(
             val low = range.low
             val high = range.high
             if (low != null && high != null) {
-                parts += stringResource(R.string.summary_row_range, low, high)
+                parts +=
+                    if (a11y) {
+                        stringResource(R.string.summary_row_range_a11y, low, high)
+                    } else {
+                        stringResource(R.string.summary_row_range, low, high)
+                    }
             } else {
                 parts += listOfNotNull(low, high).joinToString("–")
             }
@@ -737,7 +742,11 @@ private fun provenanceLine(
         row.statusWord?.let { parts += it }
     }
     if (kind == SummarySectionKind.VISITS) {
+        (row.date ?: row.sourceDate)?.let { parts += formatSummaryDate(it) ?: it }
         row.detail?.let { parts += it }
+    }
+    if (kind == SummarySectionKind.RESULTS) {
+        (row.date ?: row.sourceDate)?.let { parts += formatSummaryDate(it) ?: it }
     }
     if (kind == SummarySectionKind.CONDITIONS) {
         row.since?.let { parts += stringResource(R.string.summary_since_date, formatSummaryDate(it) ?: it) }
@@ -770,8 +779,8 @@ private fun sourceLine(row: SummaryRow): String =
 
 @Composable
 private fun rowDescription(
-    kind: SummarySectionKind,
     row: SummaryRow,
+    lineTwo: String?,
 ): String {
     val status = statusLabel(row.status)?.takeIf { row.status != SummaryStatus.NONE }
     val lineOne =
@@ -782,16 +791,7 @@ private fun rowDescription(
             status,
         ).joinToString(", ")
     val parts = mutableListOf(lineOne + ".")
-    if (kind == SummarySectionKind.RESULTS) {
-        row.range?.let { range ->
-            val low = range.low
-            val high = range.high
-            if (low != null && high != null) {
-                parts += stringResource(R.string.summary_row_range_a11y, low, high) + "."
-            }
-        }
-    }
-    (row.date ?: row.sourceDate)?.let { parts += (formatSummaryDate(it) ?: it) + "." }
+    lineTwo?.takeIf { it.isNotBlank() }?.let { parts += it + "." }
     when (val destination = row.destination) {
         is SummaryDestination.Biomarker -> parts += stringResource(R.string.summary_a11y_open_reading)
         is SummaryDestination.Examination -> parts += stringResource(R.string.summary_a11y_open_visit)

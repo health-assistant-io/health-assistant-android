@@ -82,6 +82,7 @@ class SummaryProvenanceTest {
                                 label = "Potassium",
                                 value = JsonPrimitive(5.6),
                                 unit = "mmol/L",
+                                status = "high",
                                 range = SummaryRange(JsonPrimitive(3.5), JsonPrimitive(5.1)),
                                 source = SummarySource("observation", "potassium"),
                             ),

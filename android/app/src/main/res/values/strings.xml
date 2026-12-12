@@ -1085,6 +1085,7 @@
     <string name="share_create_link">Create a link</string>
     <string name="share_pdf_warning">A PDF can be forwarded and can\'t be revoked. A link can.</string>
     <string name="share_offline">You need a connection to create a link.</string>
+    <string name="summary_share_unavailable">Sharing arrives with the next update.</string>
     <string name="records_summary_off">Visit summaries are turned off on this server.</string>
     <string name="summary_offline_no_saved">There\'s no saved summary on this device yet.</string>
     <string name="action_more">More</string>
