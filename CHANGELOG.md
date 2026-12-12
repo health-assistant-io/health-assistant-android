@@ -6,6 +6,20 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.3.0-rc.8] - 2026-12-12
+
+### Added
+
+- **A visit summary you can hand to a doctor.** A row in Records opens one page for the next appointment: changes since the last visit, conditions, medications with dose, allergies, vaccines, the latest out-of-range results with the range that flagged them, and recent visits. Every line shows its date and where it came from, and tapping a number opens the reading with the range the server used - not today's.
+- **Sharing it.** A preview of exactly what the link will contain, an expiry of 7, 14 or 30 days, and a server-generated 6-digit code shown once. The link and the code travel separately by design: the link action sends the URL only, the code action sends only the digits. Shared links lists what exists with its status and revokes on confirmation; abandoning the passcode step revokes the link it created, so nothing unopenable is left behind.
+- **A PDF export** for the cases where a link is not wanted, with the honest note that a PDF cannot be revoked.
+
+### Fixed
+
+- **The APK is 16 KB page-size compatible.** SQLCipher moved to a release whose native libraries are 16 KB aligned, an existing encrypted database is proven to open with the new one, native libraries are stored uncompressed, and a CI gate fails if any library regresses below 4 KB alignment.
+- **Secure screens stay secure.** The screenshot block is now reference-counted per window, so navigating between secure screens cannot leave one unprotected; copied codes and links are marked sensitive and cleared when the flow closes.
+
+`versionCode` 12. Pins core `v0.15.0-rc.10`.
 ### Fixed
 
 - **The APK is 16 KB page-size compatible.** SQLCipher moves to a release whose native libraries are 16 KB aligned, an existing encrypted database is proven to open with the new one, native libraries are stored uncompressed, and a gate (`scripts/check-16kb.py`) fails the build if any library regresses below 4 KB alignment.
