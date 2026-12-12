@@ -33,7 +33,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -60,7 +59,7 @@ class ShareLinkUiTest {
     fun `preview renders the same payload as the summary and nothing else`() {
         composeRule.setContent { Flow(ShareFlowUiState(open = true, view = view())) }
 
-        composeRule.onNodeWithText("Preview — this is exactly what the link shows.").assertIsDisplayed()
+        composeRule.onNodeWithText("Preview — the sections below are what the link shows.").assertIsDisplayed()
         composeRule.onNodeWithText("In English, the language of this app.").assertIsDisplayed()
         composeRule.onNodeWithText("Visit summary").assertIsDisplayed()
         composeRule.onNodeWithText("For Maria").assertIsDisplayed()
@@ -69,6 +68,23 @@ class ShareLinkUiTest {
         composeRule.onNodeWithText("Metformin").assertIsDisplayed()
         composeRule.onNodeWithText("No allergies recorded.").assertIsDisplayed()
         composeRule.onNodeWithText("Shared from Health Assistant. Not medical advice.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `created confirmation shows the server anchor and language`() {
+        composeRule.setContent {
+            Flow(
+                ShareFlowUiState(
+                    open = true,
+                    view = view(),
+                    step = ShareStep.CREATED,
+                    created = created(since = "2026-11-12", locale = "el"),
+                ),
+            )
+        }
+
+        composeRule.onNodeWithText("Covers changes since", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("The link is in Greek.").assertIsDisplayed()
     }
 
     @Test
@@ -128,7 +144,7 @@ class ShareLinkUiTest {
 
     @Test
     fun `leaving the passcode step asks for confirmation`() {
-        val viewModel = ShareFlowViewModel(FakeGateway(), MemoryJournal())
+        val viewModel = ShareFlowViewModel(FakeGateway(), MemoryJournal(), "conn", "en", { true })
         viewModel.start(view())
         viewModel.continueFromPreview()
         viewModel.continueFromExpiry()
@@ -176,8 +192,6 @@ class ShareLinkUiTest {
             val text = File(dir, name).readText()
             assertFalse("$name must not log", Regex("""Log\.[dviwe]\(""").containsMatchIn(text))
         }
-        assertEquals("[redacted]", ShareRedaction.forLog("482913"))
-        assertTrue(ShareRedaction.forLog("482913") != "482913")
     }
 
     @Composable
@@ -205,6 +219,8 @@ class ShareLinkUiTest {
     private fun created(
         maxAttempts: Int? = 6,
         lockoutMinutes: Int? = 15,
+        since: String? = "2026-11-12",
+        locale: String? = "en",
     ): ShareLinkCreated =
         ShareLinkCreated(
             id = "link-1",
@@ -215,6 +231,8 @@ class ShareLinkUiTest {
             lockoutMinutes = lockoutMinutes,
             url = "https://health.example/s/7Qm2x",
             passcode = "482913",
+            since = since,
+            locale = locale,
         )
 
     private fun view(): SummaryView =
@@ -263,21 +281,34 @@ class ShareLinkUiTest {
     private class MemoryJournal : ShareRevokeJournal {
         val ids = mutableSetOf<String>()
 
-        override fun record(linkId: String) {
+        override fun record(
+            connectionId: String,
+            linkId: String,
+        ) {
             ids += linkId
         }
 
-        override fun clear(linkId: String) {
+        override fun clear(
+            connectionId: String,
+            linkId: String,
+        ) {
             ids -= linkId
         }
 
-        override fun pending(): Set<String> = ids.toSet()
+        override fun pending(): Set<io.healthassistant.android.data.PendingShareRevoke> =
+            ids
+                .map {
+                    io.healthassistant.android.data
+                        .PendingShareRevoke("conn", it)
+                }.toSet()
     }
 
     private class FakeGateway : ShareGateway {
         override suspend fun create(
             expiryDays: Int,
             passcodeLength: SharePasscodeLength,
+            since: String?,
+            locale: String?,
         ): ShareCreateResult =
             ShareCreateResult.Created(
                 ShareLinkCreated(

@@ -1050,7 +1050,7 @@
     <string name="share_pdf_warning">Ένα PDF μπορεί να προωθηθεί και δεν ανακαλείται. Ένας σύνδεσμος μπορεί.</string>
     <string name="share_offline">Χρειάζεστε σύνδεση για να δημιουργήσετε σύνδεσμο.</string>
     <string name="share_preview_title">Τι βλέπει ο γιατρός σας</string>
-    <string name="share_preview_banner">Προεπισκόπηση — αυτό ακριβώς δείχνει ο σύνδεσμος.</string>
+    <string name="share_preview_banner">Προεπισκόπηση — οι παρακάτω ενότητες είναι αυτό που δείχνει ο σύνδεσμος.</string>
     <string name="share_preview_language">Σε %1$s, τη γλώσσα αυτής της εφαρμογής.</string>
     <string name="share_continue">Συνέχεια</string>
     <string name="share_expiry_title">Πότε να σταματήσει να λειτουργεί;</string>
@@ -1082,6 +1082,8 @@
     <string name="share_copy_link">Αντιγραφή συνδέσμου</string>
     <string name="share_link_copied">Ο σύνδεσμος αντιγράφηκε</string>
     <string name="share_send_link">Κοινοποίηση συνδέσμου</string>
+    <string name="share_created_since">Καλύπτει αλλαγές από %1$s.</string>
+    <string name="share_created_language">Ο σύνδεσμος είναι σε %1$s.</string>
     <string name="share_created_expiry">Λειτουργεί έως %1$s · ανάκληση οποτεδήποτε</string>
     <string name="share_warning">Όποιος έχει αυτόν τον σύνδεσμο και τον κωδικό μπορεί να ανοίξει αυτή τη σύνοψη έως %1$s. Μοιραστείτε την μόνο με όσους θέλετε να τη δουν.</string>
     <string name="share_manage_links">Διαχείριση συνδέσμων</string>
@@ -1103,6 +1105,7 @@
     <string name="share_links_active_unopened">Ο σύνδεσμος είναι ενεργός. Αν πάλι δεν ανοίγει, ελέγξτε ότι ο κωδικός στάλθηκε χωριστά από τον σύνδεσμο και δημιουργήστε νέο σύνδεσμο.</string>
     <string name="share_links_create_new">Δημιουργία νέου συνδέσμου</string>
     <string name="share_links_load_error">Δεν φορτώθηκαν οι σύνδεσμοί σας.</string>
+    <string name="share_links_revoke_retry">Δεν έγινε ανάκληση τώρα — θα γίνει νέα προσπάθεια.</string>
     <string name="share_links_offline">Είστε εκτός σύνδεσης — εμφανίζονται οι αποθηκευμένοι σύνδεσμοι.</string>
     <string name="share_page_footer">Κοινοποιήθηκε από το Health Assistant. Δεν αποτελεί ιατρική συμβουλή.</string>
     <string name="records_summary_off">Οι συνόψεις επισκέψεων είναι απενεργοποιημένες σε αυτόν τον διακομιστή.</string>

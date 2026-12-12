@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import io.healthassistant.android.data.PendingShareRevoke
 import io.healthassistant.android.data.ShareRevokeJournal
 import io.healthassistant.shared.data.ShareCreateResult
 import io.healthassistant.shared.data.ShareGateway
@@ -93,7 +94,7 @@ class ShareLinksUiTest {
     @Test
     fun `a second revoke 404s and the revoked row stays revoked`() {
         val gateway = RevokingGateway()
-        val viewModel = ShareLinksViewModel(gateway, { true }, MemoryJournal())
+        val viewModel = ShareLinksViewModel(gateway, { true }, MemoryJournal(), "conn")
 
         composeRule.setContent {
             val state by viewModel.state.collectAsState()
@@ -150,15 +151,21 @@ class ShareLinksUiTest {
     private class MemoryJournal : ShareRevokeJournal {
         val ids = mutableSetOf<String>()
 
-        override fun record(linkId: String) {
+        override fun record(
+            connectionId: String,
+            linkId: String,
+        ) {
             ids += linkId
         }
 
-        override fun clear(linkId: String) {
+        override fun clear(
+            connectionId: String,
+            linkId: String,
+        ) {
             ids -= linkId
         }
 
-        override fun pending(): Set<String> = ids.toSet()
+        override fun pending(): Set<PendingShareRevoke> = ids.map { PendingShareRevoke("conn", it) }.toSet()
     }
 
     private class RevokingGateway : ShareGateway {
@@ -168,6 +175,8 @@ class ShareLinksUiTest {
         override suspend fun create(
             expiryDays: Int,
             passcodeLength: SharePasscodeLength,
+            since: String?,
+            locale: String?,
         ): ShareCreateResult = ShareCreateResult.Unavailable()
 
         override suspend fun list(): ShareListResult =

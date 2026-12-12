@@ -37,12 +37,16 @@ class ShareLinksViewModel(
     private val gateway: ShareGateway,
     private val network: () -> Boolean,
     private val journal: ShareRevokeJournal,
+    private val connectionId: String,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<ShareLinksUiState>(ShareLinksUiState.Loading)
     val state: StateFlow<ShareLinksUiState> = mutableState.asStateFlow()
 
     private val mutableRevoking = MutableStateFlow<String?>(null)
     val revoking: StateFlow<String?> = mutableRevoking.asStateFlow()
+
+    private val mutableOfflineRetry = MutableStateFlow(false)
+    val offlineRetry: StateFlow<Boolean> = mutableOfflineRetry.asStateFlow()
 
     init {
         refresh()
@@ -55,7 +59,7 @@ class ShareLinksViewModel(
         }
         mutableState.value = ShareLinksUiState.Loading
         viewModelScope.launch {
-            sweepPendingShareRevokes(gateway, journal)
+            sweepPendingShareRevokes(gateway, connectionId, journal)
             mutableState.value =
                 when (val result = gateway.list()) {
                     is ShareListResult.Rows ->
@@ -75,16 +79,22 @@ class ShareLinksViewModel(
         mutableRevoking.value = id
         viewModelScope.launch {
             when (gateway.revoke(id)) {
-                ShareRevokeResult.Revoked, ShareRevokeResult.NotFound ->
+                ShareRevokeResult.Revoked, ShareRevokeResult.NotFound -> {
+                    journal.clear(connectionId, id)
+                    mutableOfflineRetry.value = false
                     mutableState.value =
                         when (val current = mutableState.value) {
                             is ShareLinksUiState.Loaded ->
                                 ShareLinksUiState.Loaded(current.rows.map { row -> row.revokedIf(id) })
                             else -> current
                         }
+                }
                 ShareRevokeResult.FeatureDisabled -> mutableState.value = ShareLinksUiState.FeatureDisabled
                 ShareRevokeResult.NotPermitted -> mutableState.value = ShareLinksUiState.NotPermitted
-                is ShareRevokeResult.Unavailable -> Unit
+                is ShareRevokeResult.Unavailable -> {
+                    journal.record(connectionId, id)
+                    mutableOfflineRetry.value = true
+                }
             }
             mutableRevoking.value = null
         }
@@ -95,8 +105,9 @@ class ShareLinksViewModel(
             gateway: ShareGateway,
             network: () -> Boolean,
             journal: ShareRevokeJournal,
+            connectionId: String,
         ) = viewModelFactory {
-            initializer { ShareLinksViewModel(gateway, network, journal) }
+            initializer { ShareLinksViewModel(gateway, network, journal, connectionId) }
         }
     }
 }

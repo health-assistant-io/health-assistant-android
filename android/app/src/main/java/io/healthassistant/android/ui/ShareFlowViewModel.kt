@@ -38,6 +38,7 @@ data class ShareFlowUiState(
     val failed: Boolean = false,
     val featureDisabled: Boolean = false,
     val notPermitted: Boolean = false,
+    val offline: Boolean = false,
     val leaveDialog: Boolean = false,
 )
 
@@ -50,6 +51,9 @@ data class ShareFlowUiState(
 class ShareFlowViewModel(
     private val gateway: ShareGateway,
     private val journal: ShareRevokeJournal,
+    private val connectionId: String,
+    private val locale: String,
+    private val network: () -> Boolean,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(ShareFlowUiState())
     val state: StateFlow<ShareFlowUiState> = mutableState.asStateFlow()
@@ -71,7 +75,11 @@ class ShareFlowViewModel(
     }
 
     fun continueFromExpiry() {
-        mutableState.update { it.copy(step = ShareStep.PASSCODE) }
+        if (!network()) {
+            mutableState.update { it.copy(offline = true) }
+            return
+        }
+        mutableState.update { it.copy(step = ShareStep.PASSCODE, offline = false) }
         generate()
     }
 
@@ -84,7 +92,7 @@ class ShareFlowViewModel(
     fun createLink() {
         val current = mutableState.value
         if (current.created != null && !current.working) {
-            journal.clear(current.created.id)
+            journal.clear(connectionId, current.created.id)
             mutableState.update { it.copy(step = ShareStep.CREATED) }
         } else if (!current.working) {
             generate()
@@ -117,7 +125,7 @@ class ShareFlowViewModel(
         if (abandoned != null) {
             viewModelScope.launch {
                 when (gateway.revoke(abandoned)) {
-                    ShareRevokeResult.Revoked, ShareRevokeResult.NotFound -> journal.clear(abandoned)
+                    ShareRevokeResult.Revoked, ShareRevokeResult.NotFound -> journal.clear(connectionId, abandoned)
                     ShareRevokeResult.FeatureDisabled,
                     ShareRevokeResult.NotPermitted,
                     is ShareRevokeResult.Unavailable,
@@ -138,6 +146,11 @@ class ShareFlowViewModel(
     }
 
     fun retry() {
+        if (!network()) {
+            mutableState.update { it.copy(offline = true) }
+            return
+        }
+        mutableState.update { it.copy(offline = false) }
         generate()
     }
 
@@ -145,15 +158,23 @@ class ShareFlowViewModel(
         val current = mutableState.value
         val expiresIn = current.expiryDays
         val length = current.passcodeLength
+        val since = current.view?.since
         val previous = current.created
         val request = ++generation
-        mutableState.update { it.copy(working = true, failed = false, featureDisabled = false, notPermitted = false) }
+        mutableState.update {
+            it.copy(working = true, failed = false, featureDisabled = false, notPermitted = false, offline = false)
+        }
         viewModelScope.launch {
-            val result = gateway.create(expiresIn, length)
-            if (request != generation) return@launch
+            val result = gateway.create(expiresIn, length, since, locale)
+            if (result is ShareCreateResult.Created) {
+                journal.record(connectionId, result.link.id)
+            }
+            if (request != generation) {
+                if (result is ShareCreateResult.Created) revokeSuperseded(result.link.id)
+                return@launch
+            }
             when (result) {
                 is ShareCreateResult.Created -> {
-                    journal.record(result.link.id)
                     mutableState.update {
                         it.copy(
                             created = result.link,
@@ -164,13 +185,7 @@ class ShareFlowViewModel(
                         )
                     }
                     if (previous != null && previous.id != result.link.id) {
-                        when (gateway.revoke(previous.id)) {
-                            ShareRevokeResult.Revoked, ShareRevokeResult.NotFound -> journal.clear(previous.id)
-                            ShareRevokeResult.FeatureDisabled,
-                            ShareRevokeResult.NotPermitted,
-                            is ShareRevokeResult.Unavailable,
-                            -> Unit
-                        }
+                        revokeSuperseded(previous.id)
                     }
                 }
                 ShareCreateResult.FeatureDisabled ->
@@ -183,12 +198,25 @@ class ShareFlowViewModel(
         }
     }
 
+    private suspend fun revokeSuperseded(id: String) {
+        when (gateway.revoke(id)) {
+            ShareRevokeResult.Revoked, ShareRevokeResult.NotFound -> journal.clear(connectionId, id)
+            ShareRevokeResult.FeatureDisabled,
+            ShareRevokeResult.NotPermitted,
+            is ShareRevokeResult.Unavailable,
+            -> Unit
+        }
+    }
+
     companion object {
         fun factory(
             gateway: ShareGateway,
             journal: ShareRevokeJournal,
+            connectionId: String,
+            locale: String,
+            network: () -> Boolean,
         ) = viewModelFactory {
-            initializer { ShareFlowViewModel(gateway, journal) }
+            initializer { ShareFlowViewModel(gateway, journal, connectionId, locale, network) }
         }
     }
 }

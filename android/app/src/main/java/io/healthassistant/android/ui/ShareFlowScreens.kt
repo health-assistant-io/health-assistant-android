@@ -111,6 +111,7 @@ fun ShareFlowScreen(
                 ShareStep.EXPIRY ->
                     ExpiryStep(
                         selectedDays = state.expiryDays,
+                        offline = state.offline,
                         onSelect = onSelectExpiry,
                         onContinue = onContinueExpiry,
                     )
@@ -282,6 +283,7 @@ private fun ArtifactRow(
 @Composable
 private fun ExpiryStep(
     selectedDays: Int,
+    offline: Boolean,
     onSelect: (Int) -> Unit,
     onContinue: () -> Unit,
 ) {
@@ -319,7 +321,14 @@ private fun ExpiryStep(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
+    if (offline) {
+        Text(
+            stringResource(R.string.share_offline),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    Button(onClick = onContinue, enabled = !offline, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.share_continue))
     }
 }
@@ -423,6 +432,18 @@ private fun CreatedStep(
     OutlinedButton(onClick = { onCopyCode(created.passcode) }) {
         Text(stringResource(R.string.share_code_copy))
     }
+    created.since?.let { since ->
+        Text(
+            stringResource(R.string.share_created_since, formatSummaryDate(since) ?: since),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    created.locale?.let { tag ->
+        Text(
+            stringResource(R.string.share_created_language, languageNameForTag(tag)),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
     val expires = formatSummaryDate(created.expiresAt).orEmpty()
     Text(
         stringResource(R.string.share_created_expiry, expires),
@@ -496,4 +517,10 @@ fun PdfShareSheet(
 private fun appLanguageName(): String {
     val locale = Locale.getDefault()
     return locale.getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
+}
+
+private fun languageNameForTag(tag: String): String {
+    val locale = Locale.forLanguageTag(tag)
+    val display = Locale.getDefault()
+    return locale.getDisplayLanguage(display).replaceFirstChar { it.titlecase(display) }
 }

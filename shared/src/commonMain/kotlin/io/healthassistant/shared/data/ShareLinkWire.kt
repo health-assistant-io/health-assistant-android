@@ -71,6 +71,8 @@ data class ShareLinkCreated(
     @SerialName("lockout_minutes") val lockoutMinutes: Int? = null,
     val url: String,
     val passcode: String,
+    val since: String? = null,
+    val locale: String? = null,
 )
 
 @Serializable
@@ -136,6 +138,8 @@ interface ShareGateway {
     suspend fun create(
         expiryDays: Int,
         passcodeLength: SharePasscodeLength,
+        since: String?,
+        locale: String?,
     ): ShareCreateResult
 
     suspend fun list(): ShareListResult
@@ -146,10 +150,14 @@ interface ShareGateway {
 fun shareCreateRequest(
     expiryDays: Int,
     passcodeLength: SharePasscodeLength,
+    since: String?,
+    locale: String?,
 ): JsonObject =
     kotlinx.serialization.json.buildJsonObject {
         put("expiry_days", expiryDays)
         put("passcode_length", passcodeLength.digits)
+        since?.takeIf { it.isNotBlank() }?.let { put("since", it) }
+        locale?.takeIf { it.isNotBlank() }?.let { put("locale", it) }
     }
 
 /** The visible code, grouped with a plain space: `482 913`, `4829 1301`. */

@@ -80,7 +80,14 @@ fun SummaryRoute(
     val shareViewModel: ShareFlowViewModel =
         viewModel(
             key = "share-$connectionId",
-            factory = ShareFlowViewModel.factory(shareGateway, revokeJournal),
+            factory =
+                ShareFlowViewModel.factory(
+                    gateway = shareGateway,
+                    journal = revokeJournal,
+                    connectionId = connectionId,
+                    locale = locale,
+                    network = { connectivity.isOnline() },
+                ),
         )
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shareState by shareViewModel.state.collectAsStateWithLifecycle()

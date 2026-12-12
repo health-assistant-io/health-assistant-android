@@ -48,6 +48,7 @@ fun ShareLinksScreen(
     state: ShareLinksUiState,
     patientName: String?,
     revokingId: String?,
+    offlineRetry: Boolean = false,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onRevoke: (String) -> Unit,
@@ -77,6 +78,13 @@ fun ShareLinksScreen(
         ) {
             patientName?.let {
                 Text(stringResource(R.string.share_links_for, it), style = MaterialTheme.typography.titleLarge)
+            }
+            if (offlineRetry) {
+                Text(
+                    stringResource(R.string.share_links_revoke_retry),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
 
             when (state) {

@@ -1,12 +1,12 @@
 package io.healthassistant.android.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.healthassistant.android.R
@@ -25,6 +25,11 @@ fun ShareFlowRoute(
     val codeShareChooser = stringResource(R.string.share_code_share)
     val codeLabel = stringResource(R.string.share_field_code)
     val linkLabel = stringResource(R.string.share_field_link)
+    val clipboardGuard = remember { ShareClipboard.Guard() }
+
+    DisposableEffect(clipboardGuard) {
+        onDispose { clipboardGuard.clearIfOurs(context) }
+    }
 
     BackHandler(enabled = true) { viewModel.back() }
 
@@ -37,14 +42,16 @@ fun ShareFlowRoute(
         onSelectPasscodeLength = viewModel::selectPasscodeLength,
         onCreateLink = viewModel::createLink,
         onCopyCode = { code ->
-            copyText(context, codeLabel, code)
+            ShareClipboard.copySensitive(context, codeLabel, code)
+            clipboardGuard.remember(code)
             Toast.makeText(context, codeCopied, Toast.LENGTH_SHORT).show()
         },
         onShareCode = { code ->
             startShare(context, ShareIntents.code(code), codeShareChooser)
         },
         onCopyLink = { url ->
-            copyText(context, linkLabel, url)
+            ShareClipboard.copySensitive(context, linkLabel, url)
+            clipboardGuard.remember(url)
             Toast.makeText(context, linkCopied, Toast.LENGTH_SHORT).show()
         },
         onShareLink = { url ->
@@ -59,15 +66,6 @@ fun ShareFlowRoute(
         onLeave = viewModel::confirmLeave,
         onCancelLeave = viewModel::cancelLeave,
     )
-}
-
-private fun copyText(
-    context: Context,
-    label: String,
-    text: String,
-) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
 private fun startShare(

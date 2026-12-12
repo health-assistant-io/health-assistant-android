@@ -1,5 +1,6 @@
 package io.healthassistant.android.ui
 
+import io.healthassistant.android.data.PendingShareRevoke
 import io.healthassistant.android.data.PreferencesShareRevokeJournal
 import io.healthassistant.android.data.ShareRevokeJournal
 import io.healthassistant.android.data.sweepPendingShareRevokes
@@ -44,7 +45,7 @@ class ShareRevokeSweepTest {
     fun `abandoning the passcode step revokes the link and the list has no active row`() {
         val gateway = FakeGateway()
         val journal = MemoryJournal()
-        val flow = ShareFlowViewModel(gateway, journal)
+        val flow = ShareFlowViewModel(gateway, journal, "conn-a", "en", { true })
         flow.start(SummaryView(patientName = "Maria"))
         flow.continueFromPreview()
         flow.continueFromExpiry()
@@ -55,7 +56,7 @@ class ShareRevokeSweepTest {
         assertEquals("revoked", gateway.statuses.values.single())
         assertTrue(journal.pending().isEmpty())
 
-        val list = ShareLinksViewModel(gateway, { true }, journal)
+        val list = ShareLinksViewModel(gateway, { true }, journal, "conn-a")
         val state = list.state.value
         assertTrue(state is ShareLinksUiState.Loaded)
         assertFalse(
@@ -68,7 +69,7 @@ class ShareRevokeSweepTest {
         val gateway = FakeGateway()
         gateway.failRevoke = true
         val journal = MemoryJournal()
-        val flow = ShareFlowViewModel(gateway, journal)
+        val flow = ShareFlowViewModel(gateway, journal, "conn-a", "en", { true })
         flow.start(SummaryView(patientName = "Maria"))
         flow.continueFromPreview()
         flow.continueFromExpiry()
@@ -77,38 +78,91 @@ class ShareRevokeSweepTest {
         assertEquals(1, journal.pending().size)
 
         gateway.failRevoke = false
-        runBlocking { sweepPendingShareRevokes(gateway, journal) }
+        runBlocking { sweepPendingShareRevokes(gateway, "conn-a", journal) }
 
         assertTrue(journal.pending().isEmpty())
         assertEquals("revoked", gateway.statuses.values.single())
     }
 
     @Test
+    fun `an offline revoke from the list is journaled and reported for retry`() {
+        val gateway = FakeGateway()
+        gateway.statuses["link-x"] = "active"
+        gateway.failRevoke = true
+        val journal = MemoryJournal()
+        val list = ShareLinksViewModel(gateway, { true }, journal, "conn-a")
+
+        list.revoke("link-x")
+
+        assertTrue(list.offlineRetry.value)
+        assertEquals(setOf(PendingShareRevoke("conn-a", "link-x")), journal.pending())
+
+        gateway.failRevoke = false
+        runBlocking { sweepPendingShareRevokes(gateway, "conn-a", journal) }
+
+        assertTrue(journal.pending().isEmpty())
+        assertEquals("revoked", gateway.statuses["link-x"])
+    }
+
+    @Test
+    fun `the passcode step does not create a link offline`() {
+        val gateway = FakeGateway()
+        val journal = MemoryJournal()
+        val flow = ShareFlowViewModel(gateway, journal, "conn-a", "en", { false })
+        flow.start(SummaryView(patientName = "Maria"))
+        flow.continueFromPreview()
+        flow.continueFromExpiry()
+
+        assertTrue(flow.state.value.offline)
+        assertTrue(gateway.statuses.isEmpty())
+        assertTrue(journal.pending().isEmpty())
+    }
+
+    @Test
+    fun `a pending revoke for another connection survives the sweep`() {
+        val journal = MemoryJournal()
+        journal.record("conn-a", "link-a")
+        journal.record("conn-b", "link-b")
+        val gatewayB = FakeGateway().apply { statuses["link-b"] = "active" }
+
+        runBlocking { sweepPendingShareRevokes(gatewayB, "conn-b", journal) }
+
+        assertEquals(setOf(PendingShareRevoke("conn-a", "link-a")), journal.pending())
+        assertEquals("revoked", gatewayB.statuses["link-b"])
+    }
+
+    @Test
     fun `a pending revoke survives a new journal instance`() {
         val context = RuntimeEnvironment.getApplication()
-        PreferencesShareRevokeJournal(context).record("link-1")
+        PreferencesShareRevokeJournal(context).record("conn-a", "link-1")
         val reopened = PreferencesShareRevokeJournal(context)
-        assertTrue("link-1" in reopened.pending())
+        assertTrue(PendingShareRevoke("conn-a", "link-1") in reopened.pending())
 
         val gateway = FakeGateway().apply { statuses["link-1"] = "active" }
-        runBlocking { sweepPendingShareRevokes(gateway, reopened) }
+        runBlocking { sweepPendingShareRevokes(gateway, "conn-a", reopened) }
 
         assertTrue(reopened.pending().isEmpty())
         assertEquals("revoked", gateway.statuses["link-1"])
     }
 
     private class MemoryJournal : ShareRevokeJournal {
-        private val ids = mutableSetOf<String>()
+        private val entries = mutableSetOf<PendingShareRevoke>()
 
-        override fun record(linkId: String) {
-            ids += linkId
+        override fun record(
+            connectionId: String,
+            linkId: String,
+        ) {
+            entries += PendingShareRevoke(connectionId, linkId)
         }
 
-        override fun clear(linkId: String) {
-            ids -= linkId
+        override fun clear(
+            connectionId: String,
+            linkId: String,
+        ) {
+            entries -= PendingShareRevoke(connectionId, linkId)
         }
 
-        override fun pending(): Set<String> = ids.toSet()
+        override fun pending(): Set<PendingShareRevoke> = entries.toSet()
     }
 
     private class FakeGateway : ShareGateway {
@@ -119,6 +173,8 @@ class ShareRevokeSweepTest {
         override suspend fun create(
             expiryDays: Int,
             passcodeLength: SharePasscodeLength,
+            since: String?,
+            locale: String?,
         ): ShareCreateResult {
             counter += 1
             val id = "link-$counter"
@@ -132,6 +188,8 @@ class ShareRevokeSweepTest {
                     lockoutMinutes = 15,
                     url = "https://health.example/s/$id",
                     passcode = "482913",
+                    since = since,
+                    locale = locale,
                 ),
             )
         }

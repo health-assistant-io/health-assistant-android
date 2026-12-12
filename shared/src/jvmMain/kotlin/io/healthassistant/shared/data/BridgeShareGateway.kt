@@ -22,13 +22,15 @@ class BridgeShareGateway(
     override suspend fun create(
         expiryDays: Int,
         passcodeLength: SharePasscodeLength,
+        since: String?,
+        locale: String?,
     ): ShareCreateResult =
         try {
             val body =
                 json
                     .encodeToString(
                         JsonObject.serializer(),
-                        shareCreateRequest(expiryDays, passcodeLength),
+                        shareCreateRequest(expiryDays, passcodeLength, since, locale),
                     ).encodeToByteArray()
             val text = client.requestText("POST", "/share-links", body)
             ShareCreateResult.Created(json.decodeFromString(ShareLinkCreated.serializer(), text))

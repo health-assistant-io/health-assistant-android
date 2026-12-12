@@ -26,10 +26,17 @@ fun ShareLinksRoute(
     val viewModel: ShareLinksViewModel =
         viewModel(
             key = "share-links-${client.integrationId}",
-            factory = ShareLinksViewModel.factory(gateway, { connectivity.isOnline() }, revokeJournal),
+            factory =
+                ShareLinksViewModel.factory(
+                    gateway = gateway,
+                    network = { connectivity.isOnline() },
+                    journal = revokeJournal,
+                    connectionId = client.integrationId,
+                ),
         )
     val state by viewModel.state.collectAsStateWithLifecycle()
     val revoking by viewModel.revoking.collectAsStateWithLifecycle()
+    val offlineRetry by viewModel.offlineRetry.collectAsStateWithLifecycle()
 
     SecureDocumentScreen()
 
@@ -37,6 +44,7 @@ fun ShareLinksRoute(
         state = state,
         patientName = patientFallback,
         revokingId = revoking,
+        offlineRetry = offlineRetry,
         onBack = onBack,
         onRefresh = viewModel::refresh,
         onRevoke = viewModel::revoke,
