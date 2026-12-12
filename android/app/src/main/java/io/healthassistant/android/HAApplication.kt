@@ -32,6 +32,7 @@ class HAApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        System.loadLibrary("sqlcipher")
         // Phase L.2 — StrictMode in debug only. Network access on the main
         // thread crashes (always a bug → ANR risk); main-thread disk WRITES are
         // logged (catches the one-time Phase C migration + future regressions;

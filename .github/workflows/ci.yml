@@ -83,6 +83,14 @@ jobs:
           python3 ../scripts/check-shared-purity.py --self-test
           python3 ../scripts/check-shared-purity.py
 
+      - name: 16 KB page-size gate (native libs stored + 16 KB-aligned)
+        # The self-test first proves the checker still refuses a planted 0x1000
+        # LOAD segment, a compressed .so and an empty APK; then the real debug
+        # APK must pass both the ELF/zip checks and zipalign -c -P 16.
+        run: |
+          python3 ../scripts/check-16kb.py --self-test
+          python3 ../scripts/check-16kb.py app/build/outputs/apk/debug/app-debug.apk
+
       - name: Composite-build suites + KMP native compile (NOT wired into root `build`)
         # Gradle composite + configuration-cache race: creating the shared
         # linuxX64 link task while configuring the included kotlin-sdk build can
