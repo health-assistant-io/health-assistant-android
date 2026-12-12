@@ -50,6 +50,30 @@ adb shell am start -n io.healthassistant.android/.MainActivity
 Open the app → scan the QR (or paste the connection code) from your server's
 bridge instance detail screen → **Connect**.
 
+### Measuring a cold start
+
+`StartupTrace` (`android/app/src/main/java/io/healthassistant/android/data/StartupTrace.kt`)
+marks the launch phases — `onCreate`, `migrate`, `sweep`, `stamp`, `application`
+(main-thread work) and `db-open` (the Keystore + SQLCipher warm-up on IO). A
+debug build prints them under `HAStartup`; a release build warns only when the
+`STARTUP_BUDGET_MS` first-content budget is missed:
+
+```bash
+export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ANDROID_HOME=$HOME/Android/Sdk
+cd android && ./gradlew :app:assembleDebug && ./gradlew :app:installDebug
+adb shell am force-stop io.healthassistant.android && adb logcat -c
+adb shell am start -W -n io.healthassistant.android/.MainActivity   # time to first frame
+sleep 10 && adb logcat -d | grep HAStartup                          # the phase breakdown
+```
+
+`am start -W` reports the first frame (the splash and the loading state are
+already honest); the `db-open` mark is when the encrypted cache can serve the
+first read, and `first-content` is the first Home state with data. The budget
+(`STARTUP_BUDGET_MS`, 4 s) is a device-class figure — SQLCipher's first open is
+~2 s on a POCO X3 and ~0.4 s on the API 37 emulator, so the device check
+records an overrun rather than failing on it. `scripts/w4-device-check.sh §3`
+measures the same boundary end-to-end through uiautomator.
+
 ## Testing
 
 Four layers (see [the mobile skill](../../core/.opencode/skills/mobile/SKILL.md)

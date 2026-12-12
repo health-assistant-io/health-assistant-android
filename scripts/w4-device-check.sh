@@ -156,7 +156,7 @@ for _ in $(seq 1 30); do
 done
 if [[ -n "$FIRST" ]]; then
   ok "first content after ${FIRST} ms"
-  [[ "$FIRST" -le 3000 ]] || note "  - above the 3 s budget — recorded, not failed here (W4.4 sets the budget per API level)"
+  [[ "$FIRST" -le 4000 ]] || note "  - above the 4 s first-content budget (STARTUP_BUDGET_MS in data/StartupTrace.kt) — recorded, not failed: SQLCipher's first open is a device-class cost"
 else
   # The app shows the empty state only after the first cache read, so a
   # persistent "No readings yet" means the record really is empty here (a fresh

@@ -2,6 +2,7 @@ package io.healthassistant.android
 
 import android.app.Application
 import android.os.StrictMode
+import android.os.SystemClock
 import io.healthassistant.android.BuildConfig
 import io.healthassistant.android.data.AccessRevocationController
 import io.healthassistant.android.data.AppLockManager
@@ -9,8 +10,10 @@ import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.DatabaseMigrator
 import io.healthassistant.android.data.OutboxConnectionBackfill
 import io.healthassistant.android.data.PreferencesShareRevokeJournal
+import io.healthassistant.android.data.StartupTrace
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.data.sweepPendingShareRevokes
+import io.healthassistant.android.data.warmCache
 import io.healthassistant.android.di.appModule
 import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.android.work.CapabilityHeartbeatScheduler
@@ -38,6 +41,8 @@ class HAApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        val trace = StartupTrace(SystemClock::elapsedRealtime)
+        trace.mark("onCreate")
         System.loadLibrary("sqlcipher")
         // Phase L.2 — StrictMode in debug only. Network access on the main
         // thread crashes (always a bug → ANR risk); main-thread disk WRITES are
@@ -77,23 +82,32 @@ class HAApplication : Application() {
                 get<ObservationDatabase>().outboxDao()
             }
         }
+        trace.mark("migrate")
+        // The encrypted DB is opened here, on IO, the moment the plaintext→
+        // SQLCipher migration allows it: the Keystore passphrase + SQLCipher
+        // keying are the largest cold-start cost and must not wait for the
+        // first Home query (nor run on main). Opening precedes no data: every
+        // query still happens after this point and after the migration.
+        warmOpenCache(trace)
         // A revoked connection is marked durably before its purge; re-run any
         // purge interrupted by a crash before any screen reads the cache. It
         // runs before the legacy-row stamp so a revoked connection can never
         // become the backfill target.
         runBlocking { get<AccessRevocationController>().sweepPending() }
+        trace.mark("sweep")
         // Legacy outbox rows are stamped exactly once, at the v13 migration
         // boundary. The persisted flag means a later launch with a different
         // saved connection set can never retarget a row; unstamped rows keep
-        // dead-lettering `connection_unknown`.
+        // dead-lettering `connection_unknown`. Both the DAO and the credential
+        // store are resolved only while the flag is unset.
         runBlocking {
-            val db = get<ObservationDatabase>()
             OutboxConnectionBackfill.runOnce(
                 this@HAApplication,
-                db.outboxDao(),
-                get<CredentialStore>().loadAll().map { it.integrationId },
+                dao = { get<ObservationDatabase>().outboxDao() },
+                connectionIds = { get<CredentialStore>().loadAll().map { it.integrationId } },
             )
         }
+        trace.mark("stamp")
         appLockManager = get()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             sweepPendingShareRevokes(
@@ -114,5 +128,19 @@ class HAApplication : Application() {
         CapabilityHeartbeatScheduler.schedule(this)
         CapabilityHeartbeatScheduler.requestIfStale(this)
         NotificationChannels.createAll(this)
+        trace.mark("application")
+    }
+
+    /**
+     * Warms the encrypted database on IO: resolving the Room singleton builds
+     * the SQLCipher open-helper (Keystore passphrase), and opening it pays the
+     * keying cost. Both are the largest cold-start cost on a mid-range device
+     * and neither belongs on the main thread nor behind the first Home query.
+     */
+    private fun warmOpenCache(trace: StartupTrace) {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            warmCache({ get<ObservationDatabase>().openHelper.writableDatabase }, trace)
+            trace.log()
+        }
     }
 }

@@ -22,17 +22,21 @@ private val DONE = booleanPreferencesKey("legacy_connection_backfilled")
  * patient. The stamp runs once, at the v13 migration boundary: the persisted
  * flag means a later launch with a different connection set can never retarget
  * a row that was already queued or dead-lettered.
+ *
+ * [dao] and [connectionIds] are resolved only when the flag is unset, so a
+ * launch after the stamp never constructs the encrypted database or reads the
+ * Keystore credential store for it.
  */
 object OutboxConnectionBackfill {
     suspend fun runOnce(
         context: Context,
-        dao: OutboxDao,
-        connectionIds: Collection<String>,
+        dao: () -> OutboxDao,
+        connectionIds: () -> Collection<String>,
         dataStore: DataStore<Preferences> = context.applicationContext.legacyOutboxBackfillDataStore,
     ): Int {
         if (dataStore.data.first()[DONE] == true) return 0
-        val distinct = connectionIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        val stamped = if (distinct.size == 1) dao.assignConnectionToUnscoped(distinct.single()) else 0
+        val distinct = connectionIds().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val stamped = if (distinct.size == 1) dao().assignConnectionToUnscoped(distinct.single()) else 0
         dataStore.edit { it[DONE] = true }
         return stamped
     }
