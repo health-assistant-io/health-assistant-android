@@ -4,7 +4,9 @@
 # printed as a "manual" line in the report instead of being silently skipped.
 #
 # Usage:
-#   scripts/w4-device-check.sh --serial <serial> [--apk <path>] [--out <dir>]
+#   scripts/w4-device-check.sh [--serial <serial>|auto] [--apk <path>] [--out <dir>]
+#   With no --serial it uses the single attached USB device (an emulator only if
+#   that is all there is).
 #
 # What it does:
 #   1. device + page-size + OS facts
@@ -28,7 +30,7 @@ EXTRA_ROUTE="io.healthassistant.android.extra.OPEN_ROUTE"
 ROUTES=(home records timeline family profile sync data_quality documents)
 # route:expected UI text — the marker proves the route actually opened, so a
 # missing FLAG_SECURE cannot be confused with "this screen was not reachable".
-SECURE_ROUTES=("summary:Visit summary" "documents:Documents")
+SECURE_ROUTES=("summary:Visit summary" "documents:Search filename")
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -40,11 +42,23 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-[[ -n "$SERIAL" ]] || { echo "usage: $0 --serial <serial> [--apk <path>]" >&2; exit 2; }
 command -v adb >/dev/null 2>&1 || { echo "adb not on PATH" >&2; exit 2; }
+if [[ -z "$SERIAL" || "$SERIAL" == "auto" ]]; then
+  mapfile -t DEVICES < <(adb devices | awk 'NR>1 && $2=="device"{print $1}')
+  [[ ${#DEVICES[@]} -gt 0 ]] || { echo "no device attached — connect a phone or start an emulator" >&2; exit 2; }
+  SERIAL=""
+  for d in "${DEVICES[@]}"; do [[ "$d" == emulator-* ]] && continue; SERIAL="$d"; break; done
+  [[ -z "$SERIAL" ]] && SERIAL="${DEVICES[0]}"
+  echo "using device $SERIAL"
+fi
 
 A=(adb -s "$SERIAL")
 mkdir -p "$OUT/shots"
+cleanup() {
+  "${A[@]}" shell dumpsys deviceidle unforce >/dev/null 2>&1 || true
+  "${A[@]}" shell settings put system font_scale 1.0 >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
 REPORT="$OUT/report.md"
 FAIL=0
 note() { printf '%s\n' "$*" >> "$REPORT"; }
@@ -95,6 +109,31 @@ ui_text() {
   "${A[@]}" shell cat /sdcard/w4-ui.xml 2>/dev/null
 }
 
+ensure_screen_on() {
+  "${A[@]}" shell dumpsys deviceidle unforce >/dev/null 2>&1 || true
+  for _ in 1 2 3 4 5; do
+    "${A[@]}" shell dumpsys display 2>/dev/null | grep -q "Display State=ON" && return 0
+    sleep 2
+  done
+  return 1
+}
+
+capture() { # $1 = path -> echoes the byte size
+  ensure_screen_on || { echo 0; return; }
+  "${A[@]}" exec-out screencap -p > "$1" 2>/dev/null
+  local size; size=$(stat -c%s "$1" 2>/dev/null || echo 0)
+  if [[ "$size" -eq 0 ]]; then
+    sleep 2
+    "${A[@]}" exec-out screencap -p > "$1" 2>/dev/null
+    size=$(stat -c%s "$1" 2>/dev/null || echo 0)
+  fi
+  echo "$size"
+}
+
+app_focused() {
+  "${A[@]}" shell dumpsys window 2>/dev/null | grep -q "mCurrentFocus=.*$PKG"
+}
+
 set_font_scale() { # $1 = 1.0 | 1.3
   # MIUI gates WRITE_SETTINGS at AppOps even though shell holds the permission.
   "${A[@]}" shell cmd appops set com.android.shell WRITE_SETTINGS allow >/dev/null 2>&1
@@ -138,8 +177,10 @@ for scale in 1.0 1.3; do
     start_route "$route"
     sleep 4
     SHOT="$OUT/shots/${route}-${scale/./}.png"
-    "${A[@]}" exec-out screencap -p > "$SHOT" 2>/dev/null
-    [[ -s "$SHOT" ]] || fail "empty screenshot for $route at $scale"
+    SIZE=$(capture "$SHOT")
+    if [[ "$SIZE" -eq 0 ]]; then
+      note "- $route at $scale: capture empty — a secure window (expected for documents) or the screen was off"
+    fi
   done
 done
 set_font_scale 1.0 >/dev/null
@@ -154,7 +195,7 @@ if "${A[@]}" shell cmd locale set-app-locales "$PKG" --locales el-GR >/dev/null 
   start_route "home"
   sleep 5
   SHOT="$OUT/shots/home-el.png"
-  "${A[@]}" exec-out screencap -p > "$SHOT" 2>/dev/null
+  capture "$SHOT" >/dev/null
   if ui_text | grep -q 'Επόμενο\|Παράλειψη\|Αρχική\|Καταγραφ'; then
     ok "Greek renders (captured $SHOT)"
   else
@@ -162,27 +203,33 @@ if "${A[@]}" shell cmd locale set-app-locales "$PKG" --locales el-GR >/dev/null 
   fi
   "${A[@]}" shell cmd locale set-app-locales "$PKG" --locales "" >/dev/null 2>&1
 else
-  note "- per-app locale not supported on this API level — capture Greek manually"
+  note "- per-app locale needs API 33+; set the language in the app or the system and capture Greek manually"
 fi
 note ""
 
 # --- 5. FLAG_SECURE --------------------------------------------------------
 note "## FLAG_SECURE"
+# On MIUI a FLAG_SECURE window makes `screencap` return **0 bytes** while the
+# accessibility tree still dumps. The proof is: app focused, expected marker
+# present, capture empty. Content in the capture is the failure.
 for entry in "${SECURE_ROUTES[@]}"; do
   route="${entry%%:*}"; marker="${entry#*:}"
   start_route "$route"
   sleep 4
+  if ! app_focused; then
+    note "- $route: the app is not in the foreground — route not exercised"
+    continue
+  fi
   if ! ui_text | grep -q "$marker"; then
-    note "- $route not reachable on this build/server (no \"$marker\" on screen) — FLAG_SECURE not exercised"
+    note "- $route not reachable on this build (no \"$marker\" on screen) — FLAG_SECURE not exercised"
     continue
   fi
   SHOT="$OUT/shots/secure-${route}.png"
-  "${A[@]}" exec-out screencap -p > "$SHOT" 2>/dev/null
-  SIZE=$(stat -c%s "$SHOT" 2>/dev/null || echo 0)
-  # A secure window captures as a near-uniform image: the PNG is tiny next to a
-  # real screen. This is a heuristic, so the report says which way it went.
-  if [[ "$SIZE" -gt 0 && "$SIZE" -lt 40000 ]]; then
-    ok "$route captures blank (${SIZE} bytes) — FLAG_SECURE active"
+  SIZE=$(capture "$SHOT")
+  if [[ "$SIZE" -eq 0 ]]; then
+    ok "$route: focused, marker present, capture empty — FLAG_SECURE active"
+  elif [[ "$SIZE" -lt 40000 ]]; then
+    ok "$route: near-blank capture (${SIZE} bytes) — FLAG_SECURE active"
   else
     fail "$route captured ${SIZE} bytes with content on screen — FLAG_SECURE missing"
   fi
