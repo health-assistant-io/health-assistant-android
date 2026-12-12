@@ -6,7 +6,7 @@ import io.healthassistant.android.data.CapabilitySyncState
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.data.PushDeviceStore
-import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.onboarding.ConnectionCredential
 import io.healthassistant.shared.push.PushHandshake
 import kotlinx.datetime.TimeZone
@@ -66,7 +66,7 @@ object PushRegistration {
             }
         if (credential == null) return true
         val client =
-            BridgeClient(
+            BridgeClients.create(
                 baseUrl = credential.baseUrl,
                 integrationId = credential.integrationId,
                 apiSecret = credential.apiSecret,

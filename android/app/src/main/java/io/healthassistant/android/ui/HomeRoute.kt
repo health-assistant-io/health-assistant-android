@@ -19,6 +19,7 @@ import io.healthassistant.android.monitoring.SyncMonitorRepository
 import io.healthassistant.android.settings.DashboardPrefsRepository
 import io.healthassistant.android.ui.components.rememberActionHaptic
 import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.data.cache.CacheDomain
 import io.healthassistant.shared.data.repository.BiomarkerCatalogRepository
 import io.healthassistant.shared.data.repository.ClinicalRecordRepository
@@ -68,6 +69,7 @@ fun HomeRoute(
     val connectivity: ConnectivityRepository = koinInject()
     val reachabilityMonitor: ServerReachabilityMonitor = koinInject()
     val pullSync: PullSyncRepository = koinInject()
+    val throttle = remember(client) { BridgeClients.throttle(client.baseUrl, client.integrationId) }
     // Offline-first M1/M2/M9: the repositories are the single read source for
     // the dashboard (observations + biomarker catalog + records). Built per
     // active connection — the gateways wrap `client`, the caches are scoped by
@@ -109,6 +111,7 @@ fun HomeRoute(
                     notificationRepo,
                     pullSync,
                     reachabilityMonitor,
+                    throttle,
                 ),
         )
     val state by vm.state.collectAsStateWithLifecycle()
@@ -135,6 +138,7 @@ fun HomeRoute(
         readings = state.readings,
         reachability = state.reachability,
         loading = state.loading,
+        rateLimited = state.rateLimited,
         staleMeta = staleMeta,
         online = online,
         medications = state.medications,

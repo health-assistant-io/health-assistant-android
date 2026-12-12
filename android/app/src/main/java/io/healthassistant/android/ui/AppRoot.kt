@@ -69,6 +69,7 @@ import io.healthassistant.android.web.webAppUrl
 import io.healthassistant.android.work.PushRegistration
 import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.chat.ChatCitationTarget
 import io.healthassistant.shared.data.BridgeSearchGateway
 import io.healthassistant.shared.data.BridgeSummaryGateway
@@ -135,7 +136,7 @@ fun AppRoot(
 
     val client =
         remember(activeCred) {
-            activeCred?.let { BridgeClient(it.baseUrl, it.integrationId, it.apiSecret) }
+            activeCred?.let { BridgeClients.create(it.baseUrl, it.integrationId, it.apiSecret) }
         }
     val queue = remember(client) { client?.let { queueProvider.forClient(it) } }
     val connected = activeCred != null

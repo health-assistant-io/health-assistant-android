@@ -2,6 +2,7 @@ package io.healthassistant.android.data
 
 import android.util.Log
 import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.data.PublicConfig
 import io.healthassistant.shared.onboarding.ConnectionCredential
 
@@ -25,7 +26,7 @@ data class ConnectionProbe(
 class ConnectionRepository {
     suspend fun probe(credential: ConnectionCredential): Result<ConnectionProbe> {
         val client =
-            BridgeClient(
+            BridgeClients.create(
                 baseUrl = credential.baseUrl,
                 integrationId = credential.integrationId,
                 apiSecret = credential.apiSecret,
@@ -45,7 +46,7 @@ class ConnectionRepository {
      *  without a manual reconnect. */
     suspend fun refreshFrontendOrigin(credential: ConnectionCredential): ConnectionCredential {
         val client =
-            BridgeClient(
+            BridgeClients.create(
                 baseUrl = credential.baseUrl,
                 integrationId = credential.integrationId,
                 apiSecret = credential.apiSecret,

@@ -109,6 +109,7 @@
     <string name="home_inbox">Inbox</string>
     <string name="home_inbox_empty">No new notifications.</string>
     <string name="home_empty_dashboard">No readings yet — sync to see your health data.</string>
+    <string name="home_rate_limited">Your server asked us to slow down — retrying shortly.</string>
     <string name="status_high">High</string>
     <string name="status_low">Low</string>
     <string name="status_normal">Normal</string>

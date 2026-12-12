@@ -10,6 +10,7 @@ import io.healthassistant.android.data.PullSyncRepository
 import io.healthassistant.android.notifications.NotificationChannels
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.bridge.BridgeException
+import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.data.repository.ClinicalRecordRepository
 import io.healthassistant.shared.data.repository.ConnectivityProvider
 import io.healthassistant.shared.data.repository.DocumentRepository
@@ -61,7 +62,7 @@ class PullSyncWorker(
         val koin = GlobalContext.getOrNull() ?: return Result.success()
 
         val client =
-            BridgeClient(
+            BridgeClients.create(
                 baseUrl = credential.baseUrl,
                 integrationId = credential.integrationId,
                 apiSecret = credential.apiSecret,

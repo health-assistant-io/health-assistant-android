@@ -1,6 +1,7 @@
 package io.healthassistant.android.data
 
 import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.onboarding.ConnectionCredential
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -95,11 +96,16 @@ class ServerReachabilityMonitor(
 
         /** The production probe: `GET /status` (unsigned) on a throwaway client,
          *  hard-capped at [PROBE_TIMEOUT_MS] so a dead-but-firewalled host (silently
-         *  dropped packets) can't stall subsequent state transitions. */
+         *  dropped packets) can't stall subsequent state transitions. A bridge
+         *  rate-limit window is NOT unreachable: the server answered with 429,
+         *  so the probe reports online instead of waiting out the gate. */
         suspend fun defaultProbe(credential: ConnectionCredential): Boolean =
             try {
+                if (BridgeClients.throttle(credential.baseUrl, credential.integrationId).isRateLimited()) {
+                    return true
+                }
                 val client =
-                    BridgeClient(
+                    BridgeClients.create(
                         baseUrl = credential.baseUrl,
                         integrationId = credential.integrationId,
                         apiSecret = credential.apiSecret,

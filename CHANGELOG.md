@@ -8,6 +8,7 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ### Fixed
 
+- **A bridge rate limit is a pause, not a storm.** Every bridge request now shares one governor per connection: a 429 is honoured through its `Retry-After` (or a jittered exponential default) before any retry, identical in-flight reads are coalesced into one call, and cold-start reads are admitted through a burst-of-five, one-per-second budget. The Home tab says it is retrying shortly instead of claiming an empty record, and re-issues the blocked reads when the window closes.
 - **Home no longer claims an empty or up-to-date record before it has read one.** A cold start shows a loading skeleton until the first local cache read completes, and the status chip says "Loading…" instead of "Up to date"; "Up to date" now requires a known successful sync, while a device that has never synced says so and offline keeps rendering the cached content.
 
 ## [v1.3.0-rc.8] - 2026-12-12

@@ -24,7 +24,7 @@ import io.healthassistant.android.settings.SyncHistoryWindow
 import io.healthassistant.android.settings.SyncSettings
 import io.healthassistant.android.settings.SyncSettingsRepository
 import io.healthassistant.android.source.SourceRegistry
-import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.source.HcCursorState
 import io.healthassistant.shared.source.HealthDataSource
@@ -91,7 +91,7 @@ class SyncWorker(
         val alertEngine = koin?.get<AlertEngineHost>()?.workerEngine(credential.integrationId)
 
         val client =
-            BridgeClient(
+            BridgeClients.create(
                 baseUrl = credential.baseUrl,
                 integrationId = credential.integrationId,
                 apiSecret = credential.apiSecret,

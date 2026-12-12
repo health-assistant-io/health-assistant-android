@@ -1,7 +1,7 @@
 package io.healthassistant.android.data
 
-import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.bridge.BridgeException
+import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.onboarding.ConnectionCredential
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -117,7 +117,7 @@ class AccessRevocationController(
      * is left for the next retry. No HMAC can fail this probe.
      */
     suspend fun probe(credential: ConnectionCredential): ProbeOutcome {
-        val client = BridgeClient(credential.baseUrl, credential.integrationId, apiSecret = null)
+        val client = BridgeClients.create(credential.baseUrl, credential.integrationId, apiSecret = null)
         return try {
             client.getStatus()
             if (_attention.value?.connectionId == credential.integrationId) {

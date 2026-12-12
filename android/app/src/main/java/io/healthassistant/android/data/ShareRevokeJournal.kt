@@ -1,7 +1,7 @@
 package io.healthassistant.android.data
 
 import android.content.Context
-import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.data.BridgeShareGateway
 import io.healthassistant.shared.data.ShareGateway
 import io.healthassistant.shared.data.ShareRevokeResult
@@ -106,7 +106,7 @@ suspend fun sweepPendingShareRevokes(
     val byConnection = journal.pending().groupBy { it.connectionId }
     credentials.forEach { credential ->
         val pending = byConnection[credential.integrationId] ?: return@forEach
-        val client = BridgeClient(credential.baseUrl, credential.integrationId, apiSecret = credential.apiSecret)
+        val client = BridgeClients.create(credential.baseUrl, credential.integrationId, apiSecret = credential.apiSecret)
         try {
             val gateway = BridgeShareGateway(client)
             pending.forEach { entry ->

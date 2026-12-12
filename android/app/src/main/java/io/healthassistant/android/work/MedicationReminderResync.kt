@@ -9,7 +9,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.MedicationReminderRepository
-import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.reminders.ReminderDose
 import io.healthassistant.shared.reminders.ReminderRecords
 import io.healthassistant.shared.reminders.resolveReminderZone
@@ -67,7 +67,7 @@ object MedicationReminderResync {
     ): List<ReminderDose> {
         val credential = CredentialStore(context).load() ?: return repo.currentCachedSchedules()
         val client =
-            BridgeClient(
+            BridgeClients.create(
                 baseUrl = credential.baseUrl,
                 integrationId = credential.integrationId,
                 apiSecret = credential.apiSecret,

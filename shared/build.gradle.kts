@@ -29,6 +29,10 @@ kotlin {
         }
         jvmMain.dependencies {
             implementation("io.healthassistant:kotlin-sdk:0.6.0")
+            // The shared transport layer owns the bridge HttpClient engine
+            // (Retry-After gate, read coalescing, cold-start budget).
+            implementation("io.ktor:ktor-client-core:3.6.2")
+            implementation("io.ktor:ktor-client-cio:3.6.2")
         }
         jvmTest.dependencies {
             implementation("junit:junit:4.13.2")

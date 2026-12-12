@@ -14,6 +14,7 @@ import io.healthassistant.bridge.Allergy
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.bridge.Medication
 import io.healthassistant.bridge.NotificationItem
+import io.healthassistant.shared.bridge.BridgeThrottle
 import io.healthassistant.shared.data.BiomarkerOption
 import io.healthassistant.shared.data.BiomarkerOptions
 import io.healthassistant.shared.data.BiomarkerReading
@@ -29,6 +30,7 @@ import io.healthassistant.shared.data.repository.ClinicalRecordRepository
 import io.healthassistant.shared.data.repository.ExaminationRepository
 import io.healthassistant.shared.data.repository.NotificationRepository
 import io.healthassistant.shared.data.repository.ObservationRepository
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,6 +47,7 @@ import kotlinx.coroutines.launch
  */
 data class HomeUiState(
     val loading: Boolean = true,
+    val rateLimited: Boolean = false,
     val monitor: SyncMonitor = SyncMonitor(),
     val readings: List<BiomarkerReading> = emptyList(),
     val options: List<BiomarkerOption> = emptyList(),
@@ -91,8 +94,10 @@ class HomeViewModel(
     private val notificationRepo: NotificationRepository,
     private val pullSync: PullSyncRepository,
     private val reachabilityMonitor: ServerReachabilityMonitor,
+    private val throttle: BridgeThrottle,
 ) : ViewModel() {
     private val refreshKey = MutableStateFlow(0)
+    private val rateLimited = MutableStateFlow(false)
 
     /** Optimistic layout override: set synchronously on a layout-pick so the
      *  UI updates with zero latency; [dashboardPrefs.viewStyle] stays the
@@ -129,6 +134,7 @@ class HomeViewModel(
             cachedInbox,
             editOpen,
             reachabilityMonitor.state,
+            rateLimited,
         ) { values ->
             @Suppress("UNCHECKED_CAST")
             val monitor = values[0] as SyncMonitor
@@ -143,6 +149,7 @@ class HomeViewModel(
             val inboxPair = values[9] as Pair<List<NotificationItem>, Int>
             val editing = values[10] as Boolean
             val reachability = values[11] as ServerReachability
+            val limited = values[12] as Boolean
 
             val options = BiomarkerOptions.from(catalog, cachedPoints)
             val merged = HomeDashboardBuilder.fromServer(cachedPoints, catalog)
@@ -166,6 +173,7 @@ class HomeViewModel(
                 }
             HomeUiState(
                 loading = false,
+                rateLimited = limited,
                 monitor = monitor,
                 readings = DashboardLayout.filterAndOrder(shownReadings, emptySet(), order),
                 options = options,
@@ -216,6 +224,22 @@ class HomeViewModel(
         // a StateFlow re-emits only on transitions.
         viewModelScope.launch {
             reachabilityMonitor.state.drop(1).collect { r -> if (r == ServerReachability.Online) reload() }
+        }
+        // Rate-limit honesty: while the bridge's Retry-After window is open the
+        // dashboard says it is retrying (never "no readings"); when it closes
+        // the blocked reads are re-issued once.
+        viewModelScope.launch {
+            throttle.rateLimitedUntil.collect { until ->
+                val waitMs = until - throttle.nowMillis()
+                if (waitMs > 0L) {
+                    rateLimited.value = true
+                    delay(waitMs)
+                    rateLimited.value = false
+                    forceRefresh()
+                } else {
+                    rateLimited.value = false
+                }
+            }
         }
     }
 
@@ -298,6 +322,7 @@ class HomeViewModel(
             notificationRepo: NotificationRepository,
             pullSync: PullSyncRepository,
             reachabilityMonitor: ServerReachabilityMonitor,
+            throttle: BridgeThrottle,
         ) = viewModelFactory {
             initializer {
                 HomeViewModel(
@@ -311,6 +336,7 @@ class HomeViewModel(
                     notificationRepo,
                     pullSync,
                     reachabilityMonitor,
+                    throttle,
                 )
             }
         }

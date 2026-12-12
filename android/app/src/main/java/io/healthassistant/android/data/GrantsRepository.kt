@@ -1,7 +1,7 @@
 package io.healthassistant.android.data
 
-import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.bridge.BridgeException
+import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.data.GrantsEnvelope
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
@@ -110,7 +110,7 @@ class BridgeGrantsSource(
         }
     }
 
-    private fun newClient() = BridgeClient(baseUrl, integrationId, apiSecret)
+    private fun newClient() = BridgeClients.create(baseUrl, integrationId, apiSecret)
 
     private companion object {
         val json = Json { ignoreUnknownKeys = true }
