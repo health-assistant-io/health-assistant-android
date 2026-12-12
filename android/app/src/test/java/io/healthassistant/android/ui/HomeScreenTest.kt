@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
@@ -351,5 +352,81 @@ class HomeScreenTest {
         org.junit.Assert.assertEquals("e1", examOpened)
         composeRule.onNodeWithText("Inbox").performClick()
         org.junit.Assert.assertTrue(inboxOpened)
+    }
+
+    @Test
+    fun loading_renders_a_skeleton_instead_of_the_empty_claim() {
+        composeRule.setContent {
+            HomeScreen(
+                monitor = monitor(),
+                readings = emptyList(),
+                reachability = ServerReachability.Online,
+                loading = true,
+                onSyncNow = {},
+            )
+        }
+
+        composeRule.onNodeWithText("No readings yet — sync to see your health data.").assertDoesNotExist()
+        composeRule.onNodeWithTag("list_skeleton").assertExists()
+    }
+
+    @Test
+    fun loading_status_never_claims_up_to_date() {
+        composeRule.setContent {
+            HomeScreen(
+                monitor = monitor(),
+                readings = emptyList(),
+                reachability = ServerReachability.Online,
+                loading = true,
+                staleMeta =
+                    io.healthassistant.shared.data.cache.CacheMetaState(
+                        domain = io.healthassistant.shared.data.cache.CacheDomain.OBSERVATIONS,
+                        lastSuccessAtEpochMs = System.currentTimeMillis() - 60_000L,
+                        lastError = null,
+                        rowCount = 3,
+                    ),
+                onSyncNow = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Loading…").assertIsDisplayed()
+        composeRule.onNodeWithText("Up to date").assertDoesNotExist()
+    }
+
+    @Test
+    fun never_synced_status_without_a_known_sync() {
+        composeRule.setContent {
+            HomeScreen(
+                monitor = monitor(),
+                readings = emptyList(),
+                reachability = ServerReachability.Online,
+                onSyncNow = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Never synced").assertIsDisplayed()
+        composeRule.onNodeWithText("Up to date").assertDoesNotExist()
+    }
+
+    @Test
+    fun cached_content_still_renders_while_offline() {
+        composeRule.setContent {
+            HomeScreen(
+                monitor = monitor(),
+                readings = listOf(heartRateReading()),
+                reachability = ServerReachability.NoInternet,
+                staleMeta =
+                    io.healthassistant.shared.data.cache.CacheMetaState(
+                        domain = io.healthassistant.shared.data.cache.CacheDomain.OBSERVATIONS,
+                        lastSuccessAtEpochMs = System.currentTimeMillis() - 120_000L,
+                        lastError = "offline",
+                        rowCount = 1,
+                    ),
+                onSyncNow = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Heart Rate").assertIsDisplayed()
+        composeRule.onNodeWithText("72").assertIsDisplayed()
     }
 }

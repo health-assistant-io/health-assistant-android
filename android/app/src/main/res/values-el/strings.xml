@@ -86,7 +86,9 @@
     <string name="chat_error_conflict">Η ενέργεια άλλαξε στο μεταξύ — ανανεώστε και δοκιμάστε ξανά.</string>
     <string name="chat_error_not_found">Δεν βρέθηκε η συνομιλία.</string>
     <string name="home_syncing">Συγχρονισμός… %1$d%%</string>
+    <string name="home_loading">Φόρτωση…</string>
     <string name="home_up_to_date">Ενημερωμένο</string>
+    <string name="home_never_synced">Δεν έχει γίνει ποτέ συγχρονισμός</string>
     <string name="home_couldnt_sync">Κάποιες μετρήσεις δεν συγχρονίστηκαν</string>
     <string name="home_tap_to_review">Πατήστε για επισκόπηση</string>
     <string name="home_today">Σήμερα</string>
