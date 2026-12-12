@@ -6,6 +6,15 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.3.0-rc.7] - 2026-12-12
+
+### Fixed
+
+- **The surviving connection keeps its notifications.** Purging the active connection cleared the shared push registration, and the re-registration used the active credential - which was still the purged one. The survivor is now re-registered explicitly with its own credential, and the shared endpoint is cleared only when no connection remains.
+- **Document bytes with no row are swept.** A document reconciled away from the cache left its encrypted file on disk after a purge; the purge now keeps only the documents any surviving connection still references and deletes the rest.
+- **A document shared between connections keeps its bytes** when one of them is purged.
+
+`versionCode` 11. Pins core `v0.15.0-rc.8`.
 ## [v1.3.0-rc.6] - 2026-12-11
 
 ### Fixed
