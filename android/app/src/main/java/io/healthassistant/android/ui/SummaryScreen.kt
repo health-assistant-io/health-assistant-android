@@ -92,6 +92,8 @@ fun SummaryScreen(
     onOpenSharedLinks: () -> Unit = {},
     onGetFullSummary: () -> Unit = {},
     sharingEnabled: Boolean = true,
+    linksEnabled: Boolean = true,
+    sharedLinksVisible: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -118,13 +120,15 @@ fun SummaryScreen(
                             Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.action_more))
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.summary_shared_links)) },
-                                onClick = {
-                                    menuOpen = false
-                                    onOpenSharedLinks()
-                                },
-                            )
+                            if (sharedLinksVisible) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.summary_shared_links)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onOpenSharedLinks()
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.summary_refresh)) },
                                 onClick = {
@@ -141,6 +145,7 @@ fun SummaryScreen(
             SummaryActionBar(
                 state = state,
                 sharingEnabled = sharingEnabled,
+                linksEnabled = linksEnabled,
                 onSharePdf = onSharePdf,
                 onCreateLink = onCreateLink,
             )
@@ -597,6 +602,7 @@ private fun Banner(
 private fun SummaryActionBar(
     state: SummaryUiState,
     sharingEnabled: Boolean,
+    linksEnabled: Boolean,
     onSharePdf: () -> Unit,
     onCreateLink: () -> Unit,
 ) {
@@ -620,11 +626,13 @@ private fun SummaryActionBar(
                     enabled = sharingEnabled && !blocked && !empty && !offline,
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.share_as_pdf)) }
-                OutlinedButton(
-                    onClick = onCreateLink,
-                    enabled = sharingEnabled && !blocked && !empty && !offline,
-                    modifier = Modifier.weight(1f),
-                ) { Text(stringResource(R.string.share_create_link)) }
+                if (linksEnabled) {
+                    OutlinedButton(
+                        onClick = onCreateLink,
+                        enabled = sharingEnabled && !blocked && !empty && !offline,
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.share_create_link)) }
+                }
             }
             if (sharingEnabled && (state is SummaryUiState.Loaded || state is SummaryUiState.PartiallySynced)) {
                 Text(

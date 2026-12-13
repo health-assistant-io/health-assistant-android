@@ -20,8 +20,9 @@ class BridgeSummaryGateway(
     override suspend fun summary(
         since: String?,
         locale: String?,
-    ): SummaryGatewayResult =
-        try {
+    ): SummaryGatewayResult {
+        if (disabled(ServerFeature.SUMMARY)) return SummaryGatewayResult.FeatureDisabled
+        return try {
             val body = json.encodeToString(JsonObject.serializer(), summaryRequest(since, locale)).encodeToByteArray()
             val text = client.requestText("POST", "/summary", body)
             SummaryGatewayResult.Content(json.decodeFromString(SummaryPayload.serializer(), text))
@@ -36,6 +37,10 @@ class BridgeSummaryGateway(
         } catch (e: Exception) {
             SummaryGatewayResult.Unavailable()
         }
+    }
+
+    private fun disabled(feature: ServerFeature): Boolean =
+        ServerFeatureCache.get(client.integrationId).isDisabled(feature)
 
     /** One cheap probe used by the Records hub to decide whether the row exists. */
     suspend fun probe(): SurfaceAvailability =

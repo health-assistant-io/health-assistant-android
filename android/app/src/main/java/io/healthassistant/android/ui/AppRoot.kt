@@ -71,9 +71,10 @@ import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.chat.ChatCitationTarget
-import io.healthassistant.shared.data.BridgeSearchGateway
-import io.healthassistant.shared.data.BridgeSummaryGateway
-import io.healthassistant.shared.data.BridgeTimelineGateway
+import io.healthassistant.shared.data.ServerFeature
+import io.healthassistant.shared.data.ServerFeatureCache
+import io.healthassistant.shared.data.ServerFeatureProbe
+import io.healthassistant.shared.data.ServerFeatures
 import io.healthassistant.shared.data.SurfaceAvailability
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.HealthConnectMapper
@@ -180,21 +181,27 @@ fun AppRoot(
         }
     }
 
-    // The timeline and search routes are operator kill-switches: probe each
-    // once per connection so a turned-off surface is hidden, with the reason on
-    // the Records hub, instead of opening an empty screen.
-    var timelineSurface by remember(client) { mutableStateOf(SurfaceAvailability.UNKNOWN) }
-    var searchSurface by remember(client) { mutableStateOf(SurfaceAvailability.UNKNOWN) }
-    var summarySurface by remember(client) { mutableStateOf(SurfaceAvailability.UNKNOWN) }
+    // Every operator kill-switch (timeline, search, summary, share links,
+    // grants) arrives in one signed `GET /status` handshake. A route the
+    // handshake says is off is never called and its entry point is hidden; an
+    // older server that does not report flags keeps the per-route 404 path.
+    var features by remember(client) {
+        mutableStateOf(client?.let { ServerFeatureCache.get(it.integrationId) } ?: ServerFeatures.Unreported)
+    }
     LaunchedEffect(client) {
         val active = client ?: return@LaunchedEffect
-        timelineSurface = BridgeTimelineGateway(active).probe()
-        searchSurface = BridgeSearchGateway(active).probe()
-        summarySurface = BridgeSummaryGateway(active).probe()
+        val probed = ServerFeatureProbe(active).probe()
+        ServerFeatureCache.put(active.integrationId, probed)
+        features = probed
     }
+    val timelineSurface = features.availability(ServerFeature.TIMELINE)
+    val searchSurface = features.availability(ServerFeature.SEARCH)
+    val summarySurface = features.availability(ServerFeature.SUMMARY)
+    val shareSurface = features.availability(ServerFeature.SHARE_LINKS)
     val tabs = visibleTabs(timelineSurface, simpleMode)
     val searchVisible = searchSurface != SurfaceAvailability.DISABLED && searchSurface != SurfaceAvailability.NOT_PERMITTED
     val summaryVisible = summarySurface != SurfaceAvailability.DISABLED && summarySurface != SurfaceAvailability.NOT_PERMITTED
+    val shareLinksVisible = shareSurface != SurfaceAvailability.DISABLED && shareSurface != SurfaceAvailability.NOT_PERMITTED
     val summaryNotice =
         when (summarySurface) {
             SurfaceAvailability.DISABLED -> R.string.records_summary_off
@@ -500,6 +507,14 @@ fun AppRoot(
                             // Phase G — "Sync now" also pulls server-side clinical
                             // edits (the user expects a tap to be a full refresh).
                             SyncScheduler.pullNow(context)
+                            // A normal sync re-reads the surface handshake: a
+                            // kill-switch the operator turned on since the last
+                            // start becomes a normal re-enable.
+                            client?.let { active ->
+                                val probed = ServerFeatureProbe(active).probe()
+                                ServerFeatureCache.put(active.integrationId, probed)
+                                features = probed
+                            }
                         }
                     },
                     onSwitchConnection = if (connections.size > 1) ({ showSwitcher = true }) else null,
@@ -575,6 +590,7 @@ fun AppRoot(
                     onOpenBiomarker = { code -> navController.navigate(HARoutes.biomarkerDetail(code)) },
                     onOpenExam = { examId -> navController.navigate(HARoutes.examDetail(examId)) },
                     onOpenSharedLinks = { navController.navigate(HARoutes.SHARE_LINKS) },
+                    shareLinksVisible = shareLinksVisible,
                     openShareOnLaunch = entry.arguments?.getString(HARoutes.SUMMARY_CREATE_ARG) == "true",
                     onRescoped = { name ->
                         val popped = navController.popBackStack(HATab.Records.route, inclusive = false)

@@ -22,8 +22,9 @@ class BridgeTimelineGateway(
         cursor: String?,
         filter: TimelineFilter,
         limit: Int,
-    ): TimelineGatewayResult =
-        try {
+    ): TimelineGatewayResult {
+        if (disabled(ServerFeature.TIMELINE)) return TimelineGatewayResult.FeatureDisabled
+        return try {
             val body =
                 json
                     .encodeToString(JsonObject.serializer(), timelineRequest(cursor, filter, limit))
@@ -41,6 +42,10 @@ class BridgeTimelineGateway(
         } catch (e: Exception) {
             TimelineGatewayResult.Unavailable
         }
+    }
+
+    private fun disabled(feature: ServerFeature): Boolean =
+        ServerFeatureCache.get(client.integrationId).isDisabled(feature)
 
     /** One cheap read used to decide whether the tab exists at all. */
     suspend fun probe(): SurfaceAvailability =
