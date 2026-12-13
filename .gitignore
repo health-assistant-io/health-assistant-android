@@ -21,3 +21,6 @@ __pycache__/
 /dev
 # local agent/runtime logs (never commit — holds the local security key)
 logs/
+
+# Local git worktrees (never committed)
+worktrees/

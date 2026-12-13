@@ -1,0 +1,5 @@
+A homelab server can now connect over HTTP, with your eyes open.
+
+HTTPS stays the default, and a public address over http:// is never connectable. A private or .local address can be used after one warning that says what it means: anyone on that network can read your health data in transit.
+
+Profile shows Unencrypted (HTTP) with a Require HTTPS action while such a connection is active.

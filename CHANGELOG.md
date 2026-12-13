@@ -6,6 +6,35 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.4.0] - 2026-12-13
+
+### Added
+
+- **A homelab server can connect over HTTP, with your eyes open.** HTTPS is
+  still the default and a **public** address over `http://` is never
+  connectable — no setting changes that. A private, link-local or `.local`
+  address (and loopback) can be used over `http://` after you confirm one
+  warning that says what it means: anyone on that network can read your health
+  data in transit, while integrity stays protected by the bridge's signatures.
+  Profile → Connection then shows **Unencrypted (HTTP)** with a **Require
+  HTTPS** action, and the Home status sheet carries the same line. The
+  exception is stored per connection and is cleared when the server address
+  changes.
+
+  This exists because the realistic self-hosted instance is a box on a LAN with
+  no certificate, and the alternative — installing a custom CA — makes every
+  app on the phone trust it. The family deployment standard already supports
+  HTTP-only servers for VPN/loopback use (ADR-0005).
+
+### Changed
+
+- The transport rule is now a pure, unit-tested policy enforced in the single
+  place a bridge client is built, with an architecture test that keeps it that
+  way. The config comment and architecture doc now describe what the code does;
+  they previously described a toggle that did not exist.
+
+`versionCode` 18.
+
 ## [v1.3.1] - 2026-12-13
 
 Two defects found by running the published `v1.3.0` APK on an API 37 / 16 KB
