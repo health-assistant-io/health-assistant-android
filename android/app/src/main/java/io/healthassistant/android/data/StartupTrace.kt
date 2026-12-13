@@ -68,8 +68,62 @@ internal class StartupTrace(
         }
     }
 
+    /**
+     * Emits the whole breakdown once for a milestone (`first-content`, the
+     * `sync-*` transitions, or the watchdog), so a release field run shows where
+     * the time after `db-open` went. [FlushOnce] keeps it to one emission per
+     * label.
+     */
+    fun flush(label: String) {
+        if (!flushOnce.register(label)) return
+        breakdown().forEach { (phase, durationMs) -> Log.i(TAG, "flush@$label phase $phase ${durationMs}ms") }
+        Log.i(TAG, "flush@$label total ${totalMs()}ms")
+        if (overBudget()) {
+            Log.w(TAG, "startup reached ${totalMs()}ms (first-content budget ${STARTUP_BUDGET_MS}ms)")
+        }
+    }
+
+    private val flushOnce = FlushOnce()
+
     companion object {
         private const val TAG = "HAStartup"
+
+        @Volatile
+        private var active: StartupTrace? = null
+
+        fun install(trace: StartupTrace) {
+            active = trace
+        }
+
+        /** Records a [markProcessPhase] label on the active trace and flushes it
+         *  if it is a milestone. No-op before the trace is installed. */
+        fun record(label: String) {
+            val trace = active ?: return
+            trace.mark(label)
+            trace.flush(label)
+        }
+    }
+}
+
+/** How long the startup watchdog waits before flushing a breakdown when
+ *  `first-content` never arrives (a stalled cache must be visible). */
+internal const val STARTUP_FLUSH_TIMEOUT_MS = STARTUP_BUDGET_MS + 2_000L
+
+/** The milestone labels whose first occurrence flushes the full breakdown. */
+internal val STARTUP_FLUSH_LABELS =
+    setOf("first-content", "sync-start", "sync-skipped", "sync-done", "watchdog")
+
+/** The one-emission-per-label gate, pure so the JVM test does not need `Log`. */
+internal class FlushOnce(
+    private val labels: Set<String> = STARTUP_FLUSH_LABELS,
+) {
+    private val flushed = mutableSetOf<String>()
+
+    @Synchronized
+    fun register(label: String): Boolean {
+        if (label !in labels) return false
+        if (label == "watchdog" && "first-content" in flushed) return false
+        return flushed.add(label)
     }
 }
 
@@ -78,10 +132,12 @@ internal class StartupTrace(
  * the breakdown lines up with `am start -W` and logcat. Always logged: the
  * label is fixed and carries no values, and a release build needs the same
  * first-content boundary as a debug build to be measured on a field device.
+ * Milestones also flush the full breakdown (see [StartupTrace.flush]).
  */
 internal fun markProcessPhase(label: String) {
     val atMs = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
     Log.i("HAStartup", "$label at ${atMs}ms")
+    StartupTrace.record(label)
 }
 
 /**

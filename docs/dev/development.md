@@ -59,7 +59,10 @@ marks the launch phases — `onCreate`, `migrate`, `sweep`, `stamp`, `applicatio
 model adds `home-vm`, one `<label>-sub` / `<label>` pair per cache flow
 (`cache-observations`, `cache-catalog`, `cache-allergies`, `cache-medications`,
 `cache-exams`, `cache-inbox`), `sync-start` / `sync-skipped` / `sync-done`, and
-`first-content`. Every phase duration is logged under `HAStartup`:
+`first-content`. Every phase duration is logged under `HAStartup`, and the full
+breakdown is flushed once at `first-content`, once at the first `sync-*`
+transition, and by a 6 s watchdog if content never arrives (so a stalled cache
+is visible on a release build rather than silent):
 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ANDROID_HOME=$HOME/Android/Sdk

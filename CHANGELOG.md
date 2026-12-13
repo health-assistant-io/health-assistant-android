@@ -15,7 +15,7 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 `versionCode` 15.
 ### Changed
 
-- **The first sync no longer competes with the first cache read.** On a POCO X3 the Keystore read and passphrase decode measured 0–1 ms and SQLCipher's first open ~620 ms, so the old "2 s keying" attribution was wrong; the remaining time is the Home cache reads. The first sync now waits for the first cache emission (bounded at 2 s) before refreshing, so the network writes cannot delay the local content that Home renders. The startup trace now marks each cache flow, `sync-start`/`sync-done` and `first-content`, so the interval after `db-open` is attributed. `STARTUP_BUDGET_MS` stays 4 s until the re-aimed marks give a stable new figure.
+- **The first sync no longer competes with the first cache read.** On a POCO X3 the Keystore read and passphrase decode measured 0–1 ms and SQLCipher's first open ~620 ms, so the old "2 s keying" attribution was wrong; the remaining time is the Home cache reads. The first sync now waits for the first cache emission (bounded at 2 s) before refreshing, so the network writes cannot delay the local content that Home renders. The startup trace now marks each cache flow, `sync-start`/`sync-done` and `first-content`, and flushes the full breakdown once at `first-content`, once at the first `sync-*` transition, and by a 6 s watchdog when content never arrives — so a release field run shows the interval after `db-open` instead of stopping at it. `STARTUP_BUDGET_MS` stays 4 s until the re-aimed marks give a stable new figure.
 
 ## [v1.3.0-rc.10] - 2026-12-12
 

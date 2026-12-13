@@ -47,7 +47,7 @@ import org.koin.dsl.module
 
 val appModule: Module =
     module {
-        single { StartupTrace(SystemClock::elapsedRealtime) }
+        single { StartupTrace(SystemClock::elapsedRealtime).also { trace -> StartupTrace.install(trace) } }
         single { CredentialStore(get()) }
         single { ConnectionRepository() }
         single<StagedFileStore> { EncryptedStagedFileStore(get()) }
