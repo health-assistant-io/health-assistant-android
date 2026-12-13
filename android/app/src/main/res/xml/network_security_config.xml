@@ -18,16 +18,15 @@
       client goes through BridgeClients.create, which refuses anything the
       policy does not allow.
 
-      Self-signed / private CA on LAN: trust-on-first-use (TOFU) is handled
-      in code (a custom X509TrustManager that records the first-seen cert
-      fingerprint per host and refuses on mismatch). The platform cert
-      validator continues to handle public CAs as normal.
+      There is no trust-on-first-use: the platform certificate validator
+      decides, so a self-signed server needs its CA installed on the device
+      (a user CA, trusted below). That is deliberately not required for the
+      LAN case — the opt-in above is the supported path for a homelab.
     -->
     <base-config cleartextTrafficSupport="true">
         <trust-anchors>
             <certificates src="system" />
-            <!-- User-installed CAs (e.g. a self-signed LAN cert accepted via
-                 TOFU). Excluded from the release build below. -->
+            <!-- User-installed CAs (a self-signed server's own CA). -->
             <certificates src="user" />
         </trust-anchors>
     </base-config>
