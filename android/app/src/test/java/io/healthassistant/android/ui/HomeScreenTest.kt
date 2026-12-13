@@ -74,6 +74,15 @@ class HomeScreenTest {
             timestamp = "2026-08-10T08:00:00Z",
         )
 
+    private fun oxygenSaturationReading() =
+        BiomarkerReading(
+            code = "59408-5",
+            displayName = "Oxygen Saturation",
+            value = 97.0,
+            unit = "%",
+            timestamp = "2026-08-10T09:00:00Z",
+        )
+
     @Test
     fun metric_card_shows_reading_value_and_unit() {
         composeRule.setContent {
@@ -323,6 +332,71 @@ class HomeScreenTest {
             "the status chip ($chip) must sit below the wordmark ($title) so the title keeps the width",
             chip.top >= title.bottom,
         )
+    }
+
+    /** The reported 200% capture: a half-width GRID card split "Oxygen
+     *  Saturation" into "Oxygen Saturatio" / "n". Above 130% the grid
+     *  collapses to one full-width column, so the title wraps at the space. */
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun metric_card_title_is_never_split_inside_a_word_at_200_percent() {
+        setHomeWithOxygenAtFontScale(2.0f)
+        val lines = metricTitleLines()
+        assertEquals("Oxygen Saturation", lines.joinToString(" "))
+        assertTrue("the title must fit one or two whole-word lines, got $lines", lines.size <= 2)
+    }
+
+    /** Snapshot of the 1.0 line structure: the two-column GRID is unchanged,
+     *  so "Oxygen" / "Saturation" stay on two whole-word lines. */
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun metric_card_line_structure_at_normal_scale_is_unchanged() {
+        setHomeWithOxygenAtFontScale(1.0f)
+        assertEquals(listOf("Oxygen", "Saturation"), metricTitleLines())
+    }
+
+    /** Snapshot of the 1.3 line structure — identical to 1.0. Only above
+     *  130% does the grid collapse. */
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun metric_card_line_structure_at_130_percent_is_unchanged() {
+        setHomeWithOxygenAtFontScale(1.3f)
+        assertEquals(listOf("Oxygen", "Saturation"), metricTitleLines())
+    }
+
+    @Test
+    fun metric_grid_keeps_two_columns_through_130_and_collapses_at_200() {
+        assertEquals(2, metricGridColumns(1.0f))
+        assertEquals(2, metricGridColumns(1.3f))
+        assertEquals(1, metricGridColumns(2.0f))
+    }
+
+    private fun setHomeWithOxygenAtFontScale(fontScale: Float) {
+        composeRule.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density = base.density, fontScale = fontScale)) {
+                HomeScreen(
+                    monitor = monitor(synced = 3),
+                    readings = listOf(oxygenSaturationReading(), heartRateReading()),
+                    reachability = ServerReachability.Online,
+                    onSyncNow = {},
+                )
+            }
+        }
+    }
+
+    /** Reconstructs the rendered title lines from the text layout, so a
+     *  mid-word split cannot be mistaken for a whole word. */
+    private fun metricTitleLines(): List<String> {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithText("Oxygen Saturation", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        val text = layout.layoutInput.text.text
+        return (0 until layout.lineCount).map { line ->
+            text.substring(layout.getLineStart(line), layout.getLineEnd(line)).trim()
+        }
     }
 
     @Test

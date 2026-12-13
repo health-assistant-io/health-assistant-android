@@ -662,6 +662,11 @@ private fun cacheUpdatedLabel(meta: io.healthassistant.shared.data.cache.CacheMe
         stringResource(R.string.stale_updated, relativeTimeMillis(it))
     }
 
+/** The GRID column count. 1.0 and 1.3 keep the two-column design; above that
+ *  each card gets the full width, so "Oxygen Saturation" wraps at the space
+ *  instead of splitting inside a word at 200%. */
+internal fun metricGridColumns(fontScale: Float): Int = if (fontScale > 1.3f) 1 else 2
+
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun MetricGrid(
@@ -673,7 +678,7 @@ private fun MetricGrid(
         HomeViewStyle.GRID ->
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                maxItemsInEachRow = 2,
+                maxItemsInEachRow = metricGridColumns(LocalDensity.current.fontScale),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
