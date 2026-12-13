@@ -25,6 +25,10 @@ class GreekStringsTest {
         assertEquals("Βιοδείκτες", context.getString(R.string.biomarkers_title))
         assertEquals("Εμφάνιση", context.getString(R.string.appearance_title))
         assertEquals("Συγχρονισμός τώρα", context.getString(R.string.home_sync_now))
+        assertEquals(
+            "Δεν υπάρχουν μετρήσεις ακόμη. Συνδέστε μια συσκευή ή προσθέστε μια μέτρηση χειροκίνητα.",
+            context.getString(R.string.home_empty_no_readings),
+        )
     }
 
     @Test
