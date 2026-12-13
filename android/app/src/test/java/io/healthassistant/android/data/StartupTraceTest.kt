@@ -56,6 +56,18 @@ class StartupTraceTest {
     }
 
     @Test
+    fun `total is first-content and a later sync cannot fake an overrun`() {
+        val trace = traceOf(0, 100, STARTUP_BUDGET_MS, STARTUP_BUDGET_MS + 2_000)
+
+        trace.mark("db-open")
+        trace.mark("first-content")
+        trace.mark("sync-done")
+
+        assertEquals(STARTUP_BUDGET_MS, trace.totalMs())
+        assertFalse(trace.overBudget())
+    }
+
+    @Test
     fun `a milestone flushes the breakdown exactly once`() {
         val gate = FlushOnce()
 

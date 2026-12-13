@@ -51,7 +51,16 @@ internal class StartupTrace(
         }
     }
 
-    fun totalMs(): Long = phases().maxOfOrNull { it.second } ?: 0L
+    /**
+     * Process-relative time to the measured boundary: `first-content` when it
+     * has been reached, otherwise the last mark. The budget is defined for
+     * first content, so a later `sync-done` must not turn a met budget into a
+     * false overrun.
+     */
+    fun totalMs(): Long =
+        phases().lastOrNull { (label, _) -> label == "first-content" }?.second
+            ?: phases().maxOfOrNull { it.second }
+            ?: 0L
 
     fun overBudget(): Boolean = totalMs() > STARTUP_BUDGET_MS
 
