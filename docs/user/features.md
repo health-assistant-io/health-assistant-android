@@ -11,7 +11,8 @@ surfaces.
   card to open its chart.
 - **Header** — a compact **AI button** (opens the native assistant chat)
   beside a **status dropdown**: sync status ("Up to date ·
-  Updated X ago", syncing, offline, or needs attention), **Sync now**,
+  Updated X ago", never synced, syncing, offline, needs attention, or
+  **Sync failed** with the last successful sync time), **Sync now**,
   **Edit dashboard** (which cards show and in what order — Advanced mode),
   the **Layout** picker (Grid / List / Simple), and connection switching.
 - **Today's sections** — medications due, recent examinations, and an inbox

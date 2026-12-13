@@ -253,8 +253,12 @@ internal fun homeContentPhase(
         else -> HomeContentPhase.EMPTY
     }
 
-/** Pure status derivation for the header status chip (JVM-testable). */
-internal enum class HomeStatus { LOADING, SYNCING, UP_TO_DATE, NEVER_SYNCED, NEEDS_ATTENTION, OFFLINE }
+/** Pure status derivation for the header status chip (JVM-testable).
+ *
+ *  [UP_TO_DATE] may only be claimed from a genuinely successful sync:
+ *  [knownSyncAtMs] is a last-*successful*-sync stamp, so a failed pass reads
+ *  [SYNC_FAILED] even when an earlier pass did succeed. */
+internal enum class HomeStatus { LOADING, SYNCING, UP_TO_DATE, NEVER_SYNCED, NEEDS_ATTENTION, SYNC_FAILED, OFFLINE }
 
 /** The newest known successful sync: the observations cache's stamp (this or
  *  an earlier session) or a per-source sync time. Null means nothing has ever
@@ -279,6 +283,7 @@ internal fun homeStatus(
         loading -> HomeStatus.LOADING
         reachability != ServerReachability.Online -> HomeStatus.OFFLINE
         monitor.outboxDeadLettered > 0 -> HomeStatus.NEEDS_ATTENTION
+        monitor.lastSyncFailed -> HomeStatus.SYNC_FAILED
         knownSyncAtMs == null -> HomeStatus.NEVER_SYNCED
         else -> HomeStatus.UP_TO_DATE
     }
@@ -471,6 +476,7 @@ private fun statusShortLabel(status: HomeStatus): String =
         HomeStatus.UP_TO_DATE -> stringResource(R.string.home_up_to_date)
         HomeStatus.NEVER_SYNCED -> stringResource(R.string.home_never_synced)
         HomeStatus.NEEDS_ATTENTION -> stringResource(R.string.home_couldnt_sync)
+        HomeStatus.SYNC_FAILED -> stringResource(R.string.home_sync_failed)
         HomeStatus.OFFLINE -> stringResource(R.string.home_offline_short)
     }
 
@@ -482,6 +488,7 @@ private fun statusTitle(status: HomeStatus): String =
         HomeStatus.UP_TO_DATE -> stringResource(R.string.home_up_to_date)
         HomeStatus.NEVER_SYNCED -> stringResource(R.string.home_never_synced)
         HomeStatus.NEEDS_ATTENTION -> stringResource(R.string.home_couldnt_sync)
+        HomeStatus.SYNC_FAILED -> stringResource(R.string.home_sync_failed)
         HomeStatus.OFFLINE -> stringResource(R.string.home_offline_short)
     }
 
@@ -493,6 +500,10 @@ private fun statusSupporting(
 ): String? =
     when (status) {
         HomeStatus.NEEDS_ATTENTION -> stringResource(R.string.home_tap_to_review)
+        HomeStatus.SYNC_FAILED ->
+            monitor.sources.mapNotNull { it.lastSyncAt }.maxOrNull()?.let {
+                stringResource(R.string.home_sync_failed_last_success, relativeTimeMillis(it))
+            } ?: stringResource(R.string.home_sync_failed_never_synced)
         HomeStatus.LOADING,
         HomeStatus.NEVER_SYNCED,
         -> null
@@ -507,6 +518,7 @@ private fun statusColor(status: HomeStatus): Color =
         HomeStatus.UP_TO_DATE -> io.healthassistant.android.ui.theme.HAHealthColors.good
         HomeStatus.NEVER_SYNCED -> MaterialTheme.colorScheme.outline
         HomeStatus.NEEDS_ATTENTION -> MaterialTheme.colorScheme.error
+        HomeStatus.SYNC_FAILED -> MaterialTheme.colorScheme.error
         HomeStatus.OFFLINE -> MaterialTheme.colorScheme.outline
     }
 
@@ -517,6 +529,7 @@ private fun statusIcon(status: HomeStatus) =
         HomeStatus.UP_TO_DATE -> Icons.Outlined.CloudDone
         HomeStatus.NEVER_SYNCED -> Icons.Outlined.Schedule
         HomeStatus.NEEDS_ATTENTION -> Icons.Outlined.ErrorOutline
+        HomeStatus.SYNC_FAILED -> Icons.Outlined.ErrorOutline
         HomeStatus.OFFLINE -> Icons.Outlined.CloudOff
     }
 

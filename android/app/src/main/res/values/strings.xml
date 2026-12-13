@@ -101,6 +101,9 @@
     <string name="home_up_to_date">Up to date</string>
     <string name="home_never_synced">Never synced</string>
     <string name="home_couldnt_sync">Some readings couldn\'t sync</string>
+    <string name="home_sync_failed">Sync failed</string>
+    <string name="home_sync_failed_last_success">Last successful sync %1$s</string>
+    <string name="home_sync_failed_never_synced">Nothing has synced yet.</string>
     <string name="home_tap_to_review">Tap to review</string>
     <string name="home_today">Today</string>
     <string name="home_medications">Medications</string>

@@ -90,6 +90,9 @@
     <string name="home_up_to_date">Ενημερωμένο</string>
     <string name="home_never_synced">Δεν έχει γίνει ποτέ συγχρονισμός</string>
     <string name="home_couldnt_sync">Κάποιες μετρήσεις δεν συγχρονίστηκαν</string>
+    <string name="home_sync_failed">Ο συγχρονισμός απέτυχε</string>
+    <string name="home_sync_failed_last_success">Τελευταίος επιτυχής συγχρονισμός %1$s</string>
+    <string name="home_sync_failed_never_synced">Τίποτα δεν έχει συγχρονιστεί ακόμη.</string>
     <string name="home_tap_to_review">Πατήστε για επισκόπηση</string>
     <string name="home_today">Σήμερα</string>
     <string name="home_medications">Φάρμακα</string>
