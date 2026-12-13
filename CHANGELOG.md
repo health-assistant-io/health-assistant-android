@@ -6,6 +6,71 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.3.0] - 2026-12-13
+
+First stable release of the 1.3 line: the records and care features from W3 and
+W3.4, on top of a startup that no longer waits for the network.
+
+### Added
+
+- **Records on the phone.** Documents, examinations, search, a timeline and
+  grants, served by the backend bridge and readable offline from the encrypted
+  cache.
+- **A visit summary you can share.** A deterministic summary built from the
+  record, previewed exactly as it will be sent, then shared as a frozen snapshot
+  behind a passcode stored only as a hash. The patient sees the anchor and the
+  language that will be used before creating the link.
+- **Health Connect ingest with per-row identity**, so a re-read of the same
+  record updates a row instead of duplicating it.
+- **A dose ledger** with escalation and a weekly digest, and a reminder and
+  quiet-hours control that actually reaches the scheduler.
+- **Feature surfaces are negotiated.** `GET /status` reports which optional
+  surfaces the server has enabled, so the app stops asking for features that are
+  switched off instead of collecting 404s.
+
+### Changed
+
+- **Home renders from the cache before the sync.** Measured on a POCO X3, three
+  cold starts: first content at 2,210 / 3,726 / 2,891 ms, from 4,637–4,783 ms in
+  rc.10, and always before the sync completes. The latest-per-biomarker query is
+  one index seek per code instead of a per-row correlated subquery.
+- **The header adapts above the default font scale** instead of squeezing the
+  wordmark: at 130 % and 200 % it reads as whole words, never `Assista/nt`.
+- The bridge request budget is 300/min sustained with a 120-per-10-second burst,
+  and concurrent reads of the same resource are coalesced instead of multiplied.
+
+### Fixed
+
+- **A failed sync can no longer claim the record is up to date.** Only a
+  successful pass advances the last-successful stamp; a failure shows
+  `Sync failed` with the time of the last success, so the chip and the empty
+  state can never contradict each other.
+- **"Up to date" is no longer paired with "sync to see your data".** A record
+  that has synced and is genuinely empty says so, and points at connecting a
+  device or adding a reading.
+- **A 429 storm no longer multiplies.** The client backs off and coalesces
+  in-flight reads, so a rate-limited server is asked once, not once per card.
+- **The feature probe cache cannot outlive its connection.** It is keyed by the
+  server it was negotiated with and cleared on purge, disconnect and
+  re-onboarding, so stale flags cannot hide Timeline, Search or Documents.
+- **A configured Home card is never dropped** while its catalog is still
+  loading; it shows a skeleton and fills in.
+- **A revoked or disabled integration reaches the device** as a typed
+  `integration_revoked`, and the disabled surface stops serving.
+- The startup trace now flushes its full phase breakdown, including a 6 s
+  watchdog, so a slow launch names the slow part.
+
+### Known limitations
+
+- The 24 h soak and the TalkBack walkthrough were **not** completed for this
+  release: Android's accessibility walkthrough needs tap injection, which the
+  test device's MIUI build blocks until a reboot. Recorded in the W4 plan as cut.
+- The remaining cold-start variance is one encrypted observation query
+  (1.7–3.3 s on a cold pool). A materialised latest-per-biomarker row is the
+  named follow-up.
+
+`versionCode` 16.
+
 ## [v1.3.0-rc.11] - 2026-12-13
 
 ### Fixed

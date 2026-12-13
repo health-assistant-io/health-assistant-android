@@ -1,0 +1,11 @@
+First stable 1.3 release.
+
+Records on the phone: documents, examinations, search, timeline and grants, readable offline from the encrypted cache.
+
+A visit summary shared as a frozen snapshot behind a passcode, previewed exactly as sent.
+
+Dose ledger with escalation and a weekly digest, plus Health Connect import with per-row identity.
+
+Home renders from the cache before syncing: first content 2.2–3.7 s on a POCO X3, from 4.6–4.8 s.
+
+A failed sync no longer claims the record is up to date.

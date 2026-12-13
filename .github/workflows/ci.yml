@@ -91,6 +91,9 @@ jobs:
           python3 ../scripts/check-16kb.py --self-test
           python3 ../scripts/check-16kb.py app/build/outputs/apk/debug/app-debug.apk
 
+      - name: F-Droid listing metadata (limits + changelog for this versionCode)
+        run: python3 ../scripts/check-fdroid-metadata.py
+
       - name: Composite-build suites + KMP native compile (NOT wired into root `build`)
         # Gradle composite + configuration-cache race: creating the shared
         # linuxX64 link task while configuring the included kotlin-sdk build can
