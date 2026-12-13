@@ -106,7 +106,15 @@ suspend fun sweepPendingShareRevokes(
     val byConnection = journal.pending().groupBy { it.connectionId }
     credentials.forEach { credential ->
         val pending = byConnection[credential.integrationId] ?: return@forEach
-        val client = BridgeClients.create(credential.baseUrl, credential.integrationId, apiSecret = credential.apiSecret)
+        val client =
+            runCatching {
+                BridgeClients.create(
+                    credential.baseUrl,
+                    credential.integrationId,
+                    apiSecret = credential.apiSecret,
+                    allowCleartext = credential.allowCleartext,
+                )
+            }.getOrNull() ?: return@forEach
         try {
             val gateway = BridgeShareGateway(client)
             pending.forEach { entry ->

@@ -114,16 +114,16 @@ class DoseActionService(
             val appContext = context.applicationContext
             val credential = CredentialStore(appContext).load() ?: return null
             val koin = GlobalContext.getOrNull() ?: return null
-            val queue =
-                koin
-                    .get<MutationQueueProvider>()
-                    .forClient(
-                        BridgeClients.create(
-                            baseUrl = credential.baseUrl,
-                            integrationId = credential.integrationId,
-                            apiSecret = credential.apiSecret,
-                        ),
+            val client =
+                runCatching {
+                    BridgeClients.create(
+                        baseUrl = credential.baseUrl,
+                        integrationId = credential.integrationId,
+                        apiSecret = credential.apiSecret,
+                        allowCleartext = credential.allowCleartext,
                     )
+                }.getOrNull() ?: return null
+            val queue = koin.get<MutationQueueProvider>().forClient(client)
             val observationDb = koin.get<ObservationDatabase>()
             val store = RoomDoseRowStore(observationDb.doseEventDao())
             return DoseActionService(

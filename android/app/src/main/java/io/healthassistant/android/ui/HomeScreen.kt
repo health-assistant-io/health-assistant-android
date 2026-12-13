@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
@@ -112,6 +113,7 @@ fun HomeScreen(
     onOpenExam: ((String) -> Unit)? = null,
     onOpenInbox: (() -> Unit)? = null,
     onOpenAssistant: (() -> Unit)? = null,
+    cleartextConnection: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val isRefreshing = monitor.progress?.active == true
@@ -139,6 +141,7 @@ fun HomeScreen(
                 onOpenEdit = onOpenEdit,
                 onOpenAssistant = onOpenAssistant,
                 onSyncNow = onSyncNow,
+                cleartextConnection = cleartextConnection,
             )
             val hasSavedData = staleMeta != null && (staleMeta.rowCount > 0 || staleMeta.lastSuccessAtEpochMs > 0L)
             if (reachability != ServerReachability.Online) {
@@ -332,6 +335,7 @@ private fun HomeHeader(
     onOpenEdit: (() -> Unit)?,
     onOpenAssistant: (() -> Unit)?,
     onSyncNow: () -> Unit,
+    cleartextConnection: Boolean,
 ) {
     val assistant: (@Composable () -> Unit)? =
         onOpenAssistant?.let { open ->
@@ -370,6 +374,7 @@ private fun HomeHeader(
             onCycleViewStyle = onCycleViewStyle,
             onOpenEdit = onOpenEdit,
             onSyncNow = onSyncNow,
+            cleartextConnection = cleartextConnection,
         )
     }
     when (homeHeaderLayout(LocalDensity.current.fontScale)) {
@@ -427,6 +432,7 @@ private fun StatusMenuButton(
     onCycleViewStyle: ((HomeViewStyle) -> Unit)?,
     onOpenEdit: (() -> Unit)?,
     onSyncNow: () -> Unit,
+    cleartextConnection: Boolean = false,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val status = homeStatus(monitor, reachability, loading, knownSyncAtMs)
@@ -477,6 +483,23 @@ private fun StatusMenuButton(
                 enabled = false,
                 leadingIcon = { Icon(statusIcon(status), contentDescription = null, tint = statusColor(status)) },
             )
+            if (cleartextConnection) {
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(stringResource(R.string.profile_cleartext_title), style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                stringResource(R.string.profile_cleartext_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    onClick = {},
+                    enabled = false,
+                    leadingIcon = { Icon(Icons.Outlined.WarningAmber, contentDescription = null) },
+                )
+            }
             HorizontalDivider()
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.home_sync_now)) },

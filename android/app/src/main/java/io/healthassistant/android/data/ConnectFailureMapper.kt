@@ -17,6 +17,7 @@ internal object ConnectFailureMapper {
         baseUrl: String,
         throwable: Throwable? = null,
         httpStatus: Int? = null,
+        cleartextPermitted: Boolean = false,
     ): ConnectFailureReason {
         val chain =
             throwable
@@ -27,6 +28,7 @@ internal object ConnectFailureMapper {
             urlScheme = ConnectFailureClassifier.schemeOf(baseUrl),
             exceptionTypes = chain.map { it::class.java.simpleName },
             httpStatus = status,
+            cleartextPermitted = cleartextPermitted,
         )
     }
 }

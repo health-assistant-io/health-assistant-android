@@ -82,6 +82,7 @@ import io.healthassistant.shared.healthconnect.HealthConnectMapper
 import io.healthassistant.shared.healthconnect.RawSample
 import io.healthassistant.shared.onboarding.ConnectFailureReason
 import io.healthassistant.shared.onboarding.ConnectionCredential
+import io.healthassistant.shared.onboarding.TransportPolicy
 import io.healthassistant.shared.sync.SyncItems
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -138,10 +139,15 @@ fun AppRoot(
 
     val client =
         remember(activeCred) {
-            activeCred?.let { BridgeClients.create(it.baseUrl, it.integrationId, it.apiSecret) }
+            activeCred?.let {
+                runCatching {
+                    BridgeClients.create(it.baseUrl, it.integrationId, it.apiSecret, it.allowCleartext)
+                }.getOrNull()
+            }
         }
     val queue = remember(client) { client?.let { queueProvider.forClient(it) } }
     val connected = activeCred != null
+    val transportBlocked = activeCred != null && client == null
     val revokedEvent by revocationController.revoked.collectAsState()
     val attention by revocationController.attention.collectAsState()
 
@@ -295,7 +301,7 @@ fun AppRoot(
         )
     }
 
-    if (!connected || addPerson) {
+    if (!connected || transportBlocked || addPerson) {
         // Phase D migration — the onboarding form (paste-code + manual fields +
         // validation errors) lives in the VM so it survives process death. The
         // probe + credential-store flow stays here (it mutates AppRoot state),
@@ -305,9 +311,10 @@ fun AppRoot(
         // returns to the app.
         val onboardingVm: OnboardingViewModel =
             viewModel(
+                key = "onboarding-${activeCred?.integrationId ?: "new"}-$transportBlocked",
                 factory =
                     OnboardingViewModel.factory(
-                        prefilled,
+                        prefilled ?: if (transportBlocked) activeCred else null,
                         connect = { cred ->
                             scope.launch {
                                 connecting = true
@@ -318,8 +325,14 @@ fun AppRoot(
                                     // A re-onboarded connection must never inherit
                                     // the previous connection's handshake.
                                     ServerFeatureCache.clear(probe.credential.integrationId)
-                                    store.save(probe.credential)
-                                    activeCred = probe.credential
+                                    val saved = store.save(probe.credential)
+                                    val stored =
+                                        if (probe.credential.allowCleartext && !saved.allowCleartext) {
+                                            store.setCleartextAllowed(saved.integrationId, true) ?: saved
+                                        } else {
+                                            saved
+                                        }
+                                    activeCred = stored
                                     connections = store.loadAll()
                                     showPostConnectHc = !connected && HealthConnectSource(context).isAvailable()
                                     addPerson = false
@@ -372,6 +385,8 @@ fun AppRoot(
                 onManualIdChange = onboardingVm::onManualIdChange,
                 onManualSecretChange = onboardingVm::onManualSecretChange,
                 onSubmitManual = onboardingVm::submitManual,
+                onConfirmCleartext = onboardingVm::confirmCleartext,
+                onCancelCleartext = onboardingVm::cancelCleartext,
                 onModeChange = onboardingVm::onModeChange,
             )
         }
@@ -536,6 +551,7 @@ fun AppRoot(
                     onOpenInbox = { navController.navigate(HARoutes.INBOX) },
                     onOpenAssistant = { navController.navigate(HARoutes.CHAT) },
                     simpleMode = simpleMode,
+                    cleartextConnection = activeCred?.let { TransportPolicy.isCleartext(it.baseUrl) } == true,
                 )
             }
             composable(HARoutes.CHAT) {
@@ -635,7 +651,7 @@ fun AppRoot(
                         store
                             .loadAll()
                             .firstOrNull { it.integrationId == id }
-                            ?.let { BridgeGrantsSource(it.baseUrl, it.integrationId, it.apiSecret) }
+                            ?.let { BridgeGrantsSource(it.baseUrl, it.integrationId, it.apiSecret, it.allowCleartext) }
                     },
                     featuresFor = { id ->
                         store
@@ -712,6 +728,14 @@ fun AppRoot(
                             activeCred = store.load()
                         }
                     },
+                    onRequireHttps =
+                        activeCred?.let { cred ->
+                            {
+                                val updated = store.setCleartextAllowed(cred.integrationId, false) ?: cred.copy(allowCleartext = false)
+                                connections = store.loadAll()
+                                activeCred = updated
+                            }
+                        },
                 )
             }
             composable(

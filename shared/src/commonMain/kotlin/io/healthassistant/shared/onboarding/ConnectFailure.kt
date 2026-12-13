@@ -29,8 +29,11 @@ enum class ConnectFailureReason {
  * types are matched on the simple class name, so a wrapped SSL/connect error
  * anywhere in a cause chain classifies the same as a top-level one.
  *
- * Precedence: the scheme wins (cleartext is a policy refusal, not a transport
- * failure), then the HTTP status, then the exception type.
+ * Precedence: an un-permitted cleartext scheme wins (a policy refusal, not a
+ * transport failure), then the HTTP status, then the exception type. A
+ * cleartext URL the user explicitly opted in to is classified like any other
+ * URL, so a private LAN address that simply cannot be reached reads
+ * [ConnectFailureReason.Unreachable], not a refusal.
  */
 object ConnectFailureClassifier {
     private val TLS_TYPES =
@@ -80,14 +83,19 @@ object ConnectFailureClassifier {
         urlScheme: String?,
         exceptionType: String? = null,
         httpStatus: Int? = null,
-    ): ConnectFailureReason = classify(urlScheme, listOfNotNull(exceptionType), httpStatus)
+        cleartextPermitted: Boolean = false,
+    ): ConnectFailureReason =
+        classify(urlScheme, listOfNotNull(exceptionType), httpStatus, cleartextPermitted)
 
     fun classify(
         urlScheme: String?,
         exceptionTypes: List<String>,
         httpStatus: Int? = null,
+        cleartextPermitted: Boolean = false,
     ): ConnectFailureReason {
-        if (urlScheme?.equals("http", ignoreCase = true) == true) return ConnectFailureReason.CleartextHttp
+        if (!cleartextPermitted && urlScheme?.equals("http", ignoreCase = true) == true) {
+            return ConnectFailureReason.CleartextHttp
+        }
         when (httpStatus) {
             401, 403, 404 -> return ConnectFailureReason.SecretRejected
         }

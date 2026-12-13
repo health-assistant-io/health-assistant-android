@@ -139,7 +139,11 @@
     <!-- ============================================================ -->
     <string name="onboarding_title">Connect</string>
     <string name="onboarding_connection_failed">Connection failed</string>
-    <string name="onboarding_error_cleartext">This address uses http://. Health data must not travel unencrypted, so the app only connects over HTTPS — enter an https:// address.</string>
+    <string name="onboarding_error_cleartext">This is a public address. The app never sends health data over HTTP to a public server — use an https:// address.</string>
+    <string name="onboarding_cleartext_title">This server uses HTTP.</string>
+    <string name="onboarding_cleartext_body">Anyone on this network — shared Wi-Fi, a flatmate, a compromised router — can read your health data in transit. Integrity is still protected, confidentiality is not. Continue only on a network you trust.</string>
+    <string name="onboarding_cleartext_continue">Continue anyway</string>
+    <string name="onboarding_cleartext_https">How to set up HTTPS</string>
     <string name="onboarding_error_tls">The server\'s certificate is not trusted. If you use a self-signed certificate, install it on this device, or use a certificate from a trusted authority.</string>
     <string name="onboarding_error_unreachable">Couldn\'t reach the server. Check the address and your network connection, then try again.</string>
     <string name="onboarding_error_secret">The server rejected these details. Check the instance ID and API secret, and that the instance is still active.</string>
@@ -218,6 +222,12 @@
     <string name="profile_connection_section">Connection</string>
     <string name="profile_server">Server: %1$s</string>
     <string name="profile_connection_id">Connection: %1$s</string>
+    <string name="profile_cleartext_title">Unencrypted (HTTP)</string>
+    <string name="profile_cleartext_body">Anyone on this network can read your health data in transit. Integrity is still protected, confidentiality is not.</string>
+    <string name="profile_cleartext_require_https">Require HTTPS</string>
+    <string name="profile_cleartext_require_https_title">Require HTTPS?</string>
+    <string name="profile_cleartext_require_https_confirm">The connection will stop working until you set an https:// address. Continue?</string>
+    <string name="profile_cleartext_blocked">HTTPS required — set an https:// address to reconnect.</string>
     <string name="profile_open_sync">Readings &amp; sync</string>
     <string name="profile_settings_section">Sync settings</string>
     <string name="profile_accessibility_section">Accessibility</string>

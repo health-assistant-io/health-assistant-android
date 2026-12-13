@@ -62,11 +62,14 @@ class PullSyncWorker(
         val koin = GlobalContext.getOrNull() ?: return Result.success()
 
         val client =
-            BridgeClients.create(
-                baseUrl = credential.baseUrl,
-                integrationId = credential.integrationId,
-                apiSecret = credential.apiSecret,
-            )
+            runCatching {
+                BridgeClients.create(
+                    baseUrl = credential.baseUrl,
+                    integrationId = credential.integrationId,
+                    apiSecret = credential.apiSecret,
+                    allowCleartext = credential.allowCleartext,
+                )
+            }.getOrNull() ?: return Result.success()
 
         // Offline-first M9: the caches are connection-scoped; the worker
         // binds them to the active connection (the one it pulls for) via the

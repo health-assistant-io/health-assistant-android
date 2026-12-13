@@ -81,9 +81,19 @@ class AndroidConnectionPurgeSideEffects(
         val credentials = CredentialStore(appContext)
         val deviceId = PushDeviceStore(appContext).deviceId()
         credentials.credential(connectionId)?.let { target ->
-            val client = BridgeClients.create(target.baseUrl, target.integrationId, target.apiSecret)
-            runCatching { client.unregisterDevice(deviceId) }
-            client.close()
+            val client =
+                runCatching {
+                    BridgeClients.create(
+                        target.baseUrl,
+                        target.integrationId,
+                        target.apiSecret,
+                        allowCleartext = target.allowCleartext,
+                    )
+                }.getOrNull()
+            if (client != null) {
+                runCatching { client.unregisterDevice(deviceId) }
+                client.close()
+            }
         }
         val plan =
             planPushRegistrationAfterPurge(

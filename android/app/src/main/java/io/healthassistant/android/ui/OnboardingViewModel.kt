@@ -4,9 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.android.settings.UiMode
-import io.healthassistant.shared.onboarding.ConnectFailureClassifier
+import io.healthassistant.shared.onboarding.CleartextDecision
 import io.healthassistant.shared.onboarding.ConnectionCredential
 import io.healthassistant.shared.onboarding.Onboarding
+import io.healthassistant.shared.onboarding.TransportPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,8 +21,8 @@ sealed interface OnboardingError {
     /** The manual fields don't form a valid connection. */
     data object ManualInvalid : OnboardingError
 
-    /** The address is `http://` — the network policy forbids cleartext, so the
-     *  attempt is refused before any request is dialled. */
+    /** The address is `http://` on a public host — never connectable, even
+     *  with an explicit opt-in. */
     data object InsecureServer : OnboardingError
 
     /** The QR scanner failed; [detail] is the scanner's message. */
@@ -41,6 +42,9 @@ data class OnboardingUiState(
     val manualSecret: String = "",
     val error: OnboardingError? = null,
     val mode: UiMode = UiMode.SIMPLE,
+    /** A parsed `http://` credential to a private host, waiting for the user
+     *  to confirm the cleartext exception. Null when no prompt is due. */
+    val pendingCleartext: ConnectionCredential? = null,
 )
 
 /**
@@ -115,28 +119,47 @@ class OnboardingViewModel(
 
     fun submitCode(raw: String) {
         val cred = Onboarding.parseQr(raw) ?: Onboarding.parseDeepLink(raw)
-        when {
-            cred == null -> _state.value = _state.value.copy(error = OnboardingError.InvalidCode)
-            ConnectFailureClassifier.isCleartext(cred.baseUrl) ->
-                _state.value = _state.value.copy(error = OnboardingError.InsecureServer)
-            else -> {
-                _state.value = _state.value.copy(error = null)
-                connect(cred)
-            }
+        if (cred == null) {
+            _state.value = _state.value.copy(error = OnboardingError.InvalidCode)
+            return
         }
+        gate(cred)
     }
 
     fun submitManual() {
         val s = _state.value
         val cred = Onboarding.validateManual(s.manualBase, s.manualId, s.manualSecret.ifBlank { null })
-        when {
-            cred == null -> _state.value = s.copy(error = OnboardingError.ManualInvalid)
-            ConnectFailureClassifier.isCleartext(cred.baseUrl) ->
-                _state.value = s.copy(error = OnboardingError.InsecureServer)
-            else -> {
-                _state.value = s.copy(error = null)
+        if (cred == null) {
+            _state.value = s.copy(error = OnboardingError.ManualInvalid)
+            return
+        }
+        gate(cred)
+    }
+
+    /** The user confirmed the cleartext prompt for the pending connection. */
+    fun confirmCleartext() {
+        val pending = _state.value.pendingCleartext ?: return
+        _state.value = _state.value.copy(error = null, pendingCleartext = null)
+        connect(pending.copy(allowCleartext = true))
+    }
+
+    /** The user cancelled the cleartext prompt; nothing is dialled. */
+    fun cancelCleartext() {
+        _state.value = _state.value.copy(pendingCleartext = null)
+    }
+
+    private fun gate(cred: ConnectionCredential) {
+        when (TransportPolicy.decision(cred.baseUrl, allowCleartext = false)) {
+            CleartextDecision.Allowed -> {
+                _state.value = _state.value.copy(error = null, pendingCleartext = null)
                 connect(cred)
             }
+            CleartextDecision.NeedsConsent ->
+                _state.value = _state.value.copy(error = null, pendingCleartext = cred)
+            CleartextDecision.RefusedPublic,
+            CleartextDecision.RefusedNotOptedIn,
+            ->
+                _state.value = _state.value.copy(error = OnboardingError.InsecureServer, pendingCleartext = null)
         }
     }
 

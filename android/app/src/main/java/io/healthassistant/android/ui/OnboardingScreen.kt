@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -31,6 +32,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -38,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import io.healthassistant.android.R
 import io.healthassistant.android.settings.UiMode
 import io.healthassistant.shared.onboarding.ConnectFailureReason
+
+private const val HTTPS_DOCS_URL = "https://github.com/health-assistant-io/health-assistant/blob/main/docs/INSTALL.md"
 
 /**
  * R7 restyled onboarding (Phase D migration: pure state + lambdas). Big
@@ -64,6 +68,8 @@ fun OnboardingScreen(
     onManualSecretChange: (String) -> Unit,
     onSubmitManual: () -> Unit,
     onModeChange: (UiMode) -> Unit = {},
+    onConfirmCleartext: () -> Unit = {},
+    onCancelCleartext: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -79,6 +85,31 @@ fun OnboardingScreen(
             )
         },
     ) { padding ->
+        state.pendingCleartext?.let {
+            val uriHandler = LocalUriHandler.current
+            AlertDialog(
+                onDismissRequest = onCancelCleartext,
+                title = { Text(stringResource(R.string.onboarding_cleartext_title)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.onboarding_cleartext_body))
+                        TextButton(onClick = { uriHandler.openUri(HTTPS_DOCS_URL) }) {
+                            Text(stringResource(R.string.onboarding_cleartext_https))
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = onConfirmCleartext) {
+                        Text(stringResource(R.string.onboarding_cleartext_continue))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onCancelCleartext) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                },
+            )
+        }
         Column(
             modifier =
                 Modifier

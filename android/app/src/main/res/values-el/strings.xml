@@ -125,7 +125,11 @@
 
     <string name="onboarding_title">Σύνδεση</string>
     <string name="onboarding_connection_failed">Η σύνδεση απέτυχε</string>
-    <string name="onboarding_error_cleartext">Αυτή η διεύθυνση χρησιμοποιεί http://. Τα δεδομένα υγείας δεν πρέπει να διακινούνται χωρίς κρυπτογράφηση, επομένως η εφαρμογή συνδέεται μόνο μέσω HTTPS — εισαγάγετε διεύθυνση https://.</string>
+    <string name="onboarding_error_cleartext">Αυτή είναι δημόσια διεύθυνση. Η εφαρμογή δεν στέλνει ποτέ δεδομένα υγείας μέσω HTTP σε δημόσιο διακομιστή — χρησιμοποιήστε διεύθυνση https://.</string>
+    <string name="onboarding_cleartext_title">Αυτός ο διακομιστής χρησιμοποιεί HTTP.</string>
+    <string name="onboarding_cleartext_body">Οποιοσδήποτε σε αυτό το δίκτυο — κοινό Wi-Fi, συγκάτοικος, παραβιασμένος δρομολογητής — μπορεί να διαβάσει τα δεδομένα υγείας σας κατά τη μεταφορά. Η ακεραιότητα προστατεύεται ακόμη, η εμπιστευτικότητα όχι. Συνεχίστε μόνο σε δίκτυο που εμπιστεύεστε.</string>
+    <string name="onboarding_cleartext_continue">Συνέχεια ούτως ή άλλως</string>
+    <string name="onboarding_cleartext_https">Πώς να ρυθμίσετε HTTPS</string>
     <string name="onboarding_error_tls">Το πιστοποιητικό του διακομιστή δεν είναι αξιόπιστο. Αν χρησιμοποιείτε αυτο-υπογεγραμμένο πιστοποιητικό, εγκαταστήστε το σε αυτή τη συσκευή ή χρησιμοποιήστε πιστοποιητικό από αξιόπιστη αρχή.</string>
     <string name="onboarding_error_unreachable">Δεν ήταν δυνατή η επικοινωνία με τον διακομιστή. Ελέγξτε τη διεύθυνση και το δίκτυό σας και δοκιμάστε ξανά.</string>
     <string name="onboarding_error_secret">Ο διακομιστής απέρριψε αυτά τα στοιχεία. Ελέγξτε το αναγνωριστικό εγκατάστασης και το μυστικό API και ότι η εγκατάσταση είναι ακόμη ενεργή.</string>
@@ -192,6 +196,12 @@
     <string name="profile_connection_section">Σύνδεση</string>
     <string name="profile_server">Διακομιστής: %1$s</string>
     <string name="profile_connection_id">Σύνδεση: %1$s</string>
+    <string name="profile_cleartext_title">Μη κρυπτογραφημένη σύνδεση (HTTP)</string>
+    <string name="profile_cleartext_body">Οποιοσδήποτε σε αυτό το δίκτυο μπορεί να διαβάσει τα δεδομένα υγείας σας κατά τη μεταφορά. Η ακεραιότητα προστατεύεται ακόμη, η εμπιστευτικότητα όχι.</string>
+    <string name="profile_cleartext_require_https">Απαίτηση HTTPS</string>
+    <string name="profile_cleartext_require_https_title">Απαίτηση HTTPS;</string>
+    <string name="profile_cleartext_require_https_confirm">Η σύνδεση θα σταματήσει να λειτουργεί μέχρι να ορίσετε διεύθυνση https://. Συνέχεια;</string>
+    <string name="profile_cleartext_blocked">Απαιτείται HTTPS — ορίστε διεύθυνση https:// για επανασύνδεση.</string>
     <string name="profile_open_sync">Μετρήσεις &amp; συγχρονισμός</string>
     <string name="profile_settings_section">Ρυθμίσεις συγχρονισμού</string>
     <string name="profile_accessibility_section">Προσβασιμότητα</string>

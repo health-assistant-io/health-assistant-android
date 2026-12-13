@@ -52,11 +52,14 @@ class MutationQueueProvider(
     ): BridgeClient? {
         if (activeClient?.integrationId == connectionId) return activeClient
         val credential = credentials.loadAll().firstOrNull { it.integrationId == connectionId } ?: return null
-        return BridgeClients.create(
-            baseUrl = credential.baseUrl,
-            integrationId = credential.integrationId,
-            apiSecret = credential.apiSecret,
-        )
+        return runCatching {
+            BridgeClients.create(
+                baseUrl = credential.baseUrl,
+                integrationId = credential.integrationId,
+                apiSecret = credential.apiSecret,
+                allowCleartext = credential.allowCleartext,
+            )
+        }.getOrNull()
     }
 
     fun documentUploads(context: Context): DocumentUploadQueue =

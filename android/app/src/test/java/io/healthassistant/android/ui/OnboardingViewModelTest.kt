@@ -73,22 +73,50 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `cleartext manual address is refused before connecting`() {
+    fun `private cleartext manual address asks for consent before connecting`() {
         val (vm, connects) = vm()
         vm.onManualBaseChange("http://10.0.2.2:8000")
         vm.onManualIdChange(uuid)
         vm.onManualSecretChange(secret)
         vm.submitManual()
         assertTrue(connects.isEmpty())
-        assertEquals(OnboardingError.InsecureServer, vm.state.value.error)
+        assertNull(vm.state.value.error)
+        assertEquals(
+            "http://10.0.2.2:8000",
+            vm.state.value.pendingCleartext
+                ?.baseUrl,
+        )
+
+        vm.confirmCleartext()
+
+        assertEquals(1, connects.size)
+        assertTrue(connects[0].allowCleartext)
     }
 
     @Test
-    fun `cleartext pasted code is refused before connecting`() {
+    fun `private cleartext pasted code asks for consent and cancel does not connect`() {
         val (vm, connects) = vm()
         vm.submitCode("http://10.0.2.2:8000|$uuid|$secret")
         assertTrue(connects.isEmpty())
+        assertNull(vm.state.value.error)
+        assertTrue(vm.state.value.pendingCleartext != null)
+
+        vm.cancelCleartext()
+
+        assertTrue(connects.isEmpty())
+        assertNull(vm.state.value.pendingCleartext)
+    }
+
+    @Test
+    fun `public cleartext is refused with no consent offer`() {
+        val (vm, connects) = vm()
+        vm.onManualBaseChange("http://ha.example.com")
+        vm.onManualIdChange(uuid)
+        vm.onManualSecretChange(secret)
+        vm.submitManual()
+        assertTrue(connects.isEmpty())
         assertEquals(OnboardingError.InsecureServer, vm.state.value.error)
+        assertNull(vm.state.value.pendingCleartext)
     }
 
     @Test

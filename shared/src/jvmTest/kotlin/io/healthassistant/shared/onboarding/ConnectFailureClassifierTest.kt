@@ -8,9 +8,25 @@ import org.junit.Test
 
 class ConnectFailureClassifierTest {
     @Test
-    fun `http scheme is a cleartext refusal`() {
+    fun `http scheme is a cleartext refusal without an opt-in`() {
         assertEquals(ConnectFailureReason.CleartextHttp, ConnectFailureClassifier.classify("http"))
         assertEquals(ConnectFailureReason.CleartextHttp, ConnectFailureClassifier.classify("HTTP"))
+    }
+
+    @Test
+    fun `permitted cleartext reports the transport outcome, not a refusal`() {
+        assertEquals(
+            ConnectFailureReason.Unreachable,
+            ConnectFailureClassifier.classify("http", "java.net.ConnectException", cleartextPermitted = true),
+        )
+        assertEquals(
+            ConnectFailureReason.SecretRejected,
+            ConnectFailureClassifier.classify("http", httpStatus = 401, cleartextPermitted = true),
+        )
+        assertEquals(
+            ConnectFailureReason.Unknown,
+            ConnectFailureClassifier.classify("http", cleartextPermitted = true),
+        )
     }
 
     @Test
