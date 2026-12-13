@@ -9,6 +9,7 @@ import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.DatabaseMigrator
 import io.healthassistant.android.data.OutboxConnectionBackfill
 import io.healthassistant.android.data.PreferencesShareRevokeJournal
+import io.healthassistant.android.data.STARTUP_FLUSH_TIMEOUT_MS
 import io.healthassistant.android.data.StartupTrace
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.data.sweepPendingShareRevokes
@@ -21,6 +22,7 @@ import io.healthassistant.android.work.SyncScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.android.get
@@ -72,6 +74,13 @@ class HAApplication : Application() {
         }
         val trace = get<StartupTrace>()
         trace.mark("onCreate")
+        // A stalled cache must be visible: if first-content never arrives, flush
+        // the breakdown at a bounded deadline. The flush is a no-op once
+        // first-content has been emitted.
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            delay(STARTUP_FLUSH_TIMEOUT_MS)
+            trace.flush("watchdog")
+        }
         // Phase C — one-shot plaintext → SQLCipher migration. MUST run before
         // the encrypted Room DB is first opened (it deletes the old plaintext
         // cache file). runBlocking is fine: the DataStore guard makes it a

@@ -104,6 +104,59 @@ class ObservationCacheDaoSqlTest {
             assertNull("single-row codes are skipped", previous["55423-8"])
         }
 
+    @Test
+    fun latestPerBiomarker_returns_the_newest_row_per_code() =
+        runTest {
+            dao.upsertAll(
+                listOf(
+                    row(1, epochMs = 1_000L),
+                    row(2, epochMs = 3_000L),
+                    row(3, epochMs = 2_000L),
+                    row(4, epochMs = 4_000L, code = "55423-8"),
+                ),
+            )
+
+            val latest = dao.latestPerBiomarker(CONN, 10).first().associateBy { it.biomarkerCode }
+
+            assertEquals(3_000L, latest["8867-4"]?.effectiveEpochMs)
+            assertEquals(4_000L, latest["55423-8"]?.effectiveEpochMs)
+        }
+
+    @Test
+    fun latestPerBiomarker_tie_breaks_by_the_newest_rowid() =
+        runTest {
+            dao.upsertAll(
+                listOf(
+                    row(1, epochMs = 5_000L),
+                    row(2, epochMs = 5_000L),
+                ),
+            )
+
+            assertEquals(
+                "p2",
+                dao
+                    .latestPerBiomarker(CONN, 10)
+                    .first()
+                    .single()
+                    .id,
+            )
+        }
+
+    @Test
+    fun latestPerBiomarker_respects_the_limit_and_other_connections() =
+        runTest {
+            dao.upsertAll(
+                listOf(
+                    row(1, epochMs = 1_000L),
+                    row(2, epochMs = 2_000L, code = "55423-8"),
+                    row(3, epochMs = 3_000L, code = "29463-7"),
+                ),
+            )
+
+            assertEquals(2, dao.latestPerBiomarker(CONN, limit = 2).first().size)
+            assertEquals(0, dao.latestPerBiomarker("other-conn", 10).first().size)
+        }
+
     private fun row(
         i: Int,
         epochMs: Long,

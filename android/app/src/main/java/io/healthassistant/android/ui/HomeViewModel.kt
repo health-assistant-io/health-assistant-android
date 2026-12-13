@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.android.data.PullSyncRepository
+import io.healthassistant.android.data.STARTUP_BUDGET_MS
 import io.healthassistant.android.data.ServerReachability
 import io.healthassistant.android.data.ServerReachabilityMonitor
 import io.healthassistant.android.data.markFirstEmission
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -115,29 +117,32 @@ class HomeViewModel(
     private val cachedLatest: Flow<List<ObservationPoint>> =
         repo.observeLatest().markFirstEmission("cache-observations")
 
-    // The cached biomarker catalog (reactive; swapped by refresh).
+    // The cached biomarker catalog (reactive; swapped by refresh). Defaulted so
+    // the first content is not held behind the catalog query: `fromServer` falls
+    // back to the observation's own display name until the catalog lands.
     private val cachedCatalog: Flow<List<BiomarkerSummary>> =
-        biomarkerRepo.observeAll().markFirstEmission("cache-catalog")
+        biomarkerRepo.observeAll().markFirstEmission("cache-catalog").withInitial(emptyList())
 
     // The cached allergies for the safety card (reactive).
     private val cachedAllergies: Flow<List<Allergy>> =
-        recordRepo.observeAllergies().markFirstEmission("cache-allergies")
+        recordRepo.observeAllergies().markFirstEmission("cache-allergies").withInitial(emptyList())
 
     // Today merge — the daily check-in sections (reactive, cache-backed).
     private val cachedMedications: Flow<List<Medication>> =
-        recordRepo.observeMedications().markFirstEmission("cache-medications")
+        recordRepo.observeMedications().markFirstEmission("cache-medications").withInitial(emptyList())
     private val cachedExams: Flow<List<ExaminationSummary>> =
-        examRepo.observeAll().markFirstEmission("cache-exams")
+        examRepo.observeAll().markFirstEmission("cache-exams").withInitial(emptyList())
     private val cachedInbox: Flow<Pair<List<NotificationItem>, Int>> =
         combine(notificationRepo.observeAll(), notificationRepo.observeUnreadCount()) { items, unread -> items to unread }
             .markFirstEmission("cache-inbox")
+            .withInitial(emptyList<NotificationItem>() to 0)
 
     val state: StateFlow<HomeUiState> =
         combine(
             monitorRepo.monitor,
-            combine(viewStyleOverride, dashboardPrefs.viewStyle) { override, stored -> override ?: stored },
-            dashboardPrefs.shownCodes,
-            dashboardPrefs.order,
+            combine(viewStyleOverride, dashboardPrefs.viewStyle.withInitial(HomeViewStyle.GRID)) { override, stored -> override ?: stored },
+            dashboardPrefs.shownCodes.withInitial(DashboardLayout.basicCodes()),
+            dashboardPrefs.order.withInitial(emptyList()),
             cachedLatest,
             cachedCatalog,
             cachedAllergies,
@@ -346,8 +351,10 @@ class HomeViewModel(
 
     companion object {
         /** Bound on the initial cache wait before the first sync is allowed to
-         *  start anyway (a stalled flow must not suppress the refresh). */
-        private const val INITIAL_SYNC_WAIT_MS = 2_000L
+         *  start anyway (a stalled flow must not suppress the refresh). The
+         *  budget is the honest ceiling: if the local read cannot meet it, the
+         *  launch is already reported over budget. */
+        private const val INITIAL_SYNC_WAIT_MS = STARTUP_BUDGET_MS
 
         /** The factory the Route uses to construct this VM with the
          *  per-connection [BridgeClient] + Koin-resolved deps. */
@@ -392,3 +399,11 @@ internal suspend fun awaitFirstContent(
     state: StateFlow<HomeUiState>,
     timeoutMs: Long,
 ): Boolean = withTimeoutOrNull(timeoutMs) { state.first { !it.loading } } != null
+
+/**
+ * Seeds a secondary flow with a cache-safe default so the Home `combine` can
+ * emit from the database alone: a slow or sync-populated card cannot hold the
+ * primary observations/catalog off the screen. The real cache value replaces it
+ * immediately afterwards.
+ */
+private fun <T> Flow<T>.withInitial(value: T): Flow<T> = onStart { emit(value) }

@@ -51,16 +51,21 @@ interface ObservationCacheDao {
 
     @Query(
         """
-        SELECT * FROM observation_cache o
-        WHERE o.connection_id = :connectionId
-          AND o.id = (
-            SELECT o2.id FROM observation_cache o2
-            WHERE o2.connection_id = :connectionId
-              AND o2.biomarker_code = o.biomarker_code
-            ORDER BY o2.effective_epoch_ms DESC, o2.rowid DESC
-            LIMIT 1
+        SELECT * FROM observation_cache
+        WHERE rowid IN (
+            SELECT (
+                SELECT o2.rowid FROM observation_cache o2
+                WHERE o2.connection_id = :connectionId
+                  AND o2.biomarker_code = codes.biomarker_code
+                ORDER BY o2.effective_epoch_ms DESC, o2.rowid DESC
+                LIMIT 1
+            )
+            FROM (
+                SELECT DISTINCT biomarker_code FROM observation_cache
+                WHERE connection_id = :connectionId
+            ) codes
         )
-        ORDER BY o.effective_epoch_ms DESC
+        ORDER BY effective_epoch_ms DESC
         LIMIT :limit
         """,
     )

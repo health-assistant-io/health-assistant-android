@@ -15,7 +15,7 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 `versionCode` 15.
 ### Changed
 
-- **The first sync no longer competes with the first cache read.** On a POCO X3 the Keystore read and passphrase decode measured 0–1 ms and SQLCipher's first open ~620 ms, so the old "2 s keying" attribution was wrong; the remaining time is the Home cache reads. The first sync now waits for the first cache emission (bounded at 2 s) before refreshing, so the network writes cannot delay the local content that Home renders. The startup trace now marks each cache flow, `sync-start`/`sync-done` and `first-content`, so the interval after `db-open` is attributed. `STARTUP_BUDGET_MS` stays 4 s until the re-aimed marks give a stable new figure.
+- **Home renders from the cache before the sync.** The dashboard's `combine` now seeds the secondary cards (allergies, medications, exams, inbox, layout) and the biomarker catalog, so `first-content` waits only for the cached observations; the catalog falls back to each observation's own display name until it lands, and the sync is started only after `first-content` (bounded at the startup budget). The latest-per-biomarker SQL was also rewritten from a per-row correlated subquery to one index seek per distinct code. Measured on the POCO X3, three cold starts: `first-content` 2,210 / 3,726 / 2,891 ms (before: 4,637–4,783 ms), now always before `sync-done`; the 4 s budget is kept because the worst run is still 3.7 s.
 
 ## [v1.3.0-rc.10] - 2026-12-12
 

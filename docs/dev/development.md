@@ -59,7 +59,10 @@ marks the launch phases — `onCreate`, `migrate`, `sweep`, `stamp`, `applicatio
 model adds `home-vm`, one `<label>-sub` / `<label>` pair per cache flow
 (`cache-observations`, `cache-catalog`, `cache-allergies`, `cache-medications`,
 `cache-exams`, `cache-inbox`), `sync-start` / `sync-skipped` / `sync-done`, and
-`first-content`. Every phase duration is logged under `HAStartup`:
+`first-content`. Every phase duration is logged under `HAStartup`, and the full
+breakdown is flushed once at `first-content`, once at the first `sync-*`
+transition, and by a 6 s watchdog if content never arrives (so a stalled cache
+is visible on a release build rather than silent):
 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ANDROID_HOME=$HOME/Android/Sdk
@@ -73,10 +76,11 @@ sleep 10 && adb logcat -d | grep HAStartup                          # the phase 
 already honest); `db-open` is when the encrypted cache can serve the first read,
 and `first-content` is the first Home state with data. Measured on a POCO X3:
 Keystore + preference decode is ~0–1 ms and `db-open` is ~620 ms (PBKDF2 inside
-SQLCipher's `PRAGMA key`, not the Keystore); the >1 s interval after `db-open`
-is the Home cache flows and the initial sync, which is why the first sync now
-waits for the first cache emission. `STARTUP_BUDGET_MS` (4 s) stays as the
-recorded device-class ceiling until the re-aimed marks give a stable new figure.
+SQLCipher's `PRAGMA key`, not the Keystore). Home's `combine` seeds the secondary
+cards and the catalog, so `first-content` is the cached observation query alone
+(measured 2,210–3,726 ms) and always precedes `sync-done`; the first sync is
+started only after it. `STARTUP_BUDGET_MS` (4 s) stays as the recorded
+device-class ceiling because the worst run is still 3.7 s.
 `scripts/w4-device-check.sh §3` measures the same boundary end-to-end through
 uiautomator.
 

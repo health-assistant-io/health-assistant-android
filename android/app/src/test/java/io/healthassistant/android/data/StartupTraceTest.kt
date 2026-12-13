@@ -56,6 +56,44 @@ class StartupTraceTest {
     }
 
     @Test
+    fun `total is first-content and a later sync cannot fake an overrun`() {
+        val trace = traceOf(0, 100, STARTUP_BUDGET_MS, STARTUP_BUDGET_MS + 2_000)
+
+        trace.mark("db-open")
+        trace.mark("first-content")
+        trace.mark("sync-done")
+
+        assertEquals(STARTUP_BUDGET_MS, trace.totalMs())
+        assertFalse(trace.overBudget())
+    }
+
+    @Test
+    fun `a milestone flushes the breakdown exactly once`() {
+        val gate = FlushOnce()
+
+        assertTrue(gate.register("first-content"))
+        assertFalse("a second first-content must not flush again", gate.register("first-content"))
+        assertTrue(gate.register("sync-start"))
+        assertFalse(gate.register("sync-start"))
+    }
+
+    @Test
+    fun `the watchdog is suppressed once first content flushed`() {
+        val gate = FlushOnce()
+
+        assertTrue(gate.register("first-content"))
+        assertFalse("a hang after content must not emit a second breakdown", gate.register("watchdog"))
+    }
+
+    @Test
+    fun `a non-milestone label never flushes`() {
+        val gate = FlushOnce()
+
+        assertFalse(gate.register("cache-observations"))
+        assertTrue(gate.register("sync-done"))
+    }
+
+    @Test
     fun `the budget is inclusive at the configured boundary`() {
         val atBudget = traceOf(0, STARTUP_BUDGET_MS)
         atBudget.mark("db-open")
