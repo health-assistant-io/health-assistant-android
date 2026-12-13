@@ -6,6 +6,14 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.3.0-rc.10] - 2026-12-12
+
+### Fixed
+
+- **The app stops asking for features the server has switched off.** Every cold start produced 88 requests that could only answer 404, and a Record row that invited a tap into a disabled screen. One capability read at startup now tells the app which surfaces exist; the rest are neither requested nor shown, with the existing "turned off on this server" wording where a screen needs to explain itself. Older servers that do not report the flags keep the previous behaviour.
+- **The start no longer blocks the main thread on the encrypted database.** Measured on a POCO X3: SQLCipher's first open reported 1.99 s of connection-pool contention and finished keying at +3.28 s. The Room singleton and that first open now run on the IO dispatcher, and a one-time outbox stamp no longer builds the database on every launch when its flag is already set. The loading state and the "never a false empty record" rule are unchanged.
+
+`versionCode` 14. Pins core `v0.15.0-rc.12`.
 ### Changed
 
 - **Launching no longer waits for the encrypted cache.** The Keystore passphrase and SQLCipher's first-open keying were built and paid on the main thread and then again at the first Home query; the database is now warmed on a background thread the moment the plaintext→SQLCipher migration allows it, and the one-time outbox stamp no longer builds the database on the way. On the API 37 emulator the encrypted cache is open 120 ms after process start instead of 355 ms, and first content lands around 3.1 s; on a POCO X3 the 2 s SQLCipher keying now starts with the app instead of behind the first query. The loading state, never a false empty, is unchanged, and the first-content budget is a recorded device-class figure (`STARTUP_BUDGET_MS`, 4 s) — see `docs/dev/development.md` › *Measuring a cold start*.
