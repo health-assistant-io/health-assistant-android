@@ -103,7 +103,10 @@ class SyncMonitorRepository(
 
     /**
      * Record the outcome of one sync pass for [sourceId]. Adds [perTypeSynced] to
-     * the cumulative per-type counts, stamps [lastSyncAt], and sets [status].
+     * the cumulative per-type counts, sets [status], and advances
+     * [SourceState.lastSyncAt] only when the pass genuinely succeeded — an error
+     * or a skipped read leaves the last-successful stamp where it was, so the
+     * Home chip cannot report a failed pass as "Up to date".
      * Called by the enhanced SyncWorker (Phase D) after each drain.
      */
     suspend fun recordSyncResult(
@@ -125,7 +128,7 @@ class SyncMonitorRepository(
                         }
                     current.copy(
                         totalSyncedPerType = mergedCounts,
-                        lastSyncAt = now,
+                        lastSyncAt = if (status.isSuccess) now else current.lastSyncAt,
                         lastSyncStatus = status,
                     )
                 }

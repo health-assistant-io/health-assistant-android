@@ -38,6 +38,12 @@ sealed class SyncStatus {
     data class BackgroundReadsSkipped(
         val permissionMissing: Boolean,
     ) : SyncStatus()
+
+    /** A genuinely successful pass. Only this may advance the last-successful-sync stamp. */
+    val isSuccess: Boolean get() = this is Success
+
+    /** The last completed pass ended in an error, so "Up to date" would be a false claim. */
+    val isFailure: Boolean get() = this is Error
 }
 
 /**
@@ -102,7 +108,11 @@ data class SyncMonitor(
     val lastOutcome: SyncOutcome? = null,
     /** When [lastOutcome] was recorded (epoch ms), or null. */
     val lastOutcomeAtMs: Long? = null,
-)
+) {
+    /** The most recent completed pass for any source failed: the header chip must
+     *  say so instead of claiming the data is up to date. */
+    val lastSyncFailed: Boolean get() = sources.any { it.lastSyncStatus.isFailure }
+}
 
 /**
  * Live progress of one drain pass (Phase G). Updated by the enhanced

@@ -23,6 +23,23 @@ class HomeStatusTest {
             outboxDeadLettered = dead,
         )
 
+    private fun failed(lastSuccessAt: Long? = null): SyncMonitor =
+        monitor().copy(
+            sources =
+                listOf(
+                    io.healthassistant.android.monitoring.SourceState(
+                        sourceId = "health_connect",
+                        displayName = "Health Connect",
+                        available = true,
+                        permissionsGranted = true,
+                        lastSyncAt = lastSuccessAt,
+                        lastSyncStatus =
+                            io.healthassistant.android.monitoring.SyncStatus
+                                .Error("network timeout"),
+                    ),
+                ),
+        )
+
     @Test
     fun `syncing wins over everything`() {
         assertEquals(HomeStatus.SYNCING, homeStatus(monitor(active = true), ServerReachability.ServerUnreachable))
@@ -48,6 +65,23 @@ class HomeStatusTest {
     @Test
     fun `never synced when no successful sync is known`() {
         assertEquals(HomeStatus.NEVER_SYNCED, homeStatus(monitor(), ServerReachability.Online))
+    }
+
+    @Test
+    fun `a failed sync never reads up to date`() {
+        assertEquals(
+            HomeStatus.SYNC_FAILED,
+            homeStatus(failed(), ServerReachability.Online, knownSyncAtMs = null),
+        )
+        assertEquals(
+            HomeStatus.SYNC_FAILED,
+            homeStatus(failed(lastSuccessAt = 900L), ServerReachability.Online, knownSyncAtMs = 900L),
+        )
+    }
+
+    @Test
+    fun `a failed sync keeps the earlier success time`() {
+        assertEquals(900L, knownSyncAtMs(failed(lastSuccessAt = 900L), cacheLastSuccessAtMs = 0L))
     }
 
     @Test
