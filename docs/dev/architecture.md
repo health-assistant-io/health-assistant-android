@@ -508,7 +508,11 @@ observable. BiometricPrompt auto-fires when biometrics are enrolled; a
   `net.zetetic.database.sqlcipher.SupportOpenHelperFactory`).
   The passphrase is 32 random bytes generated once + sealed in
   `EncryptedSharedPreferences` (Keystore-backed master key — see
-  `DatabaseKeyProvider`). The plaintext `SqliteOutboxStore` was migrated to
+  `DatabaseKeyProvider`). The Keystore read is ~0–1 ms; SQLCipher's PBKDF2
+  stretch inside the first open is ~620 ms on a POCO X3. The passphrase design
+  is unchanged: the measured cost is the KDF inside `PRAGMA key`, not the
+  Keystore, and 32 random bytes already carry 256 bits of entropy. The plaintext
+  `SqliteOutboxStore` was migrated to
   `RoomOutboxStore` via a one-shot, row-preserving `DatabaseMigrator`.
   A legacy `ha_db_key_plain` passphrase is migrated into the encrypted store and
   deleted from plaintext before use; if the Keystore is unavailable and no

@@ -1,5 +1,6 @@
 package io.healthassistant.android.di
 
+import android.os.SystemClock
 import androidx.room.Room
 import io.healthassistant.android.alerts.AlertEngine
 import io.healthassistant.android.alerts.AlertEngineHost
@@ -22,6 +23,7 @@ import io.healthassistant.android.data.PullSyncRepository
 import io.healthassistant.android.data.RoomOutboxStore
 import io.healthassistant.android.data.ServerReachabilityMonitor
 import io.healthassistant.android.data.StagedFileStore
+import io.healthassistant.android.data.StartupTrace
 import io.healthassistant.android.data.cache.CacheMigrations
 import io.healthassistant.android.data.cache.FileDocumentByteStore
 import io.healthassistant.android.data.cache.ObservationDatabase
@@ -45,6 +47,7 @@ import org.koin.dsl.module
 
 val appModule: Module =
     module {
+        single { StartupTrace(SystemClock::elapsedRealtime) }
         single { CredentialStore(get()) }
         single { ConnectionRepository() }
         single<StagedFileStore> { EncryptedStagedFileStore(get()) }
@@ -104,6 +107,7 @@ val appModule: Module =
         // DB construction.
         single {
             val ctx: android.content.Context = get()
+            val trace = get<StartupTrace>()
             val credentials = get<CredentialStore>()
             val activeConnectionId = credentials.load()?.integrationId.orEmpty()
             val soleConnectionId =
@@ -112,10 +116,11 @@ val appModule: Module =
                     .map { it.integrationId }
                     .distinct()
                     .singleOrNull()
+            val passphrase = DatabaseKeyProvider.passphrase(ctx, trace::mark)
+            trace.mark("db-key")
             val openHelperFactory =
-                net.zetetic.database.sqlcipher.SupportOpenHelperFactory(
-                    DatabaseKeyProvider.passphrase(ctx),
-                )
+                net.zetetic.database.sqlcipher
+                    .SupportOpenHelperFactory(passphrase)
             Room
                 .databaseBuilder(ctx, ObservationDatabase::class.java, "ha_observations.db")
                 .openHelperFactory(openHelperFactory)

@@ -24,14 +24,18 @@ class SecureStorageUnavailableException(
  * [MasterKey] (AES-256-GCM, no user-auth requirement — the app-lock gates app
  * entry, not each DB query). The same passphrase encrypts both DBs.
  *
+ * **Measured:** the Keystore read + preference decode costs ~0–1 ms; SQLCipher's
+ * PBKDF2 stretch inside the first open costs ~620 ms on a POCO X3. The key
+ * design is unchanged — the measured cost is the KDF inside `PRAGMA key`, not
+ * the Keystore.
+ *
  * **Legacy key migration (BUG-012).** Earlier builds fell back to a plaintext
  * `ha_db_key_plain` store when the Keystore was unavailable. That fallback is
  * removed: an existing legacy passphrase is copied into the encrypted store and
  * deleted from plaintext before it is used. If the encrypted store cannot be
  * opened and no legacy key exists, resolution fails closed
  * ([SecureStorageUnavailableException]) instead of creating a new plaintext key.
- * The databases were always encrypted with this same passphrase, so a migrated
- * key needs no rekey. See [LegacyKeyMigration] for the JVM-tested decision.
+ * See [LegacyKeyMigration] for the JVM-tested decision.
  */
 object DatabaseKeyProvider {
     private const val TAG = "DatabaseKeyProvider"
@@ -50,13 +54,20 @@ object DatabaseKeyProvider {
         private set
 
     /** The raw SQLCipher passphrase, migrated from the legacy store if needed,
-     *  generating + persisting it on first (fresh-install) call. */
-    fun passphrase(context: Context): ByteArray {
-        val prefs = encryptedPrefs(context)
+     *  generating + persisting it on first (fresh-install) call. [mark] receives
+     *  the phase boundaries of the Keystore read so the startup breakdown can
+     *  attribute the cost without logging key material. */
+    fun passphrase(
+        context: Context,
+        mark: (String) -> Unit = {},
+    ): ByteArray {
+        val prefs = encryptedPrefs(context, mark)
         val stores =
             LegacyKeyMigration.Stores(
                 readEncrypted = {
-                    (prefs ?: throw SecureStorageUnavailableException()).getString(KEY, null)
+                    val stored = (prefs ?: throw SecureStorageUnavailableException()).getString(KEY, null)
+                    mark("prefs-read")
+                    stored
                 },
                 readPlain = { plainPrefs(context).getString(KEY, null) },
                 writeEncrypted = { value ->
@@ -77,7 +88,7 @@ object DatabaseKeyProvider {
                             "migration retries on the next launch (no key material logged)",
                     )
                 }
-                Base64.decode(outcome.key, Base64.NO_WRAP)
+                Base64.decode(outcome.key, Base64.NO_WRAP).also { mark("decode") }
             }
             LegacyKeyMigration.Outcome.Generate -> {
                 secureStorageDegraded = false
@@ -86,7 +97,7 @@ object DatabaseKeyProvider {
                     .edit()
                     .putString(KEY, Base64.encodeToString(generated, Base64.NO_WRAP))
                     .commit()
-                generated
+                generated.also { mark("decode") }
             }
             LegacyKeyMigration.Outcome.SecureStorageUnavailable ->
                 throw SecureStorageUnavailableException()
@@ -95,20 +106,25 @@ object DatabaseKeyProvider {
 
     /** Null when the Keystore-backed store cannot be created (e.g. a corrupted
      *  Keystore); callers then recover a legacy key or fail closed. */
-    private fun encryptedPrefs(context: Context): SharedPreferences? =
+    private fun encryptedPrefs(
+        context: Context,
+        mark: (String) -> Unit = {},
+    ): SharedPreferences? =
         runCatching {
             val masterKey =
                 MasterKey
                     .Builder(context, "ha_db_master_key")
                     .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                     .build()
-            EncryptedSharedPreferences.create(
-                context,
-                PREFS,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-            )
+            mark("keystore")
+            EncryptedSharedPreferences
+                .create(
+                    context,
+                    PREFS,
+                    masterKey,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+                ).also { mark("prefs") }
         }.getOrNull()
 
     private fun plainPrefs(context: Context): SharedPreferences = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)

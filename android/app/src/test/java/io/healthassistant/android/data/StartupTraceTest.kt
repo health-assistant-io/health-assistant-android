@@ -32,6 +32,30 @@ class StartupTraceTest {
     }
 
     @Test
+    fun `breakdown reports consecutive phase durations from process start`() {
+        val trace = traceOf(0, 20, 120, 950)
+
+        trace.mark("onCreate")
+        trace.mark("db-key")
+        trace.mark("db-open")
+
+        assertEquals(
+            listOf("onCreate" to 20L, "db-key" to 100L, "db-open" to 830L),
+            trace.breakdown(),
+        )
+    }
+
+    @Test
+    fun `breakdown reports a zero duration for two marks at the same instant`() {
+        val trace = traceOf(0, 50, 50)
+
+        trace.mark("a")
+        trace.mark("b")
+
+        assertEquals(listOf("a" to 50L, "b" to 0L), trace.breakdown())
+    }
+
+    @Test
     fun `the budget is inclusive at the configured boundary`() {
         val atBudget = traceOf(0, STARTUP_BUDGET_MS)
         atBudget.mark("db-open")
