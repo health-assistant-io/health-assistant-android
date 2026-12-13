@@ -6,6 +6,13 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.3.0-rc.11] - 2026-12-13
+
+### Fixed
+
+- **The last seconds of startup were the sync, not the encryption.** Measured on a POCO X3: Keystore and passphrase decoding are 0 ms, SQLCipher's open including its key derivation is ~620 ms, and the delay before content came from Home's thirteen flows racing the initial sync on the same encrypted pool. The first refresh now waits for the first content (bounded at 2 s, so a stalled cache cannot suppress sync), and every launch records a phase breakdown plus per-flow marks so the next device run names the slow part instead of guessing.
+
+`versionCode` 15.
 ### Changed
 
 - **The first sync no longer competes with the first cache read.** On a POCO X3 the Keystore read and passphrase decode measured 0–1 ms and SQLCipher's first open ~620 ms, so the old "2 s keying" attribution was wrong; the remaining time is the Home cache reads. The first sync now waits for the first cache emission (bounded at 2 s) before refreshing, so the network writes cannot delay the local content that Home renders. The startup trace now marks each cache flow, `sync-start`/`sync-done` and `first-content`, so the interval after `db-open` is attributed. `STARTUP_BUDGET_MS` stays 4 s until the re-aimed marks give a stable new figure.
