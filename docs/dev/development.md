@@ -54,9 +54,12 @@ bridge instance detail screen → **Connect**.
 
 `StartupTrace` (`android/app/src/main/java/io/healthassistant/android/data/StartupTrace.kt`)
 marks the launch phases — `onCreate`, `migrate`, `sweep`, `stamp`, `application`
-(main-thread work) and `db-open` (the Keystore + SQLCipher warm-up on IO). A
-debug build prints them under `HAStartup`; a release build warns only when the
-`STARTUP_BUDGET_MS` first-content budget is missed:
+(main-thread work), `keystore` / `prefs` / `prefs-read` / `decode` / `db-key`
+(the Keystore read) and `db-open` (SQLCipher's first open on IO). The Home view
+model adds `home-vm`, one `<label>-sub` / `<label>` pair per cache flow
+(`cache-observations`, `cache-catalog`, `cache-allergies`, `cache-medications`,
+`cache-exams`, `cache-inbox`), `sync-start` / `sync-skipped` / `sync-done`, and
+`first-content`. Every phase duration is logged under `HAStartup`:
 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ANDROID_HOME=$HOME/Android/Sdk
@@ -67,12 +70,15 @@ sleep 10 && adb logcat -d | grep HAStartup                          # the phase 
 ```
 
 `am start -W` reports the first frame (the splash and the loading state are
-already honest); the `db-open` mark is when the encrypted cache can serve the
-first read, and `first-content` is the first Home state with data. The budget
-(`STARTUP_BUDGET_MS`, 4 s) is a device-class figure — SQLCipher's first open is
-~2 s on a POCO X3 and ~0.4 s on the API 37 emulator, so the device check
-records an overrun rather than failing on it. `scripts/w4-device-check.sh §3`
-measures the same boundary end-to-end through uiautomator.
+already honest); `db-open` is when the encrypted cache can serve the first read,
+and `first-content` is the first Home state with data. Measured on a POCO X3:
+Keystore + preference decode is ~0–1 ms and `db-open` is ~620 ms (PBKDF2 inside
+SQLCipher's `PRAGMA key`, not the Keystore); the >1 s interval after `db-open`
+is the Home cache flows and the initial sync, which is why the first sync now
+waits for the first cache emission. `STARTUP_BUDGET_MS` (4 s) stays as the
+recorded device-class ceiling until the re-aimed marks give a stable new figure.
+`scripts/w4-device-check.sh §3` measures the same boundary end-to-end through
+uiautomator.
 
 ## Testing
 

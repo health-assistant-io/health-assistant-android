@@ -2,7 +2,6 @@ package io.healthassistant.android
 
 import android.app.Application
 import android.os.StrictMode
-import android.os.SystemClock
 import io.healthassistant.android.BuildConfig
 import io.healthassistant.android.data.AccessRevocationController
 import io.healthassistant.android.data.AppLockManager
@@ -41,8 +40,6 @@ class HAApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        val trace = StartupTrace(SystemClock::elapsedRealtime)
-        trace.mark("onCreate")
         System.loadLibrary("sqlcipher")
         // Phase L.2 — StrictMode in debug only. Network access on the main
         // thread crashes (always a bug → ANR risk); main-thread disk WRITES are
@@ -73,6 +70,8 @@ class HAApplication : Application() {
             androidContext(this@HAApplication)
             modules(appModule)
         }
+        val trace = get<StartupTrace>()
+        trace.mark("onCreate")
         // Phase C — one-shot plaintext → SQLCipher migration. MUST run before
         // the encrypted Room DB is first opened (it deletes the old plaintext
         // cache file). runBlocking is fine: the DataStore guard makes it a

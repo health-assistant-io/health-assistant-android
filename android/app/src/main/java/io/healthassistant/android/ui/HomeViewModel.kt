@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.android.data.PullSyncRepository
 import io.healthassistant.android.data.ServerReachability
 import io.healthassistant.android.data.ServerReachabilityMonitor
+import io.healthassistant.android.data.markFirstEmission
 import io.healthassistant.android.data.markProcessPhase
 import io.healthassistant.android.monitoring.SyncMonitor
 import io.healthassistant.android.monitoring.SyncMonitorRepository
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Immutable UI state for the Home tab. The screen renders this directly; no
@@ -108,19 +110,27 @@ class HomeViewModel(
     private val editOpen = MutableStateFlow(false)
 
     // The merged local + server snapshot, straight from the cache (reactive).
-    private val cachedLatest: Flow<List<ObservationPoint>> = repo.observeLatest()
+    // Each flow marks its subscription and first emission so the cold-start
+    // breakdown can attribute the post-`db-open` interval to a query.
+    private val cachedLatest: Flow<List<ObservationPoint>> =
+        repo.observeLatest().markFirstEmission("cache-observations")
 
     // The cached biomarker catalog (reactive; swapped by refresh).
-    private val cachedCatalog: Flow<List<BiomarkerSummary>> = biomarkerRepo.observeAll()
+    private val cachedCatalog: Flow<List<BiomarkerSummary>> =
+        biomarkerRepo.observeAll().markFirstEmission("cache-catalog")
 
     // The cached allergies for the safety card (reactive).
-    private val cachedAllergies: Flow<List<Allergy>> = recordRepo.observeAllergies()
+    private val cachedAllergies: Flow<List<Allergy>> =
+        recordRepo.observeAllergies().markFirstEmission("cache-allergies")
 
     // Today merge — the daily check-in sections (reactive, cache-backed).
-    private val cachedMedications: Flow<List<Medication>> = recordRepo.observeMedications()
-    private val cachedExams: Flow<List<ExaminationSummary>> = examRepo.observeAll()
+    private val cachedMedications: Flow<List<Medication>> =
+        recordRepo.observeMedications().markFirstEmission("cache-medications")
+    private val cachedExams: Flow<List<ExaminationSummary>> =
+        examRepo.observeAll().markFirstEmission("cache-exams")
     private val cachedInbox: Flow<Pair<List<NotificationItem>, Int>> =
         combine(notificationRepo.observeAll(), notificationRepo.observeUnreadCount()) { items, unread -> items to unread }
+            .markFirstEmission("cache-inbox")
 
     val state: StateFlow<HomeUiState> =
         combine(
@@ -201,15 +211,28 @@ class HomeViewModel(
         )
 
     init {
+        markProcessPhase("home-vm")
         // The startup measurement's last phase: the first cache read has
-        // completed and Home can render real content (debug only).
+        // completed and Home can render real content.
         viewModelScope.launch {
             state.first { !it.loading }
             markProcessPhase("first-content")
         }
         // Initial load + every refreshKey bump (pull-to-refresh, "Sync now").
+        // The first sync waits for the first cache emission: the local read must
+        // win the SQLCipher connection pool, otherwise the network refresh's
+        // writes compete with it and delay first content (the 1.9 s gap after
+        // `db-open`). A stalled cache still lets the sync start after a bounded
+        // wait, so a broken flow cannot suppress the refresh forever.
         viewModelScope.launch {
-            refreshKey.collect { reload() }
+            var first = true
+            refreshKey.collect {
+                if (first) {
+                    first = false
+                    awaitFirstContent(state, INITIAL_SYNC_WAIT_MS)
+                }
+                reload()
+            }
         }
         // Write local Health Connect samples into the cache (the merged source)
         // so observeLatest reflects on-device reads alongside server data.
@@ -257,11 +280,15 @@ class HomeViewModel(
      *  pull-to-refresh. When offline the network reads are skipped; the caches
      *  keep rendering the saved snapshot. */
     fun reload() {
+        markProcessPhase("sync-start")
         // Re-probe on every user refresh so the banner updates promptly; skip
         // the network reads unless the server is actually reachable (a refresh
         // while unreachable would just time out against a dead host).
         reachabilityMonitor.checkNow()
-        if (reachabilityMonitor.state.value != ServerReachability.Online) return
+        if (reachabilityMonitor.state.value != ServerReachability.Online) {
+            markProcessPhase("sync-skipped")
+            return
+        }
         viewModelScope.launch {
             kotlinx.coroutines.coroutineScope {
                 launch { runCatching { biomarkerRepo.refresh() } }
@@ -271,6 +298,7 @@ class HomeViewModel(
                 launch { runCatching { examRepo.refresh() } }
                 launch { runCatching { notificationRepo.refresh(limit = 10) } }
             }
+            markProcessPhase("sync-done")
         }
     }
 
@@ -317,6 +345,10 @@ class HomeViewModel(
     }
 
     companion object {
+        /** Bound on the initial cache wait before the first sync is allowed to
+         *  start anyway (a stalled flow must not suppress the refresh). */
+        private const val INITIAL_SYNC_WAIT_MS = 2_000L
+
         /** The factory the Route uses to construct this VM with the
          *  per-connection [BridgeClient] + Koin-resolved deps. */
         fun factory(
@@ -350,3 +382,13 @@ class HomeViewModel(
         }
     }
 }
+
+/**
+ * Waits for the first non-loading Home state so the initial sync cannot race
+ * the cache reads that produce it. Returns false when the bounded wait expires
+ * (a stalled flow must not suppress the refresh forever).
+ */
+internal suspend fun awaitFirstContent(
+    state: StateFlow<HomeUiState>,
+    timeoutMs: Long,
+): Boolean = withTimeoutOrNull(timeoutMs) { state.first { !it.loading } } != null
