@@ -79,6 +79,13 @@ jobs:
           KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
           KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
 
+      # The 16 KB check runs on the artifact that is actually published, not on
+      # the debug build CI assembles. A release that fails here is a Play-policy
+      # and performance problem for every API 35+ device.
+      - name: Verify the release APK is 16 KB page-size compatible
+        working-directory: .
+        run: python3 scripts/check-16kb.py android/app/build/outputs/apk/release/app-release.apk
+
       - name: Rename artifacts (versioned + stable alias)
         working-directory: .
         run: |
