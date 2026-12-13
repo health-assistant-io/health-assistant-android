@@ -1,0 +1,25 @@
+Health Assistant is the Android companion for your own self-hosted health records.
+
+Your lab results, biomarkers, examinations, documents and medication schedule live on a server you control. The app keeps an encrypted copy on your phone, so you can read your record on a plane, in a clinic waiting room, or anywhere the signal drops — and nothing is sent anywhere else.
+
+WHAT IT DOES
+
+- Lab results and biomarkers, with the ranges your own record carries.
+- Documents and examinations, searchable, plus a timeline of what happened when.
+- A medication schedule with a dose ledger, reminders and quiet hours.
+- Health Connect import, so steps, heart rate, sleep and weight land in the same record instead of a second app.
+- A visit summary you can share with a clinician as a frozen snapshot, behind a passcode you set. You see exactly what will be shared before you create the link.
+- A home screen that renders from the cache first and syncs afterwards, so it opens with your data instead of a spinner.
+
+HOW IT STAYS PRIVATE
+
+- The app talks only to the server you configure. There is no account with us and no analytics.
+- The local database is encrypted, and the key never leaves the device's keystore.
+- Screens showing health data are excluded from screenshots and the recent-apps preview.
+- Access is revocable: remove a connection, or disable an integration on the server, and the phone stops receiving data.
+
+WHAT YOU NEED
+
+A Health Assistant server you or someone you trust runs. The app is a companion, not a hosted service, and it is not a substitute for professional care or emergency services.
+
+Free and open source (Apache-2.0).
