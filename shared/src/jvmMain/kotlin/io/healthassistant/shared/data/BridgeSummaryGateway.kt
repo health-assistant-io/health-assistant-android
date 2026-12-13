@@ -40,7 +40,7 @@ class BridgeSummaryGateway(
     }
 
     private fun disabled(feature: ServerFeature): Boolean =
-        ServerFeatureCache.get(client.integrationId).isDisabled(feature)
+        ServerFeatureCache.get(client).isDisabled(feature)
 
     /** One cheap probe used by the Records hub to decide whether the row exists. */
     suspend fun probe(): SurfaceAvailability =

@@ -18,6 +18,10 @@ import io.healthassistant.android.data.cache.MedicationSupplyEntity
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.data.cache.OutboxEntity
 import io.healthassistant.android.data.cache.PlainDocumentFileCodec
+import io.healthassistant.shared.data.ServerFeature
+import io.healthassistant.shared.data.ServerFeatureCache
+import io.healthassistant.shared.data.ServerFeatures
+import io.healthassistant.shared.data.SurfaceAvailability
 import io.healthassistant.shared.data.TimelineCacheSnapshot
 import io.healthassistant.shared.data.TimelineCacheStore
 import io.healthassistant.shared.data.cache.CacheDomain
@@ -59,6 +63,7 @@ class ConnectionPurgeTest {
         db.close()
         DocumentOpener.purgeViewerCopies(context)
         byteStore.clear()
+        ServerFeatureCache.clear()
     }
 
     @Test
@@ -199,6 +204,25 @@ class ConnectionPurgeTest {
             assertEquals("conn-b", sideEffects.remindersCancelledFor)
             assertEquals("conn-b", sideEffects.notificationsCancelledFor)
             assertEquals("conn-b", sideEffects.pushClearedFor)
+        }
+
+    @Test
+    fun `a purge forgets the connection's handshake and leaves a survivor's`() =
+        runTest {
+            ServerFeatureCache.put("http://a", "conn-a", ServerFeatures.fromEnvelope(emptyList()))
+            ServerFeatureCache.put("http://b", "conn-b", ServerFeatures.fromEnvelope(emptyList()))
+
+            ConnectionPurger(context, db, byteStore, staged, timeline, sideEffects).purge("conn-b")
+
+            assertEquals(
+                "a purged connection's handshake cannot hide a re-onboarded surface",
+                SurfaceAvailability.UNKNOWN,
+                ServerFeatureCache.get("http://b", "conn-b").availability(ServerFeature.TIMELINE),
+            )
+            assertEquals(
+                SurfaceAvailability.DISABLED,
+                ServerFeatureCache.get("http://a", "conn-a").availability(ServerFeature.TIMELINE),
+            )
         }
 
     private suspend fun seed(

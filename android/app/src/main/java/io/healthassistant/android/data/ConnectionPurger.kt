@@ -8,6 +8,7 @@ import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.work.MedicationReminderScheduler
 import io.healthassistant.android.work.PushRegistration
 import io.healthassistant.shared.bridge.BridgeClients
+import io.healthassistant.shared.data.ServerFeatureCache
 import io.healthassistant.shared.data.TimelineCacheStore
 import io.healthassistant.shared.data.cache.DocumentByteStore
 import io.healthassistant.shared.onboarding.ConnectionCredential
@@ -173,6 +174,7 @@ class ConnectionPurger(
         byteStore.retainOnly(db.documentDao().allReferencedIds().toSet())
 
         timelineCache.clear(connectionId)
+        ServerFeatureCache.clear(connectionId)
         sideEffects.clearReminderCache(connectionId)
         sideEffects.purgeAlertRules(connectionId)
         sideEffects.cancelReminders(connectionId)

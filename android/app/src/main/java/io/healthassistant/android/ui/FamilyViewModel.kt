@@ -9,7 +9,7 @@ import io.healthassistant.android.data.GrantsResult
 import io.healthassistant.android.data.GrantsSource
 import io.healthassistant.android.data.RevokeResult
 import io.healthassistant.shared.data.ServerFeature
-import io.healthassistant.shared.data.ServerFeatureCache
+import io.healthassistant.shared.data.ServerFeatures
 import io.healthassistant.shared.data.isDisabled
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +55,7 @@ data class FamilyAccessState(
  * next read to that person — never the previous one.
  */
 class FamilyViewModel(
+    private val featuresFor: (String) -> ServerFeatures = { ServerFeatures.Unreported },
     private val grantsFor: (String) -> GrantsSource?,
 ) : ViewModel() {
     private val _state = MutableStateFlow(FamilyAccessState())
@@ -68,7 +69,7 @@ class FamilyViewModel(
         // patient's access under another while the new read is in flight.
         _state.value = FamilyAccessState(connectionId = connectionId, access = AccessUiState.Loading)
         val requestedId = connectionId
-        if (connectionId != null && ServerFeatureCache.get(connectionId).isDisabled(ServerFeature.GRANTS)) {
+        if (connectionId != null && featuresFor(connectionId).isDisabled(ServerFeature.GRANTS)) {
             _state.value = FamilyAccessState(connectionId = connectionId, access = AccessUiState.Disabled)
             return
         }
@@ -139,9 +140,11 @@ class FamilyViewModel(
     }
 
     companion object {
-        fun factory(grantsFor: (String) -> GrantsSource?) =
-            viewModelFactory {
-                initializer { FamilyViewModel(grantsFor) }
-            }
+        fun factory(
+            grantsFor: (String) -> GrantsSource?,
+            featuresFor: (String) -> ServerFeatures,
+        ) = viewModelFactory {
+            initializer { FamilyViewModel(featuresFor = featuresFor, grantsFor = grantsFor) }
+        }
     }
 }

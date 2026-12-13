@@ -60,7 +60,7 @@ class BridgeGrantsSource(
     private val apiSecret: String?,
 ) : GrantsSource {
     override suspend fun list(): GrantsResult {
-        if (ServerFeatureCache.get(integrationId).isDisabled(ServerFeature.GRANTS)) {
+        if (ServerFeatureCache.get(baseUrl, integrationId).isDisabled(ServerFeature.GRANTS)) {
             return GrantsResult.FeatureDisabled
         }
         val client = newClient()

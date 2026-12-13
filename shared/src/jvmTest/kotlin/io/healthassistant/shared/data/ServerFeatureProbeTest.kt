@@ -47,7 +47,7 @@ class ServerFeatureProbeTest {
                 }
             val client = client(engine)
             val features = ServerFeatureProbe(client).probe()
-            ServerFeatureCache.put(connectionId, features)
+            ServerFeatureCache.put("http://test.local", connectionId, features)
 
             assertEquals(SurfaceAvailability.DISABLED, features.availability(ServerFeature.TIMELINE))
             assertEquals(SurfaceAvailability.DISABLED, features.availability(ServerFeature.SEARCH))
@@ -83,7 +83,7 @@ class ServerFeatureProbeTest {
                 }
             val client = client(engine)
             val features = ServerFeatureProbe(client).probe()
-            ServerFeatureCache.put(connectionId, features)
+            ServerFeatureCache.put("http://test.local", connectionId, features)
 
             assertEquals(SurfaceAvailability.ENABLED, features.availability(ServerFeature.SUMMARY))
             assertEquals(SurfaceAvailability.DISABLED, features.availability(ServerFeature.TIMELINE))
@@ -132,7 +132,7 @@ class ServerFeatureProbeTest {
                 }
             val client = client(engine)
             val features = ServerFeatureProbe(client).probe()
-            ServerFeatureCache.put(connectionId, features)
+            ServerFeatureCache.put("http://test.local", connectionId, features)
 
             assertEquals("not reported is unknown, not disabled", SurfaceAvailability.UNKNOWN, features.availability(ServerFeature.TIMELINE))
             assertTrue(BridgeTimelineGateway(client).page(null, TimelineFilter(), 1) is TimelineGatewayResult.FeatureDisabled)
@@ -146,5 +146,54 @@ class ServerFeatureProbeTest {
         val some = ServerFeatures.fromEnvelope(listOf("timeline", "grants"))
         assertEquals(SurfaceAvailability.ENABLED, some.availability(ServerFeature.TIMELINE))
         assertEquals(SurfaceAvailability.DISABLED, some.availability(ServerFeature.SEARCH))
+    }
+
+    @Test
+    fun `a handshake never answers for another base url`() {
+        ServerFeatureCache.put("http://old.local", connectionId, ServerFeatures.fromEnvelope(emptyList()))
+
+        assertEquals(
+            SurfaceAvailability.DISABLED,
+            ServerFeatureCache.get("http://old.local", connectionId).availability(ServerFeature.TIMELINE),
+        )
+        assertEquals(
+            "a different server is not described by the old connection's handshake",
+            SurfaceAvailability.UNKNOWN,
+            ServerFeatureCache.get("http://new.local", connectionId).availability(ServerFeature.TIMELINE),
+        )
+    }
+
+    @Test
+    fun `a purge forgets the connection and the re-onboarded answer is used`() {
+        ServerFeatureCache.put("http://old.local", connectionId, ServerFeatures.fromEnvelope(emptyList()))
+
+        ServerFeatureCache.clear(connectionId)
+
+        assertEquals(
+            SurfaceAvailability.UNKNOWN,
+            ServerFeatureCache.get("http://old.local", connectionId).availability(ServerFeature.TIMELINE),
+        )
+        ServerFeatureCache.put("http://old.local", connectionId, ServerFeatures.fromEnvelope(listOf("timeline")))
+        assertEquals(
+            SurfaceAvailability.ENABLED,
+            ServerFeatureCache.get("http://old.local", connectionId).availability(ServerFeature.TIMELINE),
+        )
+    }
+
+    @Test
+    fun `clearing one connection leaves another connection's handshake`() {
+        ServerFeatureCache.put("http://a.local", "conn-a", ServerFeatures.fromEnvelope(emptyList()))
+        ServerFeatureCache.put("http://b.local", "conn-b", ServerFeatures.fromEnvelope(emptyList()))
+
+        ServerFeatureCache.clear("conn-a")
+
+        assertEquals(
+            SurfaceAvailability.UNKNOWN,
+            ServerFeatureCache.get("http://a.local", "conn-a").availability(ServerFeature.TIMELINE),
+        )
+        assertEquals(
+            SurfaceAvailability.DISABLED,
+            ServerFeatureCache.get("http://b.local", "conn-b").availability(ServerFeature.TIMELINE),
+        )
     }
 }
