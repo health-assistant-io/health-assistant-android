@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -125,11 +126,12 @@ fun HomeScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {
+            val knownSyncAt = knownSyncAtMs(monitor, staleMeta?.lastSuccessAtEpochMs)
             HomeHeader(
                 monitor = monitor,
                 reachability = reachability,
                 loading = loading,
-                knownSyncAtMs = knownSyncAtMs(monitor, staleMeta?.lastSuccessAtEpochMs),
+                knownSyncAtMs = knownSyncAt,
                 staleMeta = staleMeta,
                 onSwitchConnection = onSwitchConnection,
                 viewStyle = viewStyle,
@@ -171,7 +173,7 @@ fun HomeScreen(
                     )
                 HomeContentPhase.EMPTY ->
                     Text(
-                        stringResource(R.string.home_empty_dashboard),
+                        homeEmptyMessage(homeEmptyHint(knownSyncAt)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.outline,
                     )
@@ -283,6 +285,35 @@ internal fun homeStatus(
         else -> HomeStatus.UP_TO_DATE
     }
 
+/** Which empty-dashboard sentence is honest. A known successful sync means the
+ *  record really is empty, so the copy must not promise that syncing will
+ *  produce readings — only a state that never completed a sync may invite one.
+ *  This is the pairing guard: "Up to date" and "sync to see your data" are
+ *  mutually exclusive by construction. */
+internal enum class HomeEmptyHint { INVITE_SYNC, NO_READINGS }
+
+internal fun homeEmptyHint(knownSyncAtMs: Long?): HomeEmptyHint =
+    if (knownSyncAtMs == null) HomeEmptyHint.INVITE_SYNC else HomeEmptyHint.NO_READINGS
+
+/** The brand row arrangement. One row (icon · wordmark · assistant · status
+ *  chip) is the default design; above the default font scale the status chip
+ *  and the assistant button move below the wordmark, which then gets the width
+ *  of everything but the icon — so a long word is never split at a character
+ *  ("Assista / nt") at 130% or 200%. */
+internal enum class HomeHeaderLayout { INLINE, STACKED }
+
+internal fun homeHeaderLayout(fontScale: Float): HomeHeaderLayout =
+    if (fontScale > 1.0f) HomeHeaderLayout.STACKED else HomeHeaderLayout.INLINE
+
+/** The empty-dashboard sentence for [hint] (English + Greek resources). */
+@Composable
+private fun homeEmptyMessage(hint: HomeEmptyHint): String =
+    when (hint) {
+        HomeEmptyHint.INVITE_SYNC -> stringResource(R.string.home_empty_dashboard)
+        HomeEmptyHint.NO_READINGS -> stringResource(R.string.home_empty_no_readings)
+    }
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun HomeHeader(
     monitor: SyncMonitor,
@@ -297,30 +328,32 @@ private fun HomeHeader(
     onOpenAssistant: (() -> Unit)?,
     onSyncNow: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val assistant: (@Composable () -> Unit)? =
+        onOpenAssistant?.let { open ->
+            {
+                FilledTonalIconButton(onClick = open) {
+                    Icon(
+                        Icons.Outlined.AutoAwesome,
+                        contentDescription = stringResource(R.string.home_ask_assistant),
+                    )
+                }
+            }
+        }
+    val title: @Composable (Modifier) -> Unit = { modifier ->
+        Text(
+            stringResource(R.string.app_name),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = modifier,
+        )
+    }
+    val icon: @Composable () -> Unit = {
         Image(
             painter = painterResource(R.drawable.ha_brand_icon),
             contentDescription = stringResource(R.string.app_name),
             modifier = Modifier.size(44.dp),
         )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.weight(1f),
-        )
-        if (onOpenAssistant != null) {
-            FilledTonalIconButton(onClick = onOpenAssistant) {
-                Icon(
-                    Icons.Outlined.AutoAwesome,
-                    contentDescription = stringResource(R.string.home_ask_assistant),
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-        }
+    }
+    val status: @Composable () -> Unit = {
         StatusMenuButton(
             monitor = monitor,
             reachability = reachability,
@@ -333,6 +366,44 @@ private fun HomeHeader(
             onOpenEdit = onOpenEdit,
             onSyncNow = onSyncNow,
         )
+    }
+    when (homeHeaderLayout(LocalDensity.current.fontScale)) {
+        HomeHeaderLayout.INLINE ->
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                icon()
+                Spacer(Modifier.width(12.dp))
+                title(Modifier.weight(1f))
+                assistant?.let {
+                    it()
+                    Spacer(Modifier.width(8.dp))
+                }
+                status()
+            }
+
+        HomeHeaderLayout.STACKED ->
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    icon()
+                    Spacer(Modifier.width(12.dp))
+                    title(Modifier.weight(1f))
+                }
+                FlowRow(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    status()
+                    assistant?.invoke()
+                }
+            }
     }
 }
 

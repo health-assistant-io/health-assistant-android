@@ -2,12 +2,15 @@ package io.healthassistant.android.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import io.healthassistant.android.data.ServerReachability
 import io.healthassistant.android.monitoring.SourceState
@@ -17,10 +20,12 @@ import io.healthassistant.shared.data.BiomarkerReading
 import io.healthassistant.shared.data.HomeViewStyle
 import io.healthassistant.shared.healthconnect.HcType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** R2 gate: the Home dashboard renders metric cards + sync status from a fake
  *  [SyncMonitor] (pure state + lambdas via `setContent`, per the repo's pattern).
@@ -131,6 +136,48 @@ class HomeScreenTest {
         composeRule.onNodeWithText("No readings yet — sync to see your health data.").assertIsDisplayed()
     }
 
+    /** The reported capture: the chip said "Up to date" (a successful read had
+     *  completed) while the body promised that a sync would produce readings.
+     *  A synced-but-empty record must say what it needs instead. */
+    @Test
+    fun up_to_date_with_an_empty_record_never_promises_a_sync() {
+        composeRule.setContent {
+            HomeScreen(
+                monitor = monitor(),
+                readings = emptyList(),
+                reachability = ServerReachability.Online,
+                staleMeta =
+                    io.healthassistant.shared.data.cache.CacheMetaState(
+                        domain = io.healthassistant.shared.data.cache.CacheDomain.OBSERVATIONS,
+                        lastSuccessAtEpochMs = System.currentTimeMillis() - 60_000L,
+                        lastError = null,
+                        rowCount = 0,
+                    ),
+                onSyncNow = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Up to date").assertIsDisplayed()
+        composeRule.onNodeWithText("No readings yet. Connect a device or add one manually.").assertIsDisplayed()
+        composeRule.onNodeWithText("No readings yet — sync to see your health data.").assertDoesNotExist()
+    }
+
+    @Test
+    fun never_synced_empty_record_may_still_invite_a_sync() {
+        composeRule.setContent {
+            HomeScreen(
+                monitor = monitor(),
+                readings = emptyList(),
+                reachability = ServerReachability.Online,
+                onSyncNow = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Never synced").assertIsDisplayed()
+        composeRule.onNodeWithText("No readings yet — sync to see your health data.").assertIsDisplayed()
+        composeRule.onNodeWithText("No readings yet. Connect a device or add one manually.").assertDoesNotExist()
+    }
+
     @Test
     fun offline_banner_shown_when_offline() {
         composeRule.setContent {
@@ -203,6 +250,79 @@ class HomeScreenTest {
 
         composeRule.onNodeWithText("Heart Rate").assertIsDisplayed()
         composeRule.onNodeWithText("Fasting Glucose").assertIsDisplayed()
+    }
+
+    /** The reported 130% capture: the header squeezed the wordmark into
+     *  "Health / Assista / nt". At a large font scale the status chip moves
+     *  below the wordmark and the wordmark keeps whole words. */
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun header_keeps_whole_words_at_130_percent_on_360dp() {
+        setHomeAtFontScale(1.3f)
+        assertWordmarkIsWhole()
+        assertStatusChipSitsBelowTheWordmark()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun header_keeps_whole_words_at_200_percent_on_360dp() {
+        setHomeAtFontScale(2.0f)
+        assertWordmarkIsWhole()
+        assertStatusChipSitsBelowTheWordmark()
+    }
+
+    /** The phone the defect was captured on (411 dp wide). */
+    @Test
+    fun header_keeps_whole_words_at_130_percent_on_the_captured_device() {
+        setHomeAtFontScale(1.3f)
+        assertWordmarkIsWhole()
+        assertStatusChipSitsBelowTheWordmark()
+    }
+
+    private fun setHomeAtFontScale(fontScale: Float) {
+        composeRule.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density = base.density, fontScale = fontScale)) {
+                HomeScreen(
+                    monitor = monitor(synced = 3),
+                    readings = listOf(heartRateReading(), glucoseReading()),
+                    reachability = ServerReachability.Online,
+                    onSyncNow = {},
+                    onOpenAssistant = {},
+                )
+            }
+        }
+    }
+
+    /** Reconstructs the wordmark from the rendered line breaks: a mid-word
+     *  split ("Assista" + "nt") can never rejoin to the title. */
+    private fun assertWordmarkIsWhole() {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithText("Health Assistant", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        val text = layout.layoutInput.text.text
+        val lines = (0 until layout.lineCount).map { line -> text.substring(layout.getLineStart(line), layout.getLineEnd(line)) }
+        assertEquals("Health Assistant", lines.map { it.trim() }.joinToString(" "))
+        assertTrue("the wordmark must fit one or two lines, got ${lines.size}", lines.size <= 2)
+    }
+
+    private fun assertStatusChipSitsBelowTheWordmark() {
+        val title =
+            composeRule
+                .onNodeWithText("Health Assistant", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val chip =
+            composeRule
+                .onNodeWithContentDescription("Status and dashboard options")
+                .fetchSemanticsNode()
+                .boundsInRoot
+        assertTrue(
+            "the status chip ($chip) must sit below the wordmark ($title) so the title keeps the width",
+            chip.top >= title.bottom,
+        )
     }
 
     @Test

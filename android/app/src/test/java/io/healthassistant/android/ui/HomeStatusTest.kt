@@ -4,6 +4,7 @@ import io.healthassistant.android.data.ServerReachability
 import io.healthassistant.android.monitoring.SyncMonitor
 import io.healthassistant.android.monitoring.SyncProgress
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /** Pure derivation for the Home header status chip ([homeStatus]). */
@@ -75,5 +76,50 @@ class HomeStatusTest {
         assertEquals(900L, knownSyncAtMs(sourceSynced, 500L))
         assertEquals(1200L, knownSyncAtMs(sourceSynced, 1200L))
         assertEquals(null, knownSyncAtMs(monitor(), 0L))
+    }
+
+    /** The screen may not contradict itself: an "Up to date" chip can never be
+     *  paired with an empty-state sentence that promises a sync will produce
+     *  readings. Exhaustive over every reachability × loading × known-sync
+     *  combination the screen can be in. */
+    @Test
+    fun `up to date is never paired with a promise that syncing helps`() {
+        val reachabilities =
+            listOf(
+                ServerReachability.Online,
+                ServerReachability.NoInternet,
+                ServerReachability.ServerUnreachable,
+            )
+        for (reachability in reachabilities) {
+            for (loading in listOf(false, true)) {
+                for (dead in listOf(0, 2)) {
+                    for (knownSync in listOf(null, 1L)) {
+                        val status = homeStatus(monitor(dead = dead), reachability, loading, knownSync)
+                        val hint = homeEmptyHint(knownSync)
+                        assertFalse(
+                            "homeStatus=$status paired with an empty hint that invites a sync",
+                            status == HomeStatus.UP_TO_DATE && hint == HomeEmptyHint.INVITE_SYNC,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** A record that synced and came back empty never tells the user to sync
+     *  again; a never-synced record may. */
+    @Test
+    fun `the empty hint follows whether a sync is known`() {
+        assertEquals(HomeEmptyHint.NO_READINGS, homeEmptyHint(1L))
+        assertEquals(HomeEmptyHint.INVITE_SYNC, homeEmptyHint(null))
+    }
+
+    /** The header keeps one row at the default font scale and gives the
+     *  wordmark its own row above it, so no word can be split at a character. */
+    @Test
+    fun `the header stacks above the default font scale`() {
+        assertEquals(HomeHeaderLayout.INLINE, homeHeaderLayout(1.0f))
+        assertEquals(HomeHeaderLayout.STACKED, homeHeaderLayout(1.3f))
+        assertEquals(HomeHeaderLayout.STACKED, homeHeaderLayout(2.0f))
     }
 }
