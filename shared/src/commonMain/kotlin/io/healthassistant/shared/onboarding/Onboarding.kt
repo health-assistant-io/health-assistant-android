@@ -21,8 +21,9 @@ data class ConnectionCredential(
  * [ConnectionCredential] or `null` on malformed/tampered input. Pure-Kotlin +
  * JVM-testable; the camera scan / Intent handling is Android-side (Phase 6 UI).
  *
- * Transport security (§2.4): `http://` is accepted ONLY for LAN/private IPs —
- * the Android layer enforces that; here we just require a scheme.
+ * Transport security (§2.4): the parser keeps accepting `http://` syntactically
+ * (older codes and LAN deployments), but the onboarding/connect layer refuses a
+ * cleartext address before dialling — see `ConnectFailureClassifier`.
  */
 object Onboarding {
 

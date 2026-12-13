@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.healthassistant.android.R
 import io.healthassistant.android.settings.UiMode
+import io.healthassistant.shared.onboarding.ConnectFailureReason
 
 /**
  * R7 restyled onboarding (Phase D migration: pure state + lambdas). Big
@@ -52,7 +53,7 @@ import io.healthassistant.android.settings.UiMode
 fun OnboardingScreen(
     state: OnboardingUiState,
     connecting: Boolean = false,
-    serverError: String? = null,
+    serverError: ConnectFailureReason? = null,
     onCancel: (() -> Unit)? = null,
     onScan: () -> Unit,
     onCodeChange: (String) -> Unit,
@@ -149,12 +150,15 @@ fun OnboardingScreen(
                         when (err) {
                             OnboardingError.InvalidCode -> stringResource(R.string.onboarding_invalid_code)
                             OnboardingError.ManualInvalid -> stringResource(R.string.onboarding_manual_invalid)
+                            OnboardingError.InsecureServer -> stringResource(R.string.onboarding_error_cleartext)
                             is OnboardingError.ScanFailed -> stringResource(R.string.onboarding_scan_failed, err.detail)
                         },
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            serverError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            serverError?.let {
+                Text(stringResource(it.messageRes()), color = MaterialTheme.colorScheme.error)
+            }
 
             // Advanced: manual entry.
             TextButton(onClick = onToggleManual, modifier = Modifier.fillMaxWidth()) {

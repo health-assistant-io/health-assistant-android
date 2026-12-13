@@ -38,6 +38,7 @@ import io.healthassistant.android.alerts.AlertEngineHost
 import io.healthassistant.android.chat.ChatRoute
 import io.healthassistant.android.data.AccessRevocationController
 import io.healthassistant.android.data.BridgeGrantsSource
+import io.healthassistant.android.data.ConnectFailureException
 import io.healthassistant.android.data.ConnectionMeta
 import io.healthassistant.android.data.ConnectionPurger
 import io.healthassistant.android.data.ConnectionRepository
@@ -79,6 +80,7 @@ import io.healthassistant.shared.data.SurfaceAvailability
 import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.healthconnect.HealthConnectMapper
 import io.healthassistant.shared.healthconnect.RawSample
+import io.healthassistant.shared.onboarding.ConnectFailureReason
 import io.healthassistant.shared.onboarding.ConnectionCredential
 import io.healthassistant.shared.sync.SyncItems
 import kotlinx.coroutines.delay
@@ -120,14 +122,13 @@ fun AppRoot(
     var activeCred by remember { mutableStateOf(store.load()) }
     var connections by remember { mutableStateOf(store.loadAll()) }
     var connecting by remember { mutableStateOf(false) }
-    var serverError by remember { mutableStateOf<String?>(null) }
+    var serverError by remember { mutableStateOf<ConnectFailureReason?>(null) }
     var showSwitcher by remember { mutableStateOf(false) }
     var showPostConnectHc by remember { mutableStateOf(false) }
     var addPerson by remember { mutableStateOf(false) }
     val welcomeShown by onboardingPrefs.welcomeShown.collectAsState(initial = false)
     val uiPrefs by uiPrefsRepository.uiPreferences.collectAsState(initial = UiPreferences())
     val simpleMode = uiPrefs.mode == UiMode.SIMPLE
-    val connectionFailedMsg = stringResource(R.string.onboarding_connection_failed)
     val simpleModeBlockedMsg = stringResource(R.string.open_route_simple_blocked)
     val summaryRescopedFmt = stringResource(R.string.summary_rescoped)
     val revocationRemovedMsg = stringResource(R.string.revocation_access_removed)
@@ -323,7 +324,9 @@ fun AppRoot(
                                     showPostConnectHc = !connected && HealthConnectSource(context).isAvailable()
                                     addPerson = false
                                 } else {
-                                    serverError = result.exceptionOrNull()?.message ?: connectionFailedMsg
+                                    serverError =
+                                        (result.exceptionOrNull() as? ConnectFailureException)?.reason
+                                            ?: ConnectFailureReason.Unknown
                                 }
                                 connecting = false
                             }

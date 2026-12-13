@@ -139,6 +139,12 @@
     <!-- ============================================================ -->
     <string name="onboarding_title">Connect</string>
     <string name="onboarding_connection_failed">Connection failed</string>
+    <string name="onboarding_error_cleartext">This address uses http://. Health data must not travel unencrypted, so the app only connects over HTTPS — enter an https:// address.</string>
+    <string name="onboarding_error_tls">The server\'s certificate is not trusted. If you use a self-signed certificate, install it on this device, or use a certificate from a trusted authority.</string>
+    <string name="onboarding_error_unreachable">Couldn\'t reach the server. Check the address and your network connection, then try again.</string>
+    <string name="onboarding_error_secret">The server rejected these details. Check the instance ID and API secret, and that the instance is still active.</string>
+    <string name="onboarding_error_server">The server reported a problem. Try again in a moment.</string>
+    <string name="onboarding_error_unknown">Couldn\'t connect to the server. Check the address and try again.</string>
     <string name="revocation_access_removed">Access to this record was removed on the server. Cached data was deleted from this device.</string>
     <string name="credential_attention">This connection needs attention. Reconnect or re-add the person.</string>
     <string name="action_reconnect">Reconnect</string>

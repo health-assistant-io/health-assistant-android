@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.healthassistant.android.settings.UiMode
+import io.healthassistant.shared.onboarding.ConnectFailureClassifier
 import io.healthassistant.shared.onboarding.ConnectionCredential
 import io.healthassistant.shared.onboarding.Onboarding
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +19,10 @@ sealed interface OnboardingError {
 
     /** The manual fields don't form a valid connection. */
     data object ManualInvalid : OnboardingError
+
+    /** The address is `http://` — the network policy forbids cleartext, so the
+     *  attempt is refused before any request is dialled. */
+    data object InsecureServer : OnboardingError
 
     /** The QR scanner failed; [detail] is the scanner's message. */
     data class ScanFailed(
@@ -110,22 +115,28 @@ class OnboardingViewModel(
 
     fun submitCode(raw: String) {
         val cred = Onboarding.parseQr(raw) ?: Onboarding.parseDeepLink(raw)
-        if (cred == null) {
-            _state.value = _state.value.copy(error = OnboardingError.InvalidCode)
-        } else {
-            _state.value = _state.value.copy(error = null)
-            connect(cred)
+        when {
+            cred == null -> _state.value = _state.value.copy(error = OnboardingError.InvalidCode)
+            ConnectFailureClassifier.isCleartext(cred.baseUrl) ->
+                _state.value = _state.value.copy(error = OnboardingError.InsecureServer)
+            else -> {
+                _state.value = _state.value.copy(error = null)
+                connect(cred)
+            }
         }
     }
 
     fun submitManual() {
         val s = _state.value
         val cred = Onboarding.validateManual(s.manualBase, s.manualId, s.manualSecret.ifBlank { null })
-        if (cred == null) {
-            _state.value = s.copy(error = OnboardingError.ManualInvalid)
-        } else {
-            _state.value = s.copy(error = null)
-            connect(cred)
+        when {
+            cred == null -> _state.value = s.copy(error = OnboardingError.ManualInvalid)
+            ConnectFailureClassifier.isCleartext(cred.baseUrl) ->
+                _state.value = s.copy(error = OnboardingError.InsecureServer)
+            else -> {
+                _state.value = s.copy(error = null)
+                connect(cred)
+            }
         }
     }
 

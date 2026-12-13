@@ -63,13 +63,32 @@ class OnboardingViewModelTest {
     @Test
     fun `valid manual fields connect and clear the error`() {
         val (vm, connects) = vm()
-        vm.onManualBaseChange("http://192.168.1.10:8000")
+        vm.onManualBaseChange("https://192.168.1.10:8000")
         vm.onManualIdChange(uuid)
         vm.onManualSecretChange(secret)
         vm.submitManual()
         assertEquals(1, connects.size)
-        assertEquals("http://192.168.1.10:8000", connects[0].baseUrl)
+        assertEquals("https://192.168.1.10:8000", connects[0].baseUrl)
         assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `cleartext manual address is refused before connecting`() {
+        val (vm, connects) = vm()
+        vm.onManualBaseChange("http://10.0.2.2:8000")
+        vm.onManualIdChange(uuid)
+        vm.onManualSecretChange(secret)
+        vm.submitManual()
+        assertTrue(connects.isEmpty())
+        assertEquals(OnboardingError.InsecureServer, vm.state.value.error)
+    }
+
+    @Test
+    fun `cleartext pasted code is refused before connecting`() {
+        val (vm, connects) = vm()
+        vm.submitCode("http://10.0.2.2:8000|$uuid|$secret")
+        assertTrue(connects.isEmpty())
+        assertEquals(OnboardingError.InsecureServer, vm.state.value.error)
     }
 
     @Test

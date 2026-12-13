@@ -530,8 +530,10 @@ observable. BiometricPrompt auto-fires when biometrics are enrolled; a
 - **HMAC-SHA256** over `METHOD\n<path>\n<timestamp>\n<raw_body>` on every
   mutating/reading path. `GET /status` is the sole unsigned probe.
 - **±5 min replay window** on the timestamp.
-- **HTTPS required off-LAN** (`network_security_config.xml` denies
-  cleartext). TOFU (trust-on-first-use) for self-signed certs on LAN —
+- **HTTPS required** (`network_security_config.xml` denies all cleartext; the
+  onboarding flow also refuses an `http://` address before dialling, and the
+  connect probe reports cleartext/TLS/secret/unreachable reasons separately).
+  TOFU (trust-on-first-use) for self-signed certs on LAN —
   planned (the config trusts the user CA store as a prerequisite).
 
 ### App-lock

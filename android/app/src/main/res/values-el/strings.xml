@@ -125,6 +125,12 @@
 
     <string name="onboarding_title">Σύνδεση</string>
     <string name="onboarding_connection_failed">Η σύνδεση απέτυχε</string>
+    <string name="onboarding_error_cleartext">Αυτή η διεύθυνση χρησιμοποιεί http://. Τα δεδομένα υγείας δεν πρέπει να διακινούνται χωρίς κρυπτογράφηση, επομένως η εφαρμογή συνδέεται μόνο μέσω HTTPS — εισαγάγετε διεύθυνση https://.</string>
+    <string name="onboarding_error_tls">Το πιστοποιητικό του διακομιστή δεν είναι αξιόπιστο. Αν χρησιμοποιείτε αυτο-υπογεγραμμένο πιστοποιητικό, εγκαταστήστε το σε αυτή τη συσκευή ή χρησιμοποιήστε πιστοποιητικό από αξιόπιστη αρχή.</string>
+    <string name="onboarding_error_unreachable">Δεν ήταν δυνατή η επικοινωνία με τον διακομιστή. Ελέγξτε τη διεύθυνση και το δίκτυό σας και δοκιμάστε ξανά.</string>
+    <string name="onboarding_error_secret">Ο διακομιστής απέρριψε αυτά τα στοιχεία. Ελέγξτε το αναγνωριστικό εγκατάστασης και το μυστικό API και ότι η εγκατάσταση είναι ακόμη ενεργή.</string>
+    <string name="onboarding_error_server">Ο διακομιστής ανέφερε πρόβλημα. Δοκιμάστε ξανά σε λίγο.</string>
+    <string name="onboarding_error_unknown">Δεν ήταν δυνατή η σύνδεση με τον διακομιστή. Ελέγξτε τη διεύθυνση και δοκιμάστε ξανά.</string>
     <string name="revocation_access_removed">Η πρόσβαση σε αυτό το αρχείο αφαιρέθηκε στον διακομιστή. Τα αποθηκευμένα δεδομένα διαγράφηκαν από αυτή τη συσκευή.</string>
     <string name="credential_attention">Αυτή η σύνδεση χρειάζεται προσοχή. Επανασυνδεθείτε ή προσθέστε ξανά το άτομο.</string>
     <string name="action_reconnect">Επανασύνδεση</string>
