@@ -43,21 +43,36 @@ jobs:
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - name: Decode the release keystore (when configured)
+      # A release build must be signed with the release key. Without the
+      # secrets the build silently falls back to the debug keystore, and the
+      # published APK then cannot be updated by any later release-signed build
+      # (INSTALL_FAILED_UPDATE_INCOMPATIBLE for every existing install). Refuse
+      # to publish in that case instead of shipping a trap.
+      - name: Require the release keystore
         working-directory: .
         run: |
+          for name in KEYSTORE_BASE64 KEYSTORE_STORE_PASSWORD KEYSTORE_ALIAS KEYSTORE_KEY_PASSWORD; do
+            eval "value=\${$name}"
+            if [ -z "$value" ]; then
+              echo "::error::$name is not configured. A release APK signed with the debug key cannot be updated over a release-signed install, so this job refuses to build."
+              exit 1
+            fi
+          done
           echo "$KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/release.jks"
+          test -s "$GITHUB_WORKSPACE/release.jks" || { echo "::error::decoded keystore is empty"; exit 1; }
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
 
       - name: Assemble release APK
         run: >
           ./gradlew :app:assembleRelease
-          ${KEYSTORE_BASE64:+
           -PkeystoreFile=$GITHUB_WORKSPACE/release.jks
           -PkeystoreStorePassword=$KEYSTORE_STORE_PASSWORD
           -PkeystoreAlias=$KEYSTORE_ALIAS
-          -PkeystoreKeyPassword=$KEYSTORE_KEY_PASSWORD}
+          -PkeystoreKeyPassword=$KEYSTORE_KEY_PASSWORD
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
