@@ -36,8 +36,9 @@ sealed interface CleartextDecision {
     /** `http://` to a public host. Never connectable, with no override. */
     data object RefusedPublic : CleartextDecision
 
-    /** `http://` to a host the app does not offer a consent flow for
-     *  (loopback) and for which the user did not explicitly opt in. */
+    /** `http://` refused because the stored connection never opted in. The
+     *  onboarding flow offers consent instead; this is the fail-closed answer
+     *  for a credential that reaches the factory without it. */
     data object RefusedNotOptedIn : CleartextDecision
 }
 
@@ -96,10 +97,11 @@ object TransportPolicy {
         if (url.scheme == "https") return CleartextDecision.Allowed
         return when (classifyHost(url.host)) {
             HostClass.Public, HostClass.Invalid -> CleartextDecision.RefusedPublic
-            HostClass.Loopback ->
-                if (allowCleartext) CleartextDecision.Allowed else CleartextDecision.RefusedNotOptedIn
-            HostClass.Private, HostClass.LinkLocal, HostClass.LocalName ->
-                if (allowCleartext) CleartextDecision.Allowed else CleartextDecision.NeedsConsent
+            HostClass.Loopback,
+            HostClass.Private,
+            HostClass.LinkLocal,
+            HostClass.LocalName,
+            -> if (allowCleartext) CleartextDecision.Allowed else CleartextDecision.NeedsConsent
         }
     }
 

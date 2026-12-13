@@ -29,6 +29,25 @@ class BridgeClientsPolicyTest {
     }
 
     @Test
+    fun `loopback http without consent asks for consent`() {
+        val refused =
+            try {
+                BridgeClients.create("http://127.0.0.1:8000", integrationId, null)
+                fail("expected a refusal")
+                error("unreachable")
+            } catch (e: CleartextNotAllowedException) {
+                e
+            }
+
+        assertEquals(CleartextDecision.NeedsConsent, refused.decision)
+    }
+
+    @Test
+    fun `loopback http with consent builds a client`() {
+        BridgeClients.create("http://localhost:8000", integrationId, null, allowCleartext = true).close()
+    }
+
+    @Test
     fun `http with consent to a public host still throws`() {
         val refused =
             try {

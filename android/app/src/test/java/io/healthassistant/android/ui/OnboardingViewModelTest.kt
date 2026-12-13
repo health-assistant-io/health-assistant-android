@@ -108,6 +108,28 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `loopback cleartext asks for consent instead of calling it public`() {
+        val (vm, connects) = vm()
+        vm.onManualBaseChange("http://localhost:8000")
+        vm.onManualIdChange(uuid)
+        vm.onManualSecretChange(secret)
+        vm.submitManual()
+
+        assertTrue(connects.isEmpty())
+        assertNull(vm.state.value.error)
+        assertEquals(
+            "http://localhost:8000",
+            vm.state.value.pendingCleartext
+                ?.baseUrl,
+        )
+
+        vm.confirmCleartext()
+
+        assertEquals(1, connects.size)
+        assertTrue(connects[0].allowCleartext)
+    }
+
+    @Test
     fun `public cleartext is refused with no consent offer`() {
         val (vm, connects) = vm()
         vm.onManualBaseChange("http://ha.example.com")

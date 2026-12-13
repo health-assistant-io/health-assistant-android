@@ -182,6 +182,7 @@ fun OnboardingScreen(
                             OnboardingError.InvalidCode -> stringResource(R.string.onboarding_invalid_code)
                             OnboardingError.ManualInvalid -> stringResource(R.string.onboarding_manual_invalid)
                             OnboardingError.InsecureServer -> stringResource(R.string.onboarding_error_cleartext)
+                            OnboardingError.NotAllowed -> stringResource(R.string.onboarding_error_not_allowed)
                             is OnboardingError.ScanFailed -> stringResource(R.string.onboarding_scan_failed, err.detail)
                         },
                     color = MaterialTheme.colorScheme.error,

@@ -96,9 +96,10 @@ class TransportPolicyTest {
     }
 
     @Test
-    fun `loopback http is refused until explicitly opted in`() {
-        assertEquals(CleartextDecision.RefusedNotOptedIn, TransportPolicy.decision("http://127.0.0.1:8000", false))
-        assertEquals(CleartextDecision.RefusedNotOptedIn, TransportPolicy.decision("http://localhost", false))
+    fun `loopback http needs consent and is allowed after it`() {
+        assertEquals(CleartextDecision.NeedsConsent, TransportPolicy.decision("http://127.0.0.1:8000", false))
+        assertEquals(CleartextDecision.NeedsConsent, TransportPolicy.decision("http://localhost", false))
+        assertEquals(CleartextDecision.NeedsConsent, TransportPolicy.decision("http://[::1]:8000", false))
         assertEquals(CleartextDecision.Allowed, TransportPolicy.decision("http://127.0.0.1:8000", true))
     }
 

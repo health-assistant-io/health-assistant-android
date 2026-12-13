@@ -25,6 +25,9 @@ sealed interface OnboardingError {
      *  with an explicit opt-in. */
     data object InsecureServer : OnboardingError
 
+    /** The credential was refused before any consent offer could be made. */
+    data object NotAllowed : OnboardingError
+
     /** The QR scanner failed; [detail] is the scanner's message. */
     data class ScanFailed(
         val detail: String,
@@ -156,10 +159,10 @@ class OnboardingViewModel(
             }
             CleartextDecision.NeedsConsent ->
                 _state.value = _state.value.copy(error = null, pendingCleartext = cred)
-            CleartextDecision.RefusedPublic,
-            CleartextDecision.RefusedNotOptedIn,
-            ->
+            CleartextDecision.RefusedPublic ->
                 _state.value = _state.value.copy(error = OnboardingError.InsecureServer, pendingCleartext = null)
+            CleartextDecision.RefusedNotOptedIn ->
+                _state.value = _state.value.copy(error = OnboardingError.NotAllowed, pendingCleartext = null)
         }
     }
 
