@@ -16,6 +16,9 @@ data class BiomarkerReading(
     val referenceRange: ReferenceRange? = null,
     val hcType: HcType? = null,
     val isTelemetry: Boolean = false,
+    /** The card exists in the user's layout but its catalog/value source has not
+     *  emitted yet — render a skeleton, never "no data yet". */
+    val pending: Boolean = false,
 ) {
     /** Where the latest numeric value sits relative to the reference range
      *  (null when unknown — no range or no numeric value). */

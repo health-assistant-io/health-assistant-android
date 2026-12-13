@@ -33,6 +33,7 @@ import io.healthassistant.shared.data.repository.ClinicalRecordRepository
 import io.healthassistant.shared.data.repository.ExaminationRepository
 import io.healthassistant.shared.data.repository.NotificationRepository
 import io.healthassistant.shared.data.repository.ObservationRepository
+import io.healthassistant.shared.healthconnect.HcType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +41,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -117,11 +120,13 @@ class HomeViewModel(
     private val cachedLatest: Flow<List<ObservationPoint>> =
         repo.observeLatest().markFirstEmission("cache-observations")
 
-    // The cached biomarker catalog (reactive; swapped by refresh). Defaulted so
-    // the first content is not held behind the catalog query: `fromServer` falls
-    // back to the observation's own display name until the catalog lands.
-    private val cachedCatalog: Flow<List<BiomarkerSummary>> =
-        biomarkerRepo.observeAll().markFirstEmission("cache-catalog").withInitial(emptyList())
+    // The cached biomarker catalog (reactive; swapped by refresh). Seeded with
+    // "unknown" (null), not an empty list: the dashboard card mapping can then
+    // keep a configured card as a skeleton instead of dropping it before the
+    // catalog has emitted. `fromServer` falls back to the observation's own
+    // display name until the catalog lands.
+    private val cachedCatalog: Flow<List<BiomarkerSummary>?> =
+        biomarkerRepo.observeAll().markFirstEmission("cache-catalog").withUnknown()
 
     // The cached allergies for the safety card (reactive).
     private val cachedAllergies: Flow<List<Allergy>> =
@@ -159,7 +164,7 @@ class HomeViewModel(
             val shownCodes = values[2] as Set<String>
             val order = values[3] as List<String>
             val cachedPoints = values[4] as List<ObservationPoint>
-            val catalog = values[5] as List<BiomarkerSummary>
+            val catalog = values[5] as List<BiomarkerSummary>?
             val allergies = values[6] as List<Allergy>
             val medications = values[7] as List<Medication>
             val exams = values[8] as List<ExaminationSummary>
@@ -168,26 +173,9 @@ class HomeViewModel(
             val reachability = values[11] as ServerReachability
             val limited = values[12] as Boolean
 
-            val options = BiomarkerOptions.from(catalog, cachedPoints)
-            val merged = HomeDashboardBuilder.fromServer(cachedPoints, catalog)
-            val cardOptionsByCode = options.associateBy { it.code ?: it.id }
-            val shownReadings =
-                shownCodes.mapNotNull { code ->
-                    val existing = merged.firstOrNull { it.code == code }
-                    if (existing != null) {
-                        existing
-                    } else {
-                        cardOptionsByCode[code]?.let { o ->
-                            BiomarkerReading(
-                                code = code,
-                                displayName = o.name,
-                                unit = o.unit,
-                                referenceRange = o.referenceRange,
-                                isTelemetry = o.isTelemetry,
-                            )
-                        }
-                    }
-                }
+            val options = BiomarkerOptions.from(catalog.orEmpty(), cachedPoints)
+            val merged = HomeDashboardBuilder.fromServer(cachedPoints, catalog.orEmpty())
+            val shownReadings = homeReadings(shownCodes, merged, options, catalogKnown = catalog != null)
             HomeUiState(
                 loading = false,
                 rateLimited = limited,
@@ -407,3 +395,52 @@ internal suspend fun awaitFirstContent(
  * immediately afterwards.
  */
 private fun <T> Flow<T>.withInitial(value: T): Flow<T> = onStart { emit(value) }
+
+/**
+ * Seeds a flow with "unknown" (null) instead of an empty value: a card whose
+ * source has not emitted yet must render its skeleton, not claim there is no
+ * data. The first real emission replaces it.
+ */
+private fun <T> Flow<T>.withUnknown(): Flow<T?> =
+    flow {
+        emit(null)
+        emitAll(this@withUnknown)
+    }
+
+/**
+ * The dashboard cards for the user's layout. A configured code always yields a
+ * card — the merged reading when there is one, the catalog placeholder when the
+ * catalog knows the biomarker, else a placeholder named from the Health Connect
+ * type. A card is never dropped because the catalog flow has not emitted;
+ * [catalogKnown] false marks that placeholder [BiomarkerReading.pending] so the
+ * card renders a skeleton instead of "no data yet".
+ */
+internal fun homeReadings(
+    shownCodes: Set<String>,
+    merged: List<BiomarkerReading>,
+    options: List<BiomarkerOption>,
+    catalogKnown: Boolean,
+): List<BiomarkerReading> {
+    val optionByCode = options.associateBy { it.code ?: it.id }
+    return shownCodes.mapNotNull { code ->
+        val existing = merged.firstOrNull { it.code == code }
+        if (existing != null) return@mapNotNull existing
+        val option = optionByCode[code]
+        if (option != null) {
+            return@mapNotNull BiomarkerReading(
+                code = code,
+                displayName = option.name,
+                unit = option.unit,
+                referenceRange = option.referenceRange,
+                isTelemetry = option.isTelemetry,
+            )
+        }
+        val hcType = HcType.byCode(code)
+        BiomarkerReading(
+            code = code,
+            displayName = hcType?.display ?: code,
+            hcType = hcType,
+            pending = !catalogKnown,
+        )
+    }
+}

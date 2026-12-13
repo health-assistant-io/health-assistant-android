@@ -21,6 +21,7 @@ import io.healthassistant.android.R
 import io.healthassistant.android.data.ConnectionMeta
 import io.healthassistant.android.data.GrantsSource
 import io.healthassistant.android.web.trustedWebAppUrl
+import io.healthassistant.shared.data.ServerFeatures
 import io.healthassistant.shared.onboarding.ConnectionCredential
 
 /**
@@ -35,13 +36,14 @@ fun FamilyRoute(
     activeId: String?,
     metaFor: (String) -> ConnectionMeta,
     grantsFor: (String) -> GrantsSource?,
+    featuresFor: (String) -> ServerFeatures,
     onSelect: (String) -> Unit,
     onOpen: (String) -> Unit,
     onAddPerson: () -> Unit,
     onSavePerson: (String, String?, String?) -> Unit,
     onOpenWebAccess: (String) -> Unit,
 ) {
-    val vm: FamilyViewModel = viewModel(factory = FamilyViewModel.factory(grantsFor))
+    val vm: FamilyViewModel = viewModel(factory = FamilyViewModel.factory(grantsFor, featuresFor))
     val state by vm.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<FamilyConnectionItem?>(null) }
     var webAccessBlocked by remember { mutableStateOf(false) }

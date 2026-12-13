@@ -186,12 +186,12 @@ fun AppRoot(
     // handshake says is off is never called and its entry point is hidden; an
     // older server that does not report flags keeps the per-route 404 path.
     var features by remember(client) {
-        mutableStateOf(client?.let { ServerFeatureCache.get(it.integrationId) } ?: ServerFeatures.Unreported)
+        mutableStateOf(client?.let { ServerFeatureCache.get(it) } ?: ServerFeatures.Unreported)
     }
     LaunchedEffect(client) {
         val active = client ?: return@LaunchedEffect
         val probed = ServerFeatureProbe(active).probe()
-        ServerFeatureCache.put(active.integrationId, probed)
+        ServerFeatureCache.put(active, probed)
         features = probed
     }
     val timelineSurface = features.availability(ServerFeature.TIMELINE)
@@ -314,6 +314,9 @@ fun AppRoot(
                                 val result = repository.probe(cred)
                                 if (result.isSuccess) {
                                     val probe = result.getOrThrow()
+                                    // A re-onboarded connection must never inherit
+                                    // the previous connection's handshake.
+                                    ServerFeatureCache.clear(probe.credential.integrationId)
                                     store.save(probe.credential)
                                     activeCred = probe.credential
                                     connections = store.loadAll()
@@ -512,7 +515,7 @@ fun AppRoot(
                             // start becomes a normal re-enable.
                             client?.let { active ->
                                 val probed = ServerFeatureProbe(active).probe()
-                                ServerFeatureCache.put(active.integrationId, probed)
+                                ServerFeatureCache.put(active, probed)
                                 features = probed
                             }
                         }
@@ -630,6 +633,13 @@ fun AppRoot(
                             .loadAll()
                             .firstOrNull { it.integrationId == id }
                             ?.let { BridgeGrantsSource(it.baseUrl, it.integrationId, it.apiSecret) }
+                    },
+                    featuresFor = { id ->
+                        store
+                            .loadAll()
+                            .firstOrNull { it.integrationId == id }
+                            ?.let { ServerFeatureCache.get(it.baseUrl, it.integrationId) }
+                            ?: ServerFeatures.Unreported
                     },
                     onSelect = { id ->
                         store.setActive(id)

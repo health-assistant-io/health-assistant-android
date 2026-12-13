@@ -25,24 +25,51 @@ class ServerFeatureProbe(
 }
 
 /**
- * Session cache of the last handshake, keyed by connection (integration id).
+ * Session cache of the last handshake, keyed by the whole connection identity
+ * (base URL + integration id), so an entry can never answer for a different
+ * server or a connection that was purged and re-onboarded.
  *
  * Refreshed on every app start and on a normal sync; a changed answer replaces
  * the entry, so a surface the operator turns on later appears without a
- * restart. An empty cache means "not reported" — callers fall back to 404.
+ * restart. The owner clears every entry for a connection on purge, disconnect
+ * and re-onboarding ([clear]). An empty cache means "not reported" — callers
+ * fall back to 404.
  */
 object ServerFeatureCache {
-    private val cache = ConcurrentHashMap<String, ServerFeatures>()
+    private data class Key(
+        val baseUrl: String,
+        val integrationId: String,
+    )
 
-    fun get(connectionId: String): ServerFeatures = cache[connectionId] ?: ServerFeatures.Unreported
+    private val cache = ConcurrentHashMap<Key, ServerFeatures>()
+
+    fun get(
+        baseUrl: String,
+        integrationId: String,
+    ): ServerFeatures = cache[Key(baseUrl, integrationId)] ?: ServerFeatures.Unreported
+
+    fun get(client: BridgeClient): ServerFeatures = get(client.baseUrl, client.integrationId)
 
     fun put(
-        connectionId: String,
+        baseUrl: String,
+        integrationId: String,
         features: ServerFeatures,
     ) {
-        cache[connectionId] = features
+        cache[Key(baseUrl, integrationId)] = features
     }
 
+    fun put(
+        client: BridgeClient,
+        features: ServerFeatures,
+    ) = put(client.baseUrl, client.integrationId, features)
+
+    /** Forget every connection identity that carries [integrationId] (purge,
+     *  disconnect, revocation, re-onboarding). */
+    fun clear(integrationId: String) {
+        cache.keys.removeAll { it.integrationId == integrationId }
+    }
+
+    /** Forget every cached handshake (tests, full sign-out). */
     fun clear() {
         cache.clear()
     }

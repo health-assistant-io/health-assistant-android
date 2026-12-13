@@ -126,5 +126,5 @@ class BridgeShareGateway(
     }
 
     private fun disabled(feature: ServerFeature): Boolean =
-        ServerFeatureCache.get(client.integrationId).isDisabled(feature)
+        ServerFeatureCache.get(client).isDisabled(feature)
 }

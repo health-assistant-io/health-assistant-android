@@ -89,9 +89,9 @@ class FeatureSurfaceGatingTest {
     @Test
     fun `grants off resolves disabled without asking the server`() =
         runTest(dispatcher) {
-            ServerFeatureCache.put("conn", ServerFeatures.fromEnvelope(emptyList()))
+            ServerFeatureCache.put(BASE_URL, "conn", ServerFeatures.fromEnvelope(emptyList()))
             val source = RecordingGrants()
-            val vm = FamilyViewModel(grantsFor = { source })
+            val vm = FamilyViewModel(grantsFor = { source }, featuresFor = { ServerFeatureCache.get(BASE_URL, it) })
 
             vm.loadAccess("conn")
             advanceUntilIdle()
@@ -103,9 +103,9 @@ class FeatureSurfaceGatingTest {
     @Test
     fun `an enabled grants surface still reads the route`() =
         runTest(dispatcher) {
-            ServerFeatureCache.put("conn", ServerFeatures.fromEnvelope(listOf(ServerFeature.GRANTS.wireName)))
+            ServerFeatureCache.put(BASE_URL, "conn", ServerFeatures.fromEnvelope(listOf(ServerFeature.GRANTS.wireName)))
             val source = RecordingGrants()
-            val vm = FamilyViewModel(grantsFor = { source })
+            val vm = FamilyViewModel(grantsFor = { source }, featuresFor = { ServerFeatureCache.get(BASE_URL, it) })
 
             vm.loadAccess("conn")
             advanceUntilIdle()
@@ -113,4 +113,8 @@ class FeatureSurfaceGatingTest {
             assertEquals(1, source.calls)
             assertTrue(vm.state.value.access is AccessUiState.Loaded)
         }
+
+    private companion object {
+        const val BASE_URL = "http://conn.local"
+    }
 }

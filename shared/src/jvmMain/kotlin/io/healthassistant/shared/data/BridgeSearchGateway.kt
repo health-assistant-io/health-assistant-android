@@ -45,7 +45,7 @@ class BridgeSearchGateway(
     }
 
     private fun disabled(feature: ServerFeature): Boolean =
-        ServerFeatureCache.get(client.integrationId).isDisabled(feature)
+        ServerFeatureCache.get(client).isDisabled(feature)
 
     /**
      * Probe the kill-switch without searching: a whitespace-only query is

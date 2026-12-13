@@ -45,7 +45,7 @@ class BridgeTimelineGateway(
     }
 
     private fun disabled(feature: ServerFeature): Boolean =
-        ServerFeatureCache.get(client.integrationId).isDisabled(feature)
+        ServerFeatureCache.get(client).isDisabled(feature)
 
     /** One cheap read used to decide whether the tab exists at all. */
     suspend fun probe(): SurfaceAvailability =

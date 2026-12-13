@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,7 +25,9 @@ import java.time.Instant
 /** Reusable health-metric card: icon, display name, latest value + unit, and
  *  time-ago. Works for any [BiomarkerReading] — Health Connect types and
  *  instance-only lab biomarkers alike. Shows a "No data yet" placeholder when
- *  the biomarker has no reading. When [onClick] is provided the card acts as a
+ *  the biomarker has no reading, and a shimmer skeleton while the card's data
+ *  source has not emitted yet ([BiomarkerReading.pending]). When [onClick] is
+ *  provided the card acts as a
  *  button (e.g. open its chart). [large] is the R8 "Simple mode" variant:
  *  bigger value text for low-vision / elderly users. */
 @Composable
@@ -49,7 +52,19 @@ fun MetricCard(
             }
             Spacer(Modifier.size(if (large) 16.dp else 12.dp))
             val valueText = reading.valueString ?: reading.value?.let(::formatValue)
-            if (valueText != null) {
+            if (reading.pending) {
+                SkeletonBox(
+                    Modifier
+                        .width(if (large) 104.dp else 72.dp)
+                        .height(if (large) 36.dp else 28.dp),
+                )
+                Spacer(Modifier.size(if (large) 8.dp else 4.dp))
+                SkeletonBox(
+                    Modifier
+                        .width(if (large) 140.dp else 96.dp)
+                        .height(if (large) 16.dp else 12.dp),
+                )
+            } else if (valueText != null) {
                 val statusColor =
                     when (reading.rangeStatus) {
                         RangeStatus.HIGH -> MaterialTheme.colorScheme.error
