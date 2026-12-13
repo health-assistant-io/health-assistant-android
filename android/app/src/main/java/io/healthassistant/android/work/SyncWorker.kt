@@ -91,11 +91,14 @@ class SyncWorker(
         val alertEngine = koin?.get<AlertEngineHost>()?.workerEngine(credential.integrationId)
 
         val client =
-            BridgeClients.create(
-                baseUrl = credential.baseUrl,
-                integrationId = credential.integrationId,
-                apiSecret = credential.apiSecret,
-            )
+            runCatching {
+                BridgeClients.create(
+                    baseUrl = credential.baseUrl,
+                    integrationId = credential.integrationId,
+                    apiSecret = credential.apiSecret,
+                    allowCleartext = credential.allowCleartext,
+                )
+            }.getOrNull() ?: return Result.success()
         val pipeline = HealthSyncPipeline(outbox, credential.integrationId)
         val stagedUploads = LargeDocumentFiles(EncryptedStagedFileStore(applicationContext))
         val revocation = koin?.get<AccessRevocationController>()

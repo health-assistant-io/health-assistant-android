@@ -2,6 +2,7 @@ package io.healthassistant.android.data
 
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.shared.bridge.BridgeClients
+import io.healthassistant.shared.onboarding.CleartextNotAllowedException
 import io.healthassistant.shared.onboarding.ConnectionCredential
 import io.healthassistant.shared.sync.BridgeSyncSender
 import io.healthassistant.shared.sync.OutboxItem
@@ -26,6 +27,7 @@ class ConnectionScopedSender(
             baseUrl = credential.baseUrl,
             integrationId = credential.integrationId,
             apiSecret = credential.apiSecret,
+            allowCleartext = credential.allowCleartext,
         )
     },
     private val onAttention: suspend (String) -> Unit = {},
@@ -44,7 +46,11 @@ class ConnectionScopedSender(
                 val credential =
                     loadCredentials().firstOrNull { it.integrationId == connectionId }
                         ?: return ReasonSender("connection_gone")
-                clients.getOrPut(connectionId) { clientFactory(credential) }
+                try {
+                    clients.getOrPut(connectionId) { clientFactory(credential) }
+                } catch (_: CleartextNotAllowedException) {
+                    return ReasonSender("connection_blocked")
+                }
             }
         return RevocationReportingSender(connectionId, BridgeSyncSender(client), onAttention, onRevoked)
     }

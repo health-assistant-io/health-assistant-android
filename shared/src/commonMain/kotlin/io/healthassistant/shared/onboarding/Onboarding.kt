@@ -1,6 +1,9 @@
 package io.healthassistant.shared.onboarding
 
+import kotlinx.serialization.Serializable
+
 /** The credential triple all three onboarding tiers produce. Stored in EncryptedSharedPreferences + Keystore. */
+@Serializable
 data class ConnectionCredential(
     val baseUrl: String,
     val integrationId: String,
@@ -10,9 +13,18 @@ data class ConnectionCredential(
      *  and the API backend run on separate ports; used for deep links like the
      *  full examination record. Resolved + persisted at connect time. */
     val frontendBaseUrl: String? = null,
+    /** Explicit per-connection opt-in for an `http://` LAN address. Defaults to
+     *  false so every saved credential stays strict; only the onboarding
+     *  consent step sets it. */
+    val allowCleartext: Boolean = false,
 ) {
     /** True when this connection runs the unsigned/UUID-only mode (no transport-layer auth). */
     val hasSecret: Boolean get() = !apiSecret.isNullOrBlank()
+
+    /** Move this connection to another address. A cleartext exception never
+     *  travels with it: the new host starts strict. */
+    fun withBaseUrl(newBaseUrl: String): ConnectionCredential =
+        if (newBaseUrl == baseUrl) this else copy(baseUrl = newBaseUrl, allowCleartext = false)
 }
 
 /**

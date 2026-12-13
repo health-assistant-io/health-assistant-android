@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -91,6 +92,9 @@ fun ProfileScreen(
     onSetMode: (UiMode) -> Unit = {},
     theme: UiTheme = UiTheme.AURORA,
     onSetTheme: (UiTheme) -> Unit = {},
+    cleartextConnection: Boolean = false,
+    cleartextAllowed: Boolean = true,
+    onRequireHttps: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -114,6 +118,10 @@ fun ProfileScreen(
             onSwitchConnection = onSwitchConnection,
             onDisconnect = onDisconnect,
         )
+        if (cleartextConnection) {
+            Spacer(Modifier.height(12.dp))
+            CleartextWarning(allowed = cleartextAllowed, onRequireHttps = onRequireHttps)
+        }
         Spacer(Modifier.height(16.dp))
         SettingsSection {
             ModeRowWithMenu(mode = mode, onSelect = onSetMode)
@@ -234,6 +242,63 @@ private fun ConnectionSection(
                 }
             }
         }
+    }
+}
+
+/** The in-profile consequence of a cleartext connection, with the one action
+ *  that turns the exception off. */
+@Composable
+private fun CleartextWarning(
+    allowed: Boolean,
+    onRequireHttps: (() -> Unit)?,
+) {
+    var confirming by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Outlined.WarningAmber,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(stringResource(R.string.profile_cleartext_title), style = MaterialTheme.typography.titleSmall)
+        }
+        Text(
+            stringResource(R.string.profile_cleartext_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!allowed) {
+            Text(
+                stringResource(R.string.profile_cleartext_blocked),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        } else if (onRequireHttps != null) {
+            TextButton(onClick = { confirming = true }) {
+                Text(stringResource(R.string.profile_cleartext_require_https))
+            }
+        }
+    }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(stringResource(R.string.profile_cleartext_require_https_title)) },
+            text = { Text(stringResource(R.string.profile_cleartext_require_https_confirm)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirming = false
+                        onRequireHttps?.invoke()
+                    },
+                ) { Text(stringResource(R.string.action_ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 

@@ -129,12 +129,15 @@ class MobilePushReceiver : MessagingReceiver() {
             val deviceId = store.deviceId()
             if (credential != null) {
                 val client =
-                    BridgeClients.create(
-                        baseUrl = credential.baseUrl,
-                        integrationId = credential.integrationId,
-                        apiSecret = credential.apiSecret,
-                    )
-                runCatching { client.unregisterDevice(deviceId) }
+                    runCatching {
+                        BridgeClients.create(
+                            baseUrl = credential.baseUrl,
+                            integrationId = credential.integrationId,
+                            apiSecret = credential.apiSecret,
+                            allowCleartext = credential.allowCleartext,
+                        )
+                    }.getOrNull()
+                if (client != null) runCatching { client.unregisterDevice(deviceId) }
             }
             store.clear()
         }
@@ -155,11 +158,14 @@ class MobilePushReceiver : MessagingReceiver() {
     ) {
         val credential = CredentialStore(context).load() ?: return
         val client =
-            BridgeClients.create(
-                baseUrl = credential.baseUrl,
-                integrationId = credential.integrationId,
-                apiSecret = credential.apiSecret,
-            )
+            runCatching {
+                BridgeClients.create(
+                    baseUrl = credential.baseUrl,
+                    integrationId = credential.integrationId,
+                    apiSecret = credential.apiSecret,
+                    allowCleartext = credential.allowCleartext,
+                )
+            }.getOrNull() ?: return
         val body =
             PushHandshake.registrationBody(
                 deviceId = store.deviceId(),
@@ -186,11 +192,14 @@ class MobilePushReceiver : MessagingReceiver() {
     ) {
         val credential = CredentialStore(context).load() ?: return
         val client =
-            BridgeClients.create(
-                baseUrl = credential.baseUrl,
-                integrationId = credential.integrationId,
-                apiSecret = credential.apiSecret,
-            )
+            runCatching {
+                BridgeClients.create(
+                    baseUrl = credential.baseUrl,
+                    integrationId = credential.integrationId,
+                    apiSecret = credential.apiSecret,
+                    allowCleartext = credential.allowCleartext,
+                )
+            }.getOrNull() ?: return
         runCatching { client.requestText("POST", "/notifications/confirm-device", PushHandshake.confirmBody(challenge)) }
             .onFailure { error ->
                 // The heartbeat may have confirmed the same one-time challenge

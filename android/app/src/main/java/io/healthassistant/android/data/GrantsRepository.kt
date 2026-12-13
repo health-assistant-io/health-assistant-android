@@ -58,6 +58,7 @@ class BridgeGrantsSource(
     private val baseUrl: String,
     private val integrationId: String,
     private val apiSecret: String?,
+    private val allowCleartext: Boolean = false,
 ) : GrantsSource {
     override suspend fun list(): GrantsResult {
         if (ServerFeatureCache.get(baseUrl, integrationId).isDisabled(ServerFeature.GRANTS)) {
@@ -116,7 +117,7 @@ class BridgeGrantsSource(
         }
     }
 
-    private fun newClient() = BridgeClients.create(baseUrl, integrationId, apiSecret)
+    private fun newClient() = BridgeClients.create(baseUrl, integrationId, apiSecret, allowCleartext)
 
     private companion object {
         val json = Json { ignoreUnknownKeys = true }

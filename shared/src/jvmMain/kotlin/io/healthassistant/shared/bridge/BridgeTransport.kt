@@ -1,6 +1,9 @@
 package io.healthassistant.shared.bridge
 
 import io.healthassistant.bridge.BridgeClient
+import io.healthassistant.shared.onboarding.CleartextDecision
+import io.healthassistant.shared.onboarding.CleartextNotAllowedException
+import io.healthassistant.shared.onboarding.TransportPolicy
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.cio.CIO
@@ -283,7 +286,12 @@ object BridgeClients {
         baseUrl: String,
         integrationId: String,
         apiSecret: String?,
+        allowCleartext: Boolean = false,
     ): BridgeClient {
+        val decision = TransportPolicy.decision(baseUrl, allowCleartext)
+        if (decision != CleartextDecision.Allowed) {
+            throw CleartextNotAllowedException(baseUrl, decision)
+        }
         val endpoint = endpoint(baseUrl, integrationId)
         return BridgeClient(baseUrl, integrationId, apiSecret, client = endpoint.http)
     }

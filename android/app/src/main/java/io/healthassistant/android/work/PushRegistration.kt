@@ -66,11 +66,14 @@ object PushRegistration {
             }
         if (credential == null) return true
         val client =
-            BridgeClients.create(
-                baseUrl = credential.baseUrl,
-                integrationId = credential.integrationId,
-                apiSecret = credential.apiSecret,
-            )
+            runCatching {
+                BridgeClients.create(
+                    baseUrl = credential.baseUrl,
+                    integrationId = credential.integrationId,
+                    apiSecret = credential.apiSecret,
+                    allowCleartext = credential.allowCleartext,
+                )
+            }.getOrNull() ?: return false
         val body =
             PushHandshake.registrationBody(
                 deviceId = store.deviceId(),

@@ -5,9 +5,10 @@ import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.bridge.BridgeStatus
 import io.healthassistant.shared.bridge.BridgeClients
 import io.healthassistant.shared.data.PublicConfig
-import io.healthassistant.shared.onboarding.ConnectFailureClassifier
+import io.healthassistant.shared.onboarding.CleartextDecision
 import io.healthassistant.shared.onboarding.ConnectFailureReason
 import io.healthassistant.shared.onboarding.ConnectionCredential
+import io.healthassistant.shared.onboarding.TransportPolicy
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -38,15 +39,16 @@ class ConnectFailureException(
  *
  * The probe classifies every failure into a [ConnectFailureReason] (cleartext,
  * untrusted certificate, unreachable, rejected secret, server error) so the
- * screen can say what to do; a cleartext `http://` base URL is refused before
- * a client is built. The whole attempt is bounded by [PROBE_TIMEOUT_MS], so
- * "Connecting…" can never hang on the SDK's own retry budget.
+ * screen can say what to do; a cleartext address the transport policy refuses
+ * is rejected before a client is built. The whole attempt is bounded by
+ * [PROBE_TIMEOUT_MS], so "Connecting…" can never hang on the SDK's own retry
+ * budget.
  */
 class ConnectionRepository {
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun probe(credential: ConnectionCredential): Result<ConnectionProbe> {
-        preflightFailure(credential.baseUrl)?.let { reason ->
+        preflightFailure(credential)?.let { reason ->
             Log.w("HAConnect", "connect probe refused before dial: $reason")
             return Result.failure(ConnectFailureException(reason))
         }
@@ -55,6 +57,7 @@ class ConnectionRepository {
                 baseUrl = credential.baseUrl,
                 integrationId = credential.integrationId,
                 apiSecret = credential.apiSecret,
+                allowCleartext = credential.allowCleartext,
             )
         return try {
             val status =
@@ -67,16 +70,25 @@ class ConnectionRepository {
             Log.w("HAConnect", "connect probe timed out after ${PROBE_TIMEOUT_MS}ms", e)
             Result.failure(ConnectFailureException(ConnectFailureReason.Unreachable, e))
         } catch (e: Exception) {
-            val reason = ConnectFailureMapper.classify(credential.baseUrl, e)
+            val reason =
+                ConnectFailureMapper.classify(
+                    credential.baseUrl,
+                    e,
+                    cleartextPermitted = credential.allowCleartext,
+                )
             Log.w("HAConnect", "connect probe failed ($reason): ${e.message}", e)
             Result.failure(ConnectFailureException(reason, e))
         }
     }
 
-    private fun preflightFailure(baseUrl: String): ConnectFailureReason? =
-        ConnectFailureClassifier
-            .classify(ConnectFailureClassifier.schemeOf(baseUrl))
-            .takeIf { it != ConnectFailureReason.Unknown }
+    private fun preflightFailure(credential: ConnectionCredential): ConnectFailureReason? =
+        when (TransportPolicy.decision(credential.baseUrl, credential.allowCleartext)) {
+            CleartextDecision.Allowed -> null
+            CleartextDecision.NeedsConsent,
+            CleartextDecision.RefusedPublic,
+            CleartextDecision.RefusedNotOptedIn,
+            -> ConnectFailureReason.CleartextHttp
+        }
 
     /** Re-resolve the frontend origin for an already-saved connection (e.g. on
      *  app start) over a fresh `GET /status` and return the refreshed credential.
@@ -84,11 +96,15 @@ class ConnectionRepository {
      *  is preserved. Lets connections saved before this field existed self-heal
      *  without a manual reconnect. */
     suspend fun refreshFrontendOrigin(credential: ConnectionCredential): ConnectionCredential {
+        if (TransportPolicy.decision(credential.baseUrl, credential.allowCleartext) != CleartextDecision.Allowed) {
+            return credential
+        }
         val client =
             BridgeClients.create(
                 baseUrl = credential.baseUrl,
                 integrationId = credential.integrationId,
                 apiSecret = credential.apiSecret,
+                allowCleartext = credential.allowCleartext,
             )
         return try {
             val status = client.getStatus()

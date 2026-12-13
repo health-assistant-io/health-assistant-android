@@ -63,6 +63,7 @@ fun HomeRoute(
     onOpenInbox: () -> Unit,
     onOpenAssistant: (() -> Unit)? = null,
     simpleMode: Boolean = false,
+    cleartextConnection: Boolean = false,
 ) {
     val dashboardPrefs: DashboardPrefsRepository = koinInject()
     val db: ObservationDatabase = koinInject()
@@ -176,5 +177,6 @@ fun HomeRoute(
         onOpenExam = onOpenExam,
         onOpenInbox = onOpenInbox,
         onOpenAssistant = onOpenAssistant,
+        cleartextConnection = cleartextConnection,
     )
 }

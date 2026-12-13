@@ -109,6 +109,7 @@ class ServerReachabilityMonitor(
                         baseUrl = credential.baseUrl,
                         integrationId = credential.integrationId,
                         apiSecret = credential.apiSecret,
+                        allowCleartext = credential.allowCleartext,
                     )
                 try {
                     withTimeoutOrNull(PROBE_TIMEOUT_MS) { client.getStatus() } != null

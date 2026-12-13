@@ -67,11 +67,14 @@ object MedicationReminderResync {
     ): List<ReminderDose> {
         val credential = CredentialStore(context).load() ?: return repo.currentCachedSchedules()
         val client =
-            BridgeClients.create(
-                baseUrl = credential.baseUrl,
-                integrationId = credential.integrationId,
-                apiSecret = credential.apiSecret,
-            )
+            runCatching {
+                BridgeClients.create(
+                    baseUrl = credential.baseUrl,
+                    integrationId = credential.integrationId,
+                    apiSecret = credential.apiSecret,
+                    allowCleartext = credential.allowCleartext,
+                )
+            }.getOrNull() ?: return repo.currentCachedSchedules()
         return try {
             // The stored records, not the typed DTO: the PRN marker and the
             // prescription window live on the raw bridge dict (see

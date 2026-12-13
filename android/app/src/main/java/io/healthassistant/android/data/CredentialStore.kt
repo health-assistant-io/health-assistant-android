@@ -59,6 +59,7 @@ class CredentialStore(
                         integrationId = o.getString("integration_id"),
                         apiSecret = o.optString("api_secret").takeIf { it.isNotBlank() },
                         frontendBaseUrl = o.optString("frontend_base_url").takeIf { it.isNotBlank() },
+                        allowCleartext = o.optBoolean("allow_cleartext", false),
                     )
                 }
         } catch (e: Exception) {
@@ -66,8 +67,34 @@ class CredentialStore(
         }
     }
 
-    /** Add (or replace by integrationId) and mark active. */
-    fun save(credential: ConnectionCredential) {
+    /** Add (or replace by integrationId) and mark active. A changed server
+     *  address drops a cleartext opt-in — a LAN exception never travels to a
+     *  new host. Returns the credential as stored. */
+    fun save(credential: ConnectionCredential): ConnectionCredential {
+        val previous = credential(credential.integrationId)
+        val stored =
+            if (previous != null && previous.baseUrl != credential.baseUrl) {
+                credential.copy(allowCleartext = false)
+            } else {
+                credential
+            }
+        write(stored)
+        return stored
+    }
+
+    /** Apply an explicit cleartext opt-in to an already-saved connection, so
+     *  the consent follows the address rather than riding along with it. */
+    fun setCleartextAllowed(
+        integrationId: String,
+        allowed: Boolean,
+    ): ConnectionCredential? {
+        val current = credential(integrationId) ?: return null
+        val updated = current.copy(allowCleartext = allowed)
+        write(updated)
+        return updated
+    }
+
+    private fun write(credential: ConnectionCredential) {
         val list = (loadAll().filterNot { it.integrationId == credential.integrationId } + credential)
         val revoked = revokedIds() - credential.integrationId
         val ed =
@@ -168,6 +195,7 @@ class CredentialStore(
             o.put("integration_id", c.integrationId)
             c.apiSecret?.let { o.put("api_secret", it) }
             c.frontendBaseUrl?.let { o.put("frontend_base_url", it) }
+            if (c.allowCleartext) o.put("allow_cleartext", true)
             arr.put(o)
         }
         return arr.toString()

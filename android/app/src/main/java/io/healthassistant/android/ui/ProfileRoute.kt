@@ -7,6 +7,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.healthassistant.android.settings.UiPreferences
 import io.healthassistant.android.settings.UiPreferencesRepository
 import io.healthassistant.shared.onboarding.ConnectionCredential
+import io.healthassistant.shared.onboarding.TransportPolicy
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -31,6 +32,7 @@ fun ProfileRoute(
     onOpenPrivacy: () -> Unit,
     onOpenAbout: () -> Unit,
     onDisconnect: () -> Unit,
+    onRequireHttps: (() -> Unit)? = null,
 ) {
     val uiPrefsRepository: UiPreferencesRepository = koinInject()
     val uiPreferences by uiPrefsRepository.uiPreferences.collectAsStateWithLifecycle(initialValue = UiPreferences())
@@ -58,5 +60,8 @@ fun ProfileRoute(
         onSetTheme = { theme ->
             scope.launch { uiPrefsRepository.setTheme(theme) }
         },
+        cleartextConnection = credential?.let { TransportPolicy.isCleartext(it.baseUrl) } == true,
+        cleartextAllowed = credential?.allowCleartext == true,
+        onRequireHttps = onRequireHttps,
     )
 }

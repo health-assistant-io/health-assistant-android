@@ -530,9 +530,19 @@ observable. BiometricPrompt auto-fires when biometrics are enrolled; a
 - **HMAC-SHA256** over `METHOD\n<path>\n<timestamp>\n<raw_body>` on every
   mutating/reading path. `GET /status` is the sole unsigned probe.
 - **±5 min replay window** on the timestamp.
-- **HTTPS required** (`network_security_config.xml` denies all cleartext; the
-  onboarding flow also refuses an `http://` address before dialling, and the
-  connect probe reports cleartext/TLS/secret/unreachable reasons separately).
+- **HTTPS by default; cleartext only with a per-connection opt-in** — a public
+  address over `http://` is never connectable, with no override. A private,
+  link-local or local-name host over `http://` is reachable only after an
+  explicit confirmation; loopback needs the same explicit opt-in. The rule is
+  `io.healthassistant.shared.onboarding.TransportPolicy`, enforced in
+  `BridgeClients.create` (the only place a client is constructed; an
+  architecture test keeps it that way). `ConnectionCredential.allowCleartext`
+  stores the exception and resets when the server address changes.
+  `network_security_config.xml` permits cleartext at the platform layer because
+  Android's policy is static XML and cannot allow one host at runtime — the
+  code policy is the real boundary. The connect probe reports
+  cleartext/TLS/secret/unreachable reasons separately, and a permitted private
+  `http://` failure reads as unreachable, not as a refusal.
   TOFU (trust-on-first-use) for self-signed certs on LAN —
   planned (the config trusts the user CA store as a prerequisite).
 
