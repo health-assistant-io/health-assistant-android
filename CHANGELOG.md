@@ -6,6 +6,29 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.3.1] - 2026-12-13
+
+Two defects found by running the published `v1.3.0` APK on an API 37 / 16 KB
+emulator against a demo tenant.
+
+### Fixed
+
+- **Labels no longer split mid-word at 200 % text.** Android's accessibility
+  maximum rendered "Oxygen Saturatio/n" in a metric card and "Recor/ds",
+  "Timeli/ne" in the bottom bar. Above the default scale the cards collapse to a
+  single column so titles wrap at spaces, and the bottom bar drops its labels and
+  keeps each tab's `contentDescription`, so nothing is split, clipped or shrunk.
+  The 130 % header fix from `v1.3.0` still holds.
+- **A failed connection says why.** A cleartext `http://` address — which the
+  network policy correctly refuses — used to sit on "Connecting…" and then say
+  "Software caused connection abort". The scheme is now refused before dialling
+  with a sentence that explains that health data must not travel unencrypted, and
+  a failed probe is classified as untrusted certificate, unreachable server,
+  rejected secret or server error. The attempt is bounded instead of waiting
+  indefinitely.
+
+`versionCode` 17.
+
 ## [v1.3.0] - 2026-12-13
 
 First stable release of the 1.3 line: the records and care features from W3 and

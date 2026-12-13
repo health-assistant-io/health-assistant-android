@@ -1,0 +1,5 @@
+Fixes two defects found on a 16 KB Android 17 emulator.
+
+Labels no longer split mid-word at 200% text: metric cards go single-column and the bottom bar keeps its icons with accessible names.
+
+A failed connection now says why: an http:// address is refused with an explanation that health data must travel over HTTPS, and a probe failure names the cause instead of "connection aborted".
