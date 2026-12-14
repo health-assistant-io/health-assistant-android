@@ -1,0 +1,3 @@
+Six languages, the same set as the web app: German, French, Spanish and Simplified Chinese join English and Greek. Pick one in Profile or in Android's per-app language settings.
+
+Dates and month names now follow the app's language instead of the phone's.

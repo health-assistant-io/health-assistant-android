@@ -124,9 +124,14 @@ About.
 
 ## Languages
 
-The app ships in **English and Greek (Ελληνικά)**. On Android 13+ you can
-set the app's language independently of the phone: **Settings → Apps →
-Health Assistant → Language**. Everything updates immediately.
+The app ships in six languages — **English, Ελληνικά, Deutsch, Français,
+Español** and **简体中文** (Simplified Chinese) — the same set as the web app.
+On Android 13+ you can set the app's language independently of the phone:
+**Settings → Apps → Health Assistant → Language**, or use **Profile → Language**
+inside the app. Everything updates immediately, including dates and month names.
+
+Clinical content from your record (biomarker names, examination text, notes)
+is shown as it was stored; it is not translated.
 
 ## Offline behavior
 
