@@ -6,6 +6,24 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.5.1] - 2026-12-14
+
+### Fixed
+
+- **The last English notification is gone.** A pull sync that found new
+  examination results posted a hardcoded English title and built its plural by
+  hand ("1 new result" / "N new results available"), so a German or Chinese app
+  showed English. It is now a string resource with a `<plurals>` in all six
+  locales, using the categories each language selects.
+
+### Changed
+
+- The family translations gate now runs in CI on every push, the stale
+  `planned` locale list is gone, and the family-key parity test covers all six
+  locales instead of English and Greek only.
+
+`versionCode` 21.
+
 ## [v1.5.0] - 2026-12-14
 
 ### Added

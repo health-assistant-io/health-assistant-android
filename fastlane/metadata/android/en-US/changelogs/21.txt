@@ -1,0 +1,3 @@
+The last English notification is gone: new examination results now use a proper plural in German, French, Spanish, Chinese and Greek.
+
+The translations gate also runs in CI now, so a locale can no longer fall behind silently.
