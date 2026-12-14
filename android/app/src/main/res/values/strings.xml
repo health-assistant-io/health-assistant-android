@@ -1088,7 +1088,7 @@
     <string name="summary_loading">Making your summary…</string>
     <string name="summary_error">Couldn\'t make your summary.</string>
     <string name="summary_error_code">Error code: %1$s</string>
-    <string name="summary_not_permitted">This connection can\'t make visit summaries.</string>
+    <string name="summary_not_permitted">Sharing isn\'t allowed for this connection. Only the patient\'s own account can share their record, and the connection needs share access on the server.</string>
     <string name="summary_disabled">Visit summaries are turned off on this server.</string>
     <string name="summary_offline_title">You\'re offline</string>
     <string name="summary_offline_body">Made on this device from data saved %1$s. It may be incomplete.</string>
