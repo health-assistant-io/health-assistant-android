@@ -369,13 +369,18 @@ in a lambda — the latter fails lint (`LocalContextGetResourceValueCall`).
 
 ### Adding a language
 
-1. Copy `values/strings.xml` to `values-<code>/strings.xml` and translate
-   **every** entry — the gate fails on missing keys, and half-translated
-   locales ship mixed languages to users. Leave brand names (Health
-   Assistant, Health Connect), URLs, and format examples untranslated.
+1. Copy `values/strings.xml` to `values-<code>/strings.xml` (BCP-47 subtags
+   use a `b+` qualifier, e.g. `values-b+zh+Hans/`) and translate **every**
+   entry — the gate fails on missing keys, missing CLDR plural categories,
+   placeholder mismatches, and untranslated copy beyond its allowlist.
+   Leave brand names (Health Assistant, Health Connect), URLs, and format
+   examples untranslated.
 2. Register the locale in `res/xml/locales_config.xml` (it appears in the
    Android 13+ per-app language switcher via the manifest's
-   `android:localeConfig`).
+   `android:localeConfig`), add its entry to `ui/AppLocales.kt` (drives the
+   Profile → Language menu), and add its CLDR plural categories to
+   `LocaleParityTest` if it is new. `AppLocalesTest` asserts registry,
+   config and resource directories agree.
 3. Respect the established terminology (βιοδείκτης, μέτρηση, εξέταση,
    συγχρονισμός — see `values-el` as the reference) and keep all
    placeholders (`%1$s`, `%1$d`, `%%`) and `\'` escapes intact.
