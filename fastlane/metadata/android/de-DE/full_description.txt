@@ -1,0 +1,25 @@
+Health Assistant ist die Android-Begleit-App für Ihre eigenen, selbst gehosteten Gesundheitsdaten.
+
+Laborwerte, Biomarker, Untersuchungen, Dokumente und Ihr Medikamentenplan liegen auf einem Server, den Sie kontrollieren. Die App hält eine verschlüsselte Kopie auf Ihrem Telefon, sodass Sie Ihre Akte im Flugzeug, im Wartezimmer oder dort lesen können, wo das Netz fehlt — und nichts wird woandershin gesendet.
+
+WAS DIE APP KANN
+
+- Laborwerte und Biomarker mit den Referenzbereichen, die Ihre eigene Akte mitbringt.
+- Dokumente und Untersuchungen, durchsuchbar, dazu eine Zeitleiste dessen, was wann passiert ist.
+- Ein Medikamentenplan mit Dosierungsjournal, Erinnerungen und Ruhezeiten.
+- Import aus Health Connect, damit Schritte, Herzfrequenz, Schlaf und Gewicht in derselben Akte landen statt in einer zweiten App.
+- Eine Besuchszusammenfassung, die Sie als eingefrorenen Schnappschuss mit einer Ärztin oder einem Arzt teilen — hinter einem Code, den Sie festlegen. Sie sehen genau, was geteilt wird, bevor Sie den Link erstellen.
+- Ein Startbildschirm, der zuerst aus dem Zwischenspeicher zeichnet und danach synchronisiert, sodass er mit Ihren Daten öffnet statt mit einem Ladekreis.
+
+WIE IHRE DATEN PRIVAT BLEIBEN
+
+- Die App spricht nur mit dem Server, den Sie einrichten. Es gibt kein Konto bei uns und keine Analyse.
+- Die lokale Datenbank ist verschlüsselt, und der Schlüssel verlässt nie den Keystore des Geräts.
+- Bildschirme mit Gesundheitsdaten sind von Screenshots und der Vorschau der zuletzt verwendeten Apps ausgeschlossen.
+- Der Zugriff ist widerrufbar: Entfernen Sie eine Verbindung oder deaktivieren Sie eine Integration auf dem Server, und das Telefon erhält keine Daten mehr.
+
+WAS SIE BRAUCHEN
+
+Einen Health Assistant-Server, den Sie oder jemand, dem Sie vertrauen, betreiben. Die App ist eine Begleiterin, kein gehosteter Dienst, und ersetzt keine professionelle Versorgung oder Notdienste.
+
+Kostenlos und quelloffen (Apache-2.0).

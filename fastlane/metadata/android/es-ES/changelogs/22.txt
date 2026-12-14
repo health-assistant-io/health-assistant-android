@@ -1,0 +1,3 @@
+Las notificaciones del servidor llegan ahora en el idioma de la aplicación: recordatorios y avisos usan los textos propios de la aplicación en seis idiomas en lugar de la plantilla inglesa del servidor.
+
+Un tipo de notificación que esta versión no conoce sigue mostrando el texto del servidor.

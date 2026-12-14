@@ -1,0 +1,3 @@
+Les notifications du serveur arrivent désormais dans la langue de l'application : rappels et alertes utilisent les textes de l'application en six langues au lieu du modèle anglais du serveur.
+
+Un type de notification inconnu de cette version affiche encore le texte du serveur.
