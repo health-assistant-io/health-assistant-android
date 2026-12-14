@@ -349,6 +349,7 @@ class SyncWorker(
             settings?.enabledTypes ?: emptySet()
         }
 
+    // Machine date key (ISO yyyy-MM-dd), not user copy — Locale.US is deliberate.
     private fun fmt(epochMs: Long): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(epochMs))
 
     private companion object {

@@ -50,7 +50,6 @@ import io.healthassistant.shared.data.SeriesStats
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** Loaded/loading/error snapshot for the biomarker graph. */
 sealed interface InsightsUiState {
@@ -396,7 +395,8 @@ private fun TrendChip(delta: TrendDelta) {
 @Composable
 private fun StateTimeline(intervals: List<StateInterval>) {
     val zone = remember { ZoneId.systemDefault() }
-    val timeFormat = remember { DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.getDefault()) }
+    val locale = appLocale()
+    val timeFormat = remember(locale) { DateTimeFormatter.ofPattern("d MMM, HH:mm", locale) }
     Column(Modifier.fillMaxWidth().testTag("biomarker_state_timeline")) {
         Text(
             stringResource(R.string.biomarker_state_changes),

@@ -264,12 +264,14 @@ private fun NotificationChip(label: String) {
     }
 }
 
-private fun prettyTimestamp(iso: String): String =
-    runCatching {
+@Composable
+private fun prettyTimestamp(iso: String): String {
+    val locale = appLocale()
+    return runCatching {
         val t = java.time.OffsetDateTime.parse(iso)
         t.format(
             java.time.format.DateTimeFormatter
-                .ofPattern("MMM d, yyyy · HH:mm"),
+                .ofPattern("MMM d, yyyy · HH:mm", locale),
         )
     }.getOrElse {
         runCatching {
@@ -277,10 +279,11 @@ private fun prettyTimestamp(iso: String): String =
                 .parse(iso)
                 .format(
                     java.time.format.DateTimeFormatter
-                        .ofPattern("MMM d, yyyy · HH:mm"),
+                        .ofPattern("MMM d, yyyy · HH:mm", locale),
                 )
         }.getOrDefault(iso)
     }
+}
 
 @Composable
 private fun InboxRow(

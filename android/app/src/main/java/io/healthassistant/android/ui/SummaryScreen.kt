@@ -70,7 +70,6 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Locale
 
 /**
  * The visit summary: a document for the next appointment, assembled from
@@ -395,7 +394,7 @@ private fun AnchorBlock(
     since: String?,
     onChange: () -> Unit,
 ) {
-    val sinceText = since?.let(::formatSummaryDate)
+    val sinceText = since?.let { formatSummaryDate(it) }
     val label =
         if (sinceText !=
             null
@@ -686,10 +685,11 @@ private fun ProvenanceSheet(
     onOpenBiomarker: (String) -> Unit,
     onOpenExam: (String) -> Unit,
 ) {
+    val dateText = row.date?.let { formatSummaryDate(it) ?: it }
     val details =
         buildList {
             firstLineValue(row)?.let { add(DetailRow(stringResource(R.string.summary_sheet_reading), it)) }
-            row.date?.let { add(DetailRow(stringResource(R.string.exam_field_date), formatSummaryDate(it) ?: it)) }
+            if (dateText != null) add(DetailRow(stringResource(R.string.exam_field_date), dateText))
             row.range?.let {
                 add(DetailRow(stringResource(R.string.summary_sheet_range), rangeText(it, row.unit)))
             }
@@ -872,9 +872,10 @@ internal fun rangeText(
     return listOfNotNull(body, unit).joinToString(" ")
 }
 
+@Composable
 internal fun formatSummaryDate(raw: String?): String? {
     if (raw.isNullOrBlank()) return null
-    val locale = Locale.getDefault()
+    val locale = appLocale()
     val local =
         runCatching { OffsetDateTime.parse(raw).toLocalDate() }.getOrNull()
             ?: runCatching { LocalDate.parse(raw) }.getOrNull()
@@ -883,9 +884,10 @@ internal fun formatSummaryDate(raw: String?): String? {
     return DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(local)
 }
 
+@Composable
 internal fun formatSummaryDateTime(raw: String?): String? {
     if (raw.isNullOrBlank()) return null
-    val locale = Locale.getDefault()
+    val locale = appLocale()
     val local =
         runCatching { OffsetDateTime.parse(raw).toLocalDateTime() }.getOrNull()
             ?: runCatching { Instant.parse(raw).atZone(ZoneId.systemDefault()).toLocalDateTime() }.getOrNull()
