@@ -58,6 +58,8 @@ class LocaleParityTest {
             "theme_material_you" to "Google Material brand name",
             "language_german" to "language endonym",
             "language_french" to "language endonym",
+            "language_spanish" to "language endonym",
+            "language_chinese" to "language endonym",
             "about_creator_name" to "proper name",
             "about_website" to "loanword in German",
             "alerts_value_pending" to "typographic ellipsis",
@@ -93,6 +95,11 @@ class LocaleParityTest {
                     "status_normal" to "German loanword (Normal)",
                     "timeline_source_observation" to "German loanword (Biomarker)",
                     "triggers_biomarker" to "German loanword (Biomarker)",
+                ),
+            "es" to
+                mapOf(
+                    "notif_channel_general" to "Spanish cognate (General)",
+                    "status_normal" to "Spanish cognate (Normal)",
                 ),
             "fr" to
                 mapOf(

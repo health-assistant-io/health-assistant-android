@@ -753,6 +753,8 @@
     <string name="language_greek">Griechisch</string>
     <string name="language_german">Deutsch</string>
     <string name="language_french">Französisch</string>
+    <string name="language_spanish">Español</string>
+    <string name="language_chinese">简体中文</string>
     <string name="about_tagline">Universelle Plattform für Gesundheitsdaten</string>
     <string name="about_description_section">Info</string>
     <string name="about_description_body">Eine selbst gehostete Begleit-App, bei der Ihre Privatsphäre an erster Stelle steht und die Ihnen Ihre medizinischen Daten zurück in die Hand gibt: Ihre Messwerte werden mit Ihrem eigenen Server synchronisiert, Ihre Unterlagen bleiben offline lesbar und Ihre Biomarker werden verständlich erklärt.</string>
