@@ -1,6 +1,5 @@
 <resources>
-    <!-- TODO(R1): Greek translations — mirrors the web app's `el` locale.
-         Values are English placeholders pending translation; keys match values/strings.xml. -->
+    <!-- Greek translation of values/strings.xml (source: values/strings.xml; translated file). -->
     <string name="app_name">Health Assistant</string>
 
     <string name="nav_home">Αρχική</string>

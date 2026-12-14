@@ -416,7 +416,8 @@ private fun ThemeRowWithMenu(
 }
 
 /** Profile's Language pick (Android 13+): one row showing the current
- *  language; tapping opens a dropdown (System default / English / Ελληνικά).
+ *  language; tapping opens a dropdown (System default followed by every
+ *  registry entry in [AppLocales], named in the current UI language).
  *  Uses the platform LocaleManager — the choice persists system-side and
  *  syncs with the per-app language setting. Hidden below Android 13, where
  *  the system language governs. */
@@ -424,16 +425,17 @@ private fun ThemeRowWithMenu(
 private fun LanguageRowWithMenu() {
     val context = LocalContext.current
     val currentTag = currentAppLocaleTag(context)
+    val currentLocale = AppLocales.shipped.firstOrNull { it.tag == currentTag }
     var menuOpen by remember { mutableStateOf(false) }
     Box {
         SettingsRow(
             icon = Icons.Outlined.Language,
             title = stringResource(R.string.settings_language_title),
             subtitle =
-                when (currentTag) {
-                    "el" -> stringResource(R.string.language_greek)
-                    "en" -> stringResource(R.string.language_english)
-                    else -> stringResource(R.string.language_system)
+                if (currentLocale == null) {
+                    stringResource(R.string.language_system)
+                } else {
+                    stringResource(currentLocale.labelRes)
                 },
             onClick = { menuOpen = true },
             showDivider = false,
@@ -447,22 +449,16 @@ private fun LanguageRowWithMenu() {
                     setAppLocale(context, "")
                 },
             )
-            ModeMenuOption(
-                label = stringResource(R.string.language_english),
-                selected = currentTag == "en",
-                onClick = {
-                    menuOpen = false
-                    setAppLocale(context, "en")
-                },
-            )
-            ModeMenuOption(
-                label = stringResource(R.string.language_greek),
-                selected = currentTag == "el",
-                onClick = {
-                    menuOpen = false
-                    setAppLocale(context, "el")
-                },
-            )
+            AppLocales.shipped.forEach { locale ->
+                ModeMenuOption(
+                    label = stringResource(locale.labelRes),
+                    selected = currentTag == locale.tag,
+                    onClick = {
+                        menuOpen = false
+                        setAppLocale(context, locale.tag)
+                    },
+                )
+            }
         }
     }
 }

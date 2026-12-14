@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Supported in-app languages (Android 13+ per-app language settings).
-     When adding a locale: create values-<code>/strings.xml (fully
-     translated), add the language tag here, and run the gate. -->
+     Keep in sync with AppLocales.kt and the values*/strings.xml directories
+     (AppLocalesTest enforces it). A hyphenated BCP-47 tag uses a b+ resource
+     qualifier, e.g. Simplified Chinese is values-b+zh+Hans/. -->
 <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
     <locale android:name="en" />
     <locale android:name="el" />
