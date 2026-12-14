@@ -1078,4 +1078,9 @@
         <item quantity="one">Posteingang (%1$d)</item>
         <item quantity="other">Posteingang (%1$d)</item>
     </plurals>
+    <string name="notif_new_exam_results_title">Neue Untersuchungsergebnisse</string>
+    <plurals name="notif_new_exam_results_body">
+        <item quantity="one">%1$d neues Ergebnis verfügbar</item>
+        <item quantity="other">%1$d neue Ergebnisse verfügbar</item>
+    </plurals>
 </resources>

@@ -78,6 +78,15 @@ jobs:
       # The compiler is the real commonMain guarantee (kotlin-sdk lives in
       # jvmMain); this named step is the belt-and-braces import check. Run the
       # self-test first so the gate proves it can still go red.
+      # The family translations gate: every shipped locale carries every key,
+      # CLDR plural categories match what the locale can select, and no value is
+      # a blank or a placeholder mismatch. LocaleParityTest covers the same
+      # ground in-process; this keeps the family tool (glossaries, `--review`,
+      # `--estimate`) authoritative and catches template drift.
+      - name: Translations gate (all shipped locales)
+        working-directory: .
+        run: python3 scripts/translations/check_translations.py
+
       - name: shared commonMain purity (no JVM/Android imports)
         run: |
           python3 ../scripts/check-shared-purity.py --self-test

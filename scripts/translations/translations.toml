@@ -13,7 +13,6 @@ locale = "en"
 dir = "android/app/src/main/res"
 format = "android"
 locales = ["el", "de", "fr", "es", "zh-Hans"]
-planned = ["de", "fr", "es", "zh-Hans"]
 
 [prompts]
 dir = "scripts/translations/prompts"
@@ -38,3 +37,6 @@ name = "Spanish"
 
 [locales.zh-Hans]
 name = "Simplified Chinese"
+
+[locales.el]
+name = "Greek"
