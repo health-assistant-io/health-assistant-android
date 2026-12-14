@@ -1140,4 +1140,9 @@
     <string name="action_more">Περισσότερα</string>
     <string name="action_go_to_sync">Μετάβαση στον συγχρονισμό</string>
     <string name="action_sync_now">Συγχρονισμός τώρα</string>
+    <string name="notif_new_exam_results_title">Νέα αποτελέσματα εξετάσεων</string>
+    <plurals name="notif_new_exam_results_body">
+        <item quantity="one">Διαθέσιμο %1$d νέο αποτέλεσμα</item>
+        <item quantity="other">Διαθέσιμα %1$d νέα αποτελέσματα</item>
+    </plurals>
 </resources>

@@ -1076,4 +1076,8 @@
     <plurals name="inbox_title_count">
         <item quantity="other">收件箱（%1$d）</item>
     </plurals>
+    <string name="notif_new_exam_results_title">新的检查结果</string>
+    <plurals name="notif_new_exam_results_body">
+        <item quantity="other">有 %1$d 项新结果可用</item>
+    </plurals>
 </resources>

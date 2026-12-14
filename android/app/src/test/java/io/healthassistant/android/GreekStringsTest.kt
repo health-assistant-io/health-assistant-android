@@ -10,8 +10,12 @@ import org.robolectric.annotation.Config
 
 /**
  * The Greek resource pipeline under the `el` qualifier: the localized values-el
- * entries resolve (not the English fallbacks). Guards the many-languages
- * contract — when adding a locale, extend this with its strings.
+ * entries resolve (not the English fallbacks).
+ *
+ * Greek is the reference non-English locale — it predates the family
+ * translation tool and is hand-maintained — so this asserts real resolution for
+ * it. Parity across all six locales is `LocaleParityTest`; family keys are
+ * `FamilyStringsTest`.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "el")

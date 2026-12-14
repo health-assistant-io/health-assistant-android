@@ -1177,4 +1177,9 @@
     <string name="action_more">More</string>
     <string name="action_go_to_sync">Go to Sync</string>
     <string name="action_sync_now">Sync now</string>
+    <string name="notif_new_exam_results_title">New examination results</string>
+    <plurals name="notif_new_exam_results_body">
+        <item quantity="one">%1$d new result available</item>
+        <item quantity="other">%1$d new results available</item>
+    </plurals>
 </resources>

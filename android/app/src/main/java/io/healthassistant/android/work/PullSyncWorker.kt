@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import io.healthassistant.android.R
 import io.healthassistant.android.data.AccessRevocationController
 import io.healthassistant.android.data.CredentialStore
 import io.healthassistant.android.data.PullSyncRepository
@@ -226,8 +227,13 @@ private object PullSyncNotifications {
             SyncNotifications.postChangeResult(
                 context = context,
                 channelId = NotificationChannels.RESULTS.id,
-                title = "New examination results",
-                text = "$exams new result${if (exams > 1) "s" else ""} available",
+                title = context.getString(R.string.notif_new_exam_results_title),
+                text =
+                    context.resources.getQuantityString(
+                        R.plurals.notif_new_exam_results_body,
+                        exams,
+                        exams,
+                    ),
                 notificationId = NOTIF_ID_EXAMS,
             )
         }
