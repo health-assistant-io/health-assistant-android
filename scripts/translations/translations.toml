@@ -1,0 +1,34 @@
+# translations.toml — repo-specific facts for check_translations.py.
+# Edit this file, never the family script (kept byte-identical to the family
+# template by scripts/sync-translation-template.sh).
+# Secrets (API key, model) stay in .env / environment — never here.
+
+[project]
+name = "Health Assistant Android"
+
+[source]
+locale = "en"
+
+[dictionaries]
+dir = "android/app/src/main/res"
+format = "android"
+locales = ["el", "de", "fr"]
+planned = ["de", "fr", "es", "zh-Hans"]
+
+[prompts]
+dir = "scripts/translations/prompts"
+
+[llm]
+temperature = 0.3
+timeout = 60
+max_tokens = 4096
+batch_size = 20
+concurrency = 3
+retries = 3
+
+
+[locales.fr]
+name = "French"
+
+[locales.de]
+name = "German"
