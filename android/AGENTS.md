@@ -360,21 +360,30 @@ with `--offline` and a network blip can no longer fail the gate. Bump the
 coordinate together with `src/test/resources/robolectric.properties` and any
 `@Config(sdk = […])` when the test SDK changes.
 
-**Locale coverage (Phase K):** every string in `values/strings.xml` has a key
-in `values-el/strings.xml` — missing keys fail `./gradlew build` as
-`MissingTranslation` lint errors. When adding a
-string, add the key to **both** files. Compose screens read resources via
+**Locale coverage:** six locales — `en` (values/), `el`, `de`, `fr`, `es` and
+`zh-Hans` (`values-b+zh+Hans/`). Every locale mirrors `values/strings.xml`; the
+family translations tool at `scripts/translations/` translates, and
+`LocaleParityTest` asserts keys, placeholder multisets, CLDR plural categories
+and no untranslated copy beyond its (locale-aware) allowlist. Missing keys also
+fail `./gradlew build` as `MissingTranslation` lint errors. Compose screens read resources via
 `stringResource(...)` (hoisted to composable scope), never `LocalContext.current.getString(...)`
 in a lambda — the latter fails lint (`LocalContextGetResourceValueCall`).
+User-visible dates/numbers must use `appLocale()` (`ui/AppLocale.kt`), never
+`Locale.getDefault()` — `UiLocaleGuardTest` fails on a new one.
 
 ### Adding a language
 
-1. Copy `values/strings.xml` to `values-<code>/strings.xml` (BCP-47 subtags
-   use a `b+` qualifier, e.g. `values-b+zh+Hans/`) and translate **every**
-   entry — the gate fails on missing keys, missing CLDR plural categories,
-   placeholder mismatches, and untranslated copy beyond its allowlist.
-   Leave brand names (Health Assistant, Health Connect), URLs, and format
-   examples untranslated.
+1. Prefer the tool: add the locale to `scripts/translations/translations.toml`
+   (`locales`), then `python3 scripts/translations/check_translations.py
+   --add-locale <tag> --name <Name>` and `--fix --locale <tag> --apply` (needs
+   `TRANSLATION_API_KEY`/`MODEL`/`BASE_URL` in the env; `--estimate` is offline).
+   It writes `values-<code>/strings.xml` (BCP-47 subtags use a `b+` qualifier,
+   e.g. `values-b+zh+Hans/`). The gate fails on missing keys, missing CLDR
+   plural categories, placeholder mismatches, and untranslated copy beyond its
+   allowlist. Leave brand names (Health Assistant, Health Connect), URLs, and
+   format examples untranslated; the URL guard will refuse strings containing
+   `https://`, so translate those few by hand. `--apply` backs up under
+   `.translations-state/`, never inside `res/`.
 2. Register the locale in `res/xml/locales_config.xml` (it appears in the
    Android 13+ per-app language switcher via the manifest's
    `android:localeConfig`), add its entry to `ui/AppLocales.kt` (drives the
