@@ -6,6 +6,18 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.4.1] - 2026-12-14
+
+### Fixed
+
+- **A refused share says why.** Creating a share link that the server refuses
+  used to read "This connection can't make visit summaries" — which names
+  neither the cause nor the fix. It now says that only the patient's own account
+  can share their record and that the connection needs share access on the
+  server.
+
+`versionCode` 19.
+
 ## [v1.4.0] - 2026-12-13
 
 ### Added

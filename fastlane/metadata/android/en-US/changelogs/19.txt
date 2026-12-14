@@ -1,0 +1,3 @@
+A refused share link now says why: only the patient's own account can share their record, and the connection needs share access on the server.
+
+Previously it said the connection "can't make visit summaries", which named neither the cause nor the fix.
