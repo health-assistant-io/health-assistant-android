@@ -1,0 +1,25 @@
+Health Assistant es la aplicación Android complementaria de sus propios historiales de salud autoalojados.
+
+Sus resultados de laboratorio, biomarcadores, exploraciones, documentos y pauta de medicación viven en un servidor que usted controla. La aplicación guarda una copia cifrada en su teléfono, para que pueda leer su historial en un avión, en una sala de espera o donde no haya cobertura — y nada se envía a ningún otro sitio.
+
+QUÉ HACE
+
+- Resultados de laboratorio y biomarcadores, con los rangos que trae su propio historial.
+- Documentos y exploraciones, con búsqueda, y una línea de tiempo de lo que ocurrió y cuándo.
+- Una pauta de medicación con registro de dosis, recordatorios y horas silenciosas.
+- Importación desde Health Connect, para que pasos, frecuencia cardíaca, sueño y peso lleguen al mismo historial en vez de a una segunda aplicación.
+- Un resumen de visita que puede compartir con un profesional como instantánea congelada, tras un código que usted elige. Ve exactamente qué se compartirá antes de crear el enlace.
+- Una pantalla de inicio que se dibuja primero desde la caché y sincroniza después, para abrir con sus datos en lugar de un indicador de carga.
+
+CÓMO PROTEGE SU PRIVACIDAD
+
+- La aplicación solo habla con el servidor que usted configura. No hay cuenta con nosotros ni analítica.
+- La base de datos local está cifrada y la clave nunca sale del almacén de claves del dispositivo.
+- Las pantallas con datos de salud quedan excluidas de las capturas de pantalla y de la vista previa de aplicaciones recientes.
+- El acceso es revocable: quite una conexión o desactive una integración en el servidor y el teléfono deja de recibir datos.
+
+QUÉ NECESITA
+
+Un servidor Health Assistant que ejecute usted o alguien de su confianza. La aplicación es un complemento, no un servicio alojado, y no sustituye la atención profesional ni los servicios de emergencia.
+
+Gratuita y de código abierto (Apache-2.0).

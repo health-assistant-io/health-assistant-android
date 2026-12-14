@@ -1,0 +1,25 @@
+Health Assistant est l'application Android compagnon de votre propre dossier de santé auto-hébergé.
+
+Vos résultats d'analyses, biomarqueurs, examens, documents et votre planning de médicaments vivent sur un serveur que vous contrôlez. L'application en garde une copie chiffrée sur votre téléphone, pour consulter votre dossier dans l'avion, en salle d'attente ou partout où le réseau manque — et rien n'est envoyé ailleurs.
+
+CE QU'ELLE FAIT
+
+- Résultats d'analyses et biomarqueurs, avec les plages que porte votre propre dossier.
+- Documents et examens, avec recherche, et une chronologie de ce qui s'est passé et quand.
+- Un planning de médicaments avec journal des doses, rappels et heures silencieuses.
+- Import depuis Health Connect, pour que pas, fréquence cardiaque, sommeil et poids arrivent dans le même dossier plutôt que dans une seconde application.
+- Un résumé de visite à partager avec un clinicien sous forme d'instantané figé, derrière un code que vous choisissez. Vous voyez exactement ce qui sera partagé avant de créer le lien.
+- Un écran d'accueil qui s'affiche d'abord depuis le cache puis se synchronise, pour s'ouvrir avec vos données au lieu d'un indicateur de chargement.
+
+COMMENT LA CONFIDENTIALITÉ EST PRÉSERVÉE
+
+- L'application ne parle qu'au serveur que vous configurez. Il n'y a pas de compte chez nous et pas d'analyse d'usage.
+- La base locale est chiffrée, et la clé ne quitte jamais le keystore de l'appareil.
+- Les écrans qui montrent des données de santé sont exclus des captures d'écran et de l'aperçu des applications récentes.
+- L'accès est révocable : retirez une connexion ou désactivez une intégration sur le serveur, et le téléphone cesse de recevoir des données.
+
+CE QU'IL VOUS FAUT
+
+Un serveur Health Assistant que vous opérez, ou que quelqu'un en qui vous avez confiance opère. L'application est un compagnon, pas un service hébergé, et ne remplace pas des soins professionnels ni les services d'urgence.
+
+Gratuite et open source (Apache-2.0).

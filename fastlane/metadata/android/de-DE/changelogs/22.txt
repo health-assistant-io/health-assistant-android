@@ -1,0 +1,3 @@
+Server-Benachrichtigungen erscheinen jetzt in der Sprache der App: Erinnerungen und Hinweise nutzen die eigenen Texte der App in sechs Sprachen statt der englischen Vorlage des Servers.
+
+Einen Benachrichtigungstyp, den diese Version nicht kennt, zeigt weiterhin der Text des Servers.
