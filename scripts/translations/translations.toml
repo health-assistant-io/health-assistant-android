@@ -12,7 +12,7 @@ locale = "en"
 [dictionaries]
 dir = "android/app/src/main/res"
 format = "android"
-locales = ["el", "de", "fr"]
+locales = ["el", "de", "fr", "es", "zh-Hans"]
 planned = ["de", "fr", "es", "zh-Hans"]
 
 [prompts]
@@ -32,3 +32,9 @@ name = "French"
 
 [locales.de]
 name = "German"
+
+[locales.es]
+name = "Spanish"
+
+[locales.zh-Hans]
+name = "Simplified Chinese"

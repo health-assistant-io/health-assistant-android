@@ -800,6 +800,8 @@
     <string name="language_greek">Ελληνικά</string>
     <string name="language_german">Deutsch</string>
     <string name="language_french">Français</string>
+    <string name="language_spanish">Español</string>
+    <string name="language_chinese">简体中文</string>
     <string name="about_tagline">Universal Health Data Platform</string>
     <string name="about_description_section">Σχετικά</string>
     <string name="about_description_body">Μια self-hosted εφαρμογή-συνοδός με έμφαση στο απόρρητο που επιστρέφει τα ιατρικά σας δεδομένα στα χέρια σας: οι μετρήσεις σας συγχρονίζονται στον δικό σας διακομιστή, ο φάκελός σας παραμένει αναγνώσιμος εκτός σύνδεσης και οι βιοδείκτες σας εξηγούνται σε απλή γλώσσα.</string>

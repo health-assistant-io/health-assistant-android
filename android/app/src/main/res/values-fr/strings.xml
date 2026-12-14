@@ -752,6 +752,8 @@
     <string name="language_english">Anglais</string>
     <string name="language_greek">Grec</string>
     <string name="language_french">Français</string>
+    <string name="language_spanish">Español</string>
+    <string name="language_chinese">简体中文</string>
     <string name="language_german">Deutsch</string>
     <string name="about_tagline">Plateforme universelle de données de santé</string>
     <string name="about_description_section">À propos</string>
