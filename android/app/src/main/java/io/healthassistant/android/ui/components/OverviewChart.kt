@@ -41,12 +41,12 @@ import com.patrykandpatrick.vico.core.common.Fill
 import com.patrykandpatrick.vico.core.common.component.ShapeComponent
 import com.patrykandpatrick.vico.core.common.data.ExtraStore
 import com.patrykandpatrick.vico.core.common.shape.CorneredShape
+import io.healthassistant.android.ui.appLocale
 import io.healthassistant.android.ui.theme.LocalReduceMotion
 import io.healthassistant.shared.data.SeriesScale
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.max
 
 /** One normalized series on the overview chart: display identity, the
@@ -106,9 +106,10 @@ fun OverviewChart(
         }
     val domainSeconds = (endMs - startMs) / 1000.0
     val zone = remember { ZoneId.systemDefault() }
-    val dayFormat = remember { DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()) }
-    val monthFormat = remember { DateTimeFormatter.ofPattern("MMM yy", Locale.getDefault()) }
-    val timeOfDayFormat = remember { DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.getDefault()) }
+    val locale = appLocale()
+    val dayFormat = remember(locale) { DateTimeFormatter.ofPattern("d MMM", locale) }
+    val monthFormat = remember(locale) { DateTimeFormatter.ofPattern("MMM yy", locale) }
+    val timeOfDayFormat = remember(locale) { DateTimeFormatter.ofPattern("d MMM, HH:mm", locale) }
     val markerTimeFormat = timeOfDayFormat
     val stepSeconds = remember(domainSeconds) { pickStepSeconds(domainSeconds) }
     val seriesByColor =

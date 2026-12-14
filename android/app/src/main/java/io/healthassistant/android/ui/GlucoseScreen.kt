@@ -97,8 +97,9 @@ fun GlucoseScreen(
 
                 is GlucoseUiState.Loaded -> {
                     val curve = glucoseCurve(s.points)
+                    val dayLabel = formatDay(s.dayStartMs)
                     Text(
-                        stringResource(R.string.cgm_curve_for, formatDay(s.dayStartMs)),
+                        stringResource(R.string.cgm_curve_for, dayLabel),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.outline,
                     )
@@ -170,4 +171,8 @@ fun GlucoseScreen(
 
 private const val DAY_MS = 86_400_000L
 
-private fun formatDay(epochMs: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(epochMs))
+@Composable
+private fun formatDay(epochMs: Long): String {
+    val locale = appLocale()
+    return DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(epochMs))
+}

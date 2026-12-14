@@ -27,7 +27,6 @@ import io.healthassistant.shared.data.SummaryUiState
 import io.healthassistant.shared.data.repository.ConnectivityProvider
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-import java.util.Locale
 
 /**
  * The stateful summary destination: builds the per-connection VM, applies
@@ -61,7 +60,7 @@ fun SummaryRoute(
     val gateway = remember(client) { BridgeSummaryGateway(client) }
     val shareGateway = remember(client) { BridgeShareGateway(client) }
     val revokeJournal = remember(context) { PreferencesShareRevokeJournal(context) }
-    val locale = remember { Locale.getDefault().toLanguageTag() }
+    val locale = appLocale().toLanguageTag()
 
     val viewModel: SummaryViewModel =
         viewModel(

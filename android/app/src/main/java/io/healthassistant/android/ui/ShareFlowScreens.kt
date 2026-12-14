@@ -185,7 +185,7 @@ private fun PreviewStep(
     view.patientName?.let {
         Text(stringResource(R.string.summary_for, it), style = MaterialTheme.typography.titleLarge)
     }
-    val sinceText = view.since?.let(::formatSummaryDate)
+    val sinceText = view.since?.let { formatSummaryDate(it) }
     if (sinceText != null) {
         Text(stringResource(R.string.summary_since, sinceText), style = MaterialTheme.typography.titleMedium)
     }
@@ -514,13 +514,15 @@ fun PdfShareSheet(
     }
 }
 
+@Composable
 private fun appLanguageName(): String {
-    val locale = Locale.getDefault()
+    val locale = appLocale()
     return locale.getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
 }
 
+@Composable
 private fun languageNameForTag(tag: String): String {
     val locale = Locale.forLanguageTag(tag)
-    val display = Locale.getDefault()
+    val display = appLocale()
     return locale.getDisplayLanguage(display).replaceFirstChar { it.titlecase(display) }
 }

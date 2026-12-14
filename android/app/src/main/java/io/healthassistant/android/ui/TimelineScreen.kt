@@ -194,7 +194,8 @@ private fun TimelineList(
     state: TimelineUiState,
     onLoadMore: () -> Unit,
 ) {
-    val cachedLabel = remember(state.cachedAtMs) { state.cachedAtMs?.let { formatTime(it) } }
+    val locale = appLocale()
+    val cachedLabel = remember(state.cachedAtMs, locale) { state.cachedAtMs?.let { formatTime(it, locale) } }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = MaterialTheme.spacing.md, vertical = MaterialTheme.spacing.sm),
@@ -289,7 +290,10 @@ private fun Message(
     }
 }
 
-private fun formatTime(epochMs: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(epochMs))
+private fun formatTime(
+    epochMs: Long,
+    locale: java.util.Locale,
+): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(epochMs))
 
 private fun TimelineSource.labelRes(): Int =
     when (this) {
