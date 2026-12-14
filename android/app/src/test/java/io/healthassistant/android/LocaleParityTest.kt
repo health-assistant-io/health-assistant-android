@@ -56,6 +56,87 @@ class LocaleParityTest {
             "settings_none_dash" to "typographic dash",
             "theme_aurora" to "theme proper name",
             "theme_material_you" to "Google Material brand name",
+            "language_german" to "language endonym",
+            "language_french" to "language endonym",
+            "about_creator_name" to "proper name",
+            "about_website" to "loanword in German",
+            "alerts_value_pending" to "typographic ellipsis",
+        )
+
+    // Cognates that a specific locale legitimately shares with English
+    // (French "Documents", German "Status"). Kept per locale so a later locale
+    // cannot inherit an exemption it does not deserve: Spanish must still
+    // translate "Documents" -> "Documentos".
+    private val allowedCognates: Map<String, Map<String, String>> =
+        mapOf(
+            "de" to
+                mapOf(
+                    "alerts_value_pending" to "typographic ellipsis",
+                    "allergies_name_label" to "German cognate (Allergen)",
+                    "detail_status" to "German loanword (Status)",
+                    "documents_download" to "German loanword (Download)",
+                    "documents_filter_status" to "German loanword (Status)",
+                    "doctors_name_label" to "German (Name)",
+                    "family_access_status" to "German loanword (Status)",
+                    "family_name_label" to "German (Name)",
+                    "home_layout_section" to "German loanword (Layout)",
+                    "home_offline_short" to "German loanword (Offline)",
+                    "insights_biomarker" to "German loanword (Biomarker)",
+                    "medications_name_label" to "German (Name)",
+                    "notif_source_server" to "German loanword (Server)",
+                    "profile_about_version" to "German loanword (Version)",
+                    "profile_server" to "German loanword (Server)",
+                    "search_group_patient" to "German loanword (Patient)",
+                    "share_code_a11y" to "German loanword (Code)",
+                    "share_field_code" to "German loanword (Code)",
+                    "share_field_link" to "German loanword (Link)",
+                    "status_normal" to "German loanword (Normal)",
+                    "timeline_source_observation" to "German loanword (Biomarker)",
+                    "triggers_biomarker" to "German loanword (Biomarker)",
+                ),
+            "fr" to
+                mapOf(
+                    "alerts_window_15m" to "French cognate (15 minutes)",
+                    "alerts_window_30m" to "French cognate (30 minutes)",
+                    "alerts_window_5m" to "French cognate (5 minutes)",
+                    "allergies_title" to "French cognate (Allergies)",
+                    "biomarkers_trend_flat" to "French cognate (Stable)",
+                    "chat_history" to "French cognate (Conversations)",
+                    "chat_sessions_title" to "French cognate (Conversations)",
+                    "chat_title" to "French cognate (Assistant)",
+                    "data_domain_allergies" to "French cognate (Allergies)",
+                    "data_domain_documents" to "French cognate (Documents)",
+                    "data_domain_notifications" to "French cognate (Notifications)",
+                    "data_domain_observations" to "French cognate (Observations)",
+                    "detail_dose" to "French cognate (Dose)",
+                    "documents_filter_date" to "French cognate (Date)",
+                    "documents_filter_type" to "French cognate (Type)",
+                    "documents_type_image" to "French cognate (Image)",
+                    "events_notes" to "French cognate (Notes)",
+                    "events_occurrences" to "French cognate (Occurrences)",
+                    "exam_field_date" to "French cognate (Date)",
+                    "exam_field_notes" to "French cognate (Notes)",
+                    "home_notification_fallback" to "French cognate (Notification)",
+                    "notification_fallback" to "French cognate (Notification)",
+                    "notifications_settings_title" to "French cognate (Notifications)",
+                    "profile_about_version" to "French loanword (Version)",
+                    "profile_notifications_section" to "French cognate (Notifications)",
+                    "records_allergies" to "French cognate (Allergies)",
+                    "records_document" to "French cognate (Document)",
+                    "records_documents_section" to "French cognate (Documents)",
+                    "search_group_allergies" to "French cognate (Allergies)",
+                    "search_group_documents" to "French cognate (Documents)",
+                    "search_group_patient" to "French cognate (Patient)",
+                    "settings_group_cycle" to "French cognate (Cycle)",
+                    "share_field_code" to "French cognate (Code)",
+                    "status_normal" to "French cognate (Normal)",
+                    "summary_section_allergies" to "French cognate (Allergies)",
+                    "summary_sheet_source" to "French cognate (Source)",
+                    "sync_diagnostics" to "French cognate (Diagnostics)",
+                    "timeline_source_document" to "French cognate (Document)",
+                    "timeline_source_dose" to "French cognate (Dose)",
+                    "triggers_operator" to "French cognate (Condition)",
+                ),
         )
 
     @Test
@@ -129,6 +210,10 @@ class LocaleParityTest {
             "every allowedUntranslated entry must state why it is allowed",
             allowedUntranslated.values.all { it.isNotBlank() },
         )
+        assertTrue(
+            "every allowedCognates entry must state why it is allowed",
+            allowedCognates.values.all { map -> map.values.all { it.isNotBlank() } },
+        )
 
         localeDirs.forEach { dirName ->
             val target = strings(dirName)
@@ -155,7 +240,10 @@ class LocaleParityTest {
     ) {
         if (targetValue != englishValue) return
         val allowlistKey = key.removePrefix("plural ").substringBefore('/')
-        val reason = allowedUntranslated[allowlistKey]
+        val tag = localeTag(dirName)
+        val reason =
+            allowedUntranslated[allowlistKey]
+                ?: allowedCognates[tag]?.get(allowlistKey)
         assertTrue(
             "$dirName/$key is byte-identical to the English value \"$englishValue\" " +
                 "(untranslated copy). Translate it, or add \"$allowlistKey\" to allowedUntranslated " +

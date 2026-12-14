@@ -24,3 +24,7 @@ logs/
 
 # Local git worktrees (never committed)
 worktrees/
+
+# Translation checkpoints (disposable) and backups
+.translations-state/
+*.bak.*

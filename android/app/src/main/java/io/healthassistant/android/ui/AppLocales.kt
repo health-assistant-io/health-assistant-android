@@ -35,5 +35,15 @@ object AppLocales {
                 resourceDir = "values-el",
                 labelRes = R.string.language_greek,
             ),
+            AppLocale(
+                tag = "de",
+                resourceDir = "values-de",
+                labelRes = R.string.language_german,
+            ),
+            AppLocale(
+                tag = "fr",
+                resourceDir = "values-fr",
+                labelRes = R.string.language_french,
+            ),
         )
 }
