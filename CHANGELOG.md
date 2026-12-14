@@ -6,6 +6,21 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.6.0] - 2026-12-14
+
+### Added
+
+- **Server notifications arrive in the app's language.** A push was posted from
+  the server's fixed English template while the notification channel beside it
+  was already translated — so a Greek or German phone showed a localized channel
+  around an English sentence. The app now composes the copy from the
+  notification kind it already receives (the templates carry no personal data)
+  in all six locales, using the app's own language rather than the phone's. A
+  kind this version does not know still shows the server's text, so a newer
+  server never loses a notification.
+
+`versionCode` 22.
+
 ## [v1.5.1] - 2026-12-14
 
 ### Fixed
