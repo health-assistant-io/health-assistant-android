@@ -6,6 +6,29 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.5.0] - 2026-12-14
+
+### Added
+
+- **Six languages, the same set as the web app.** German (Deutsch), French
+  (Français), Spanish (Español) and Simplified Chinese (简体中文) join English
+  and Greek. The language menu in Profile lists all six with their native names;
+  Android 13+'s per-app language switch shows them too. Translations are
+  produced and gated by the family translations tool (`format = "android"`),
+  with formal address throughout (Sie / vous / usted / 您).
+- Record content — biomarker names, examination text, notes — is shown as
+  stored, not translated, matching the web app.
+
+### Fixed
+
+- **Dates and month names follow the app's language.** Charts, timelines and
+  the summary date formatters used the phone's system locale, so a German app
+  on an English phone rendered English month names (and vice versa below Android
+  13). They now read the app's locale, and a source-scan test forbids a new
+  `Locale.getDefault()` in the UI.
+
+`versionCode` 20.
+
 ## [v1.4.1] - 2026-12-14
 
 ### Fixed
