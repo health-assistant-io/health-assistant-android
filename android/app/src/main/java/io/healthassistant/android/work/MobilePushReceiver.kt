@@ -2,11 +2,14 @@ package io.healthassistant.android.work
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.os.LocaleListCompat
 import io.healthassistant.android.data.AccessRevocationController
 import io.healthassistant.android.data.AccessRevokedPush
 import io.healthassistant.android.data.ConnectionNotificationLedger
@@ -15,6 +18,7 @@ import io.healthassistant.android.data.MedicationReminderRepository
 import io.healthassistant.android.data.PushDeviceStore
 import io.healthassistant.android.notifications.NotificationCategory
 import io.healthassistant.android.notifications.NotificationChannels
+import io.healthassistant.android.notifications.PushCopies
 import io.healthassistant.bridge.BridgeClient
 import io.healthassistant.bridge.BridgeException
 import io.healthassistant.shared.bridge.BridgeClients
@@ -240,9 +244,16 @@ object PushNotifications {
                 Log.w("HAMobilePush", "push payload not JSON, ignoring")
                 return
             }
-        val title = envelope.optString("title").ifBlank { "Health Assistant" }
-        val body = envelope.optString("body")
-        val spec = NotificationChannels.forServerType(envelope.optString("type"))
+        val type = envelope.optString("type")
+        val serverTitle = envelope.optString("title").ifBlank { "Health Assistant" }
+        val serverBody = envelope.optString("body")
+        // Render in the app's own language when this kind is known; the server's
+        // fixed template stays the fallback so a newer server never loses a push.
+        val localized = localizedContext(context)
+        val copy = PushCopies.forType(type)
+        val title = copy?.let { localized.getString(it.title) } ?: serverTitle
+        val body = copy?.let { localized.getString(it.body) } ?: serverBody
+        val spec = NotificationChannels.forServerType(type)
         val id = NOTIF_ID + (title.hashCode() and 0x3ff)
         val notif =
             NotificationCompat
@@ -264,5 +275,23 @@ object PushNotifications {
                 ).build()
         runCatching { NotificationManagerCompat.from(context).notify(id, notif) }
         ConnectionNotificationLedger.recordForActive(context, id)
+    }
+
+    /**
+     * The app's own locale, or the system one when no per-app language is set.
+     *
+     * `AppCompatDelegate` swaps resources per activity on API < 33, so a
+     * receiver's `context.resources` can still be the system locale there; the
+     * per-app choice lives in `AppCompatDelegate.getApplicationLocales()`, which
+     * is what the language screen writes.
+     */
+    internal fun localizedContext(
+        context: Context,
+        locales: LocaleListCompat = AppCompatDelegate.getApplicationLocales(),
+    ): Context {
+        if (locales.isEmpty) return context
+        val configuration = Configuration(context.resources.configuration)
+        configuration.setLocales(android.os.LocaleList.forLanguageTags(locales.toLanguageTags()))
+        return context.createConfigurationContext(configuration)
     }
 }
