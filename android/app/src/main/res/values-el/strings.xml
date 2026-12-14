@@ -1052,7 +1052,7 @@
     <string name="summary_loading">Δημιουργία της σύνοψής σας…</string>
     <string name="summary_error">Δεν δημιουργήθηκε η σύνοψη.</string>
     <string name="summary_error_code">Κωδικός σφάλματος: %1$s</string>
-    <string name="summary_not_permitted">Αυτή η σύνδεση δεν μπορεί να δημιουργήσει συνόψεις επισκέψεων.</string>
+    <string name="summary_not_permitted">Ο διαμοιρασμός δεν επιτρέπεται για αυτή τη σύνδεση. Μόνο ο λογαριασμός του ίδιου του ασθενούς μπορεί να μοιραστεί το αρχείο του, και η σύνδεση χρειάζεται δικαίωμα διαμοιρασμού στον διακομιστή.</string>
     <string name="summary_disabled">Οι συνόψεις επισκέψεων είναι απενεργοποιημένες σε αυτόν τον διακομιστή.</string>
     <string name="summary_offline_title">Είστε εκτός σύνδεσης</string>
     <string name="summary_offline_body">Δημιουργήθηκε σε αυτή τη συσκευή από δεδομένα που αποθηκεύτηκαν %1$s. Μπορεί να είναι ελλιπής.</string>
