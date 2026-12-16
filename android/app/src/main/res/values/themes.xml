@@ -18,7 +18,8 @@
 
     <!-- R8: branded launch (androidx.core:core-splashscreen). The app theme is
          the post-splash theme; the launch screen shows the approved cream
-         brand background + Health Assistant mark before Compose mounts. -->
+         brand background + Health Assistant matte mark bitmap before Compose
+         mounts. -->
     <style name="Theme.HealthAssistant.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/ha_splash_bg</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
