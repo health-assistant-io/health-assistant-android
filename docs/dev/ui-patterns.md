@@ -248,6 +248,41 @@ transitions):
   pieces. The font-scale gate (2.0× layout test) covers the biomarker
   detail screen and Home; the on-device TalkBack walkthrough is centralized.
 
+## 10. Brand assets
+
+The approved Health Assistant brand kit (2026-12-16) matte PNG renders are
+vendored under `assets/brand/` as exact copies: `health-512.png`,
+`mono-on-light.png` and `mono-on-dark.png`. The app uses approved 3D matte PNG
+renders only — no SVG logo sources or vector logo path artwork are vendored
+or exposed in Android resources. Do not hand-edit generated Android resources;
+change the approved PNG sources or the generator and rerun both commands.
+
+`scripts/gen-brand-android.py` (Python 3 + Pillow, installed as `python3-pil`
+on dev machines) is the single reproducible generator; `--check` validates
+source/output SHA-256 hashes, image dimensions/masks/placement and XML
+invariants (including no SVG files and no vector path artwork in drawables).
+
+| Android resource | Source / derivation |
+|---|---|
+| `drawable-nodpi/ha_brand_icon.png` | 384×384 RGBA LANCZOS resize of the approved matte `health-512.png` (Home header + Profile About) |
+| `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher{,_round}.webp` | 48/72/96/144/192 px lossless WebP from the approved matte `health-512.png` (68 % mark) on approved cream `#fff0ce`; rounded-square / circle masks with transparent corners |
+| `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher_foreground.png` | 108/162/216/324/432 px transparent RGBA from the approved matte render, centered at 68 dp in the 108 dp adaptive safe zone |
+| `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher_monochrome.png` | Same sizes/placement, pure-white alpha mask derived from approved `mono-on-light.png` |
+| `drawable/ic_launcher_background.xml` | Simple `<shape>` solid approved cream `#fff0ce` adaptive background (no path data) |
+| `drawable-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_splash.png` | 96/144/192/288/384 px transparent RGBA of the approved matte render at 72 dp in a 96 dp splash canvas (xxxhdpi 384×384) |
+| `values/colors.xml` + `values/themes.xml` | `ha_splash_bg` / launch background approved cream `#fff0ce`; `windowSplashScreenAnimatedIcon` resolves `@drawable/ic_splash` |
+
+`mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml` reference
+`@drawable/ic_launcher_background`, `@mipmap/ic_launcher_foreground` and
+`@mipmap/ic_launcher_monochrome` (bitmap mipmaps). The README top logo path
+(`mipmap-xxxhdpi/ic_launcher.webp`) stays valid, and the hub/ecosystem logo
+links use the site's single PNG images (`?v=4`).
+
+```bash
+python3 scripts/gen-brand-android.py          # regenerate resources
+python3 scripts/gen-brand-android.py --check  # hashes + dimensions + XML invariants
+```
+
 ## See also
 
 - [development.md](./development.md) — dev setup, adding features, commit conventions.

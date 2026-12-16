@@ -6,6 +6,17 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Brand kit refresh (matte PNG renders).** The app now uses the approved
+  2026-12-16 Health Assistant brand kit matte PNG renders only: launcher icons
+  (square and round, all densities), adaptive bitmap foreground/monochrome
+  layers, splash bitmap mark and the in-app Home/Profile brand icon were
+  regenerated from `assets/brand/` PNG sources via
+  `scripts/gen-brand-android.py`. SVG logo sources and vector logo path
+  artwork were removed from `assets/brand/` and Android drawables. The README
+  ecosystem/hub logos now use single PNG images (`?v=4`).
+
 ## [v1.6.0] - 2026-12-14
 
 ### Added
