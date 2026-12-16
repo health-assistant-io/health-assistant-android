@@ -248,6 +248,39 @@ transitions):
   pieces. The font-scale gate (2.0× layout test) covers the biomarker
   detail screen and Home; the on-device TalkBack walkthrough is centralized.
 
+## 10. Brand assets
+
+The approved Health Assistant brand kit (2026-12-16) is vendored under
+`assets/brand/` as exact copies: `symbol-flat.svg`, `favicon.svg`,
+`health-512.png`, `mono-on-light.svg` and `mono-on-dark.svg`. Do not hand-edit
+generated Android resources; change the approved sources or the generator and
+rerun both commands.
+
+`scripts/gen-brand-android.py` (Python 3 + Pillow, installed as `python3-pil`
+on dev machines) is the single reproducible generator; `--check` validates
+source/output SHA-256 hashes, image dimensions/masks and XML path/color
+invariants.
+
+| Android resource | Source / derivation |
+|---|---|
+| `drawable-nodpi/ha_brand_icon.png` | 384×384 RGBA LANCZOS resize of `health-512.png` (Home header + Profile About) |
+| `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher{,_round}.webp` | 48/72/96/144/192 px lossless WebP from `health-512.png` (68 % mark) on approved cream `#fff0ce`; rounded-square / circle masks with transparent corners |
+| `drawable/ic_launcher_background.xml` | Solid approved cream `#fff0ce` adaptive background |
+| `drawable/ic_launcher_foreground.xml` | Approved `symbol-flat.svg` paths (blue `#3070c7`, cream `#fff0ce`, navy `#142e50`, pulse gradient `#34d399 → #4fc6ff → #608bff → #a37aff`) scaled to 68 dp in the 108 dp viewport |
+| `drawable/ic_launcher_monochrome.xml` | Approved mono mark (`mono-on-light.svg`) as one white `#FFFFFFFF` tintable path with nonzero outer/cutout geometry |
+| `drawable/ic_splash.xml` | The same approved mark at 72 dp in a 96 dp viewport |
+| `values/colors.xml` + `values/themes.xml` | `ha_splash_bg` / launch background switched to approved cream `#fff0ce` |
+
+`mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml` keep referencing
+the same three drawable names. `favicon.svg` is the 32×32 small-size reference;
+the launcher/splash vectors use `symbol-flat.svg` for clean scaling. The README
+top logo path (`mipmap-xxxhdpi/ic_launcher.webp`) stays valid.
+
+```bash
+python3 scripts/gen-brand-android.py          # regenerate resources
+python3 scripts/gen-brand-android.py --check  # hashes + dimensions + XML invariants
+```
+
 ## See also
 
 - [development.md](./development.md) — dev setup, adding features, commit conventions.

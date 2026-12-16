@@ -1,17 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Monochrome themed icon: the brand pulse in a single color. -->
-    <path
-        android:pathData="M12,48 L26,48 L36,32 L48,70 L62,24 L72,48 L84,48"
-        android:strokeWidth="6"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M36,32 m-2.5,0 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M48,70 m-2.5,0 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M62,24 m-2.5,0 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0" />
+    <!-- Approved monochrome health mark (assets/brand/mono-on-light.svg),
+         single tintable color, same 68 dp placement as the foreground. -->
+    <group
+        android:pivotX="64"
+        android:pivotY="61"
+        android:scaleX="0.62963"
+        android:scaleY="0.62963"
+        android:translateX="-10"
+        android:translateY="-7">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="nonZero"
+            android:pathData="M12 43V31Q12 17 26 17H66L73 11Q76 8 82 8H100Q116 8 116 25V75H12Z M27 30h74q17 0 17 17v50q0 17 -17 17h-74q-17 0 -17 -17v-50q0 -17 17 -17Z M109 29 L108.94 27.86 L108.76 26.84 L108.46 25.94 L108.04 25.16 L107.5 24.5 L106.84 23.96 L106.06 23.54 L105.16 23.24 L104.14 23.06 L103 23 L25 23 L23.86 23.06 L22.84 23.24 L21.94 23.54 L21.16 23.96 L20.5 24.5 L19.96 25.16 L19.54 25.94 L19.24 26.84 L19.06 27.86 L19 29Z M22 83.17 L43.554 83.17 L47.653 88.316 L48.136 88.798 L48.715 89.158 L49.36 89.378 L50.039 89.447 L50.715 89.361 L51.354 89.124 L51.924 88.749 L52.394 88.255 L52.74 87.668 L52.945 87.018 L58.287 59.451 L63.021 99.353 L63.225 100.139 L63.632 100.842 L64.213 101.41 L64.924 101.801 L65.715 101.986 L66.526 101.953 L67.299 101.704 L67.977 101.257 L68.509 100.644 L68.858 99.911 L74.193 83.17 L79 83.17 L79.239 83.16 L79.477 83.132 L79.712 83.084 L79.942 83.018 L80.167 82.934 L80.383 82.832 L80.591 82.713 L80.789 82.578 L80.976 82.428 L81.149 82.263 L89.775 73.404 L96.654 82.039 L96.831 82.242 L97.025 82.428 L97.236 82.596 L97.46 82.745 L97.698 82.873 L97.945 82.978 L98.201 83.062 L98.464 83.122 L98.731 83.158 L99 83.17 L106 83.17 L106.927 83.023 L107.763 82.597 L108.427 81.933 L108.853 81.097 L109 80.17 L108.853 79.243 L108.427 78.407 L107.763 77.743 L106.927 77.317 L106 77.17 L100.446 77.17 L92.346 67.003 L91.997 66.633 L91.59 66.328 L91.138 66.096 L90.653 65.944 L90.149 65.876 L89.641 65.894 L89.143 65.997 L88.67 66.183 L88.235 66.446 L87.851 66.779 L77.734 77.17 L72 77.17 L71.622 77.194 L71.251 77.265 L70.891 77.383 L70.549 77.544 L70.23 77.748 L69.939 77.99 L69.681 78.267 L69.46 78.574 L69.279 78.907 L69.142 79.259 L67.347 84.891 L61.979 39.647 L61.762 38.828 L61.324 38.103 L60.702 37.529 L59.943 37.152 L59.11 37.002 L58.268 37.091 L57.484 37.411 L56.821 37.938 L56.332 38.629 L56.055 39.429 L48.293 79.488 L47.347 78.301 L47.169 78.098 L46.975 77.912 L46.764 77.744 L46.54 77.595 L46.302 77.467 L46.055 77.362 L45.799 77.278 L45.536 77.218 L45.269 77.182 L45 77.17 L22 77.17 L21.073 77.317 L20.237 77.743 L19.573 78.407 L19.147 79.243 L19 80.17 L19.147 81.097 L19.573 81.933 L20.237 82.597 L21.073 83.023Z" />
+    </group>
 </vector>

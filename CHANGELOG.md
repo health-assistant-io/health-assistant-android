@@ -6,6 +6,15 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Brand kit refresh.** The app now uses the approved 2026-12-16 Health
+  Assistant brand kit: launcher icons (square and round, all densities), the
+  adaptive foreground/background, themed monochrome icon, splash mark and the
+  in-app Home/Profile brand icon were regenerated from vendored sources under
+  `assets/brand/` via `scripts/gen-brand-android.py`. The README hub logos now
+  point at the refreshed assets (`?v=3`).
+
 ## [v1.6.0] - 2026-12-14
 
 ### Added
