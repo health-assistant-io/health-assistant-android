@@ -715,6 +715,7 @@ fun AppRoot(
                         } else {
                             null
                         },
+                    onOpenDevices = { navController.navigate(HARoutes.DEVICES) },
                     onOpenAccessibility = if (!simpleMode) ({ navController.navigate(HARoutes.ACCESSIBILITY) }) else null,
                     onOpenPrivacy = { navController.navigate(HARoutes.PRIVACY) },
                     onOpenAbout = { navController.navigate(HARoutes.ABOUT) },
@@ -998,6 +999,12 @@ fun AppRoot(
             }
             composable(HARoutes.PRIVACY) {
                 PrivacyRoute(onBack = { navController.popBackStack() })
+            }
+            composable(HARoutes.DEVICES) {
+                DeviceCatalogRoute(
+                    credential = activeCred,
+                    onBack = { navController.popBackStack() },
+                )
             }
             composable(HARoutes.ABOUT) {
                 AboutRoute(onBack = { navController.popBackStack() })

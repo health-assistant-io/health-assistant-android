@@ -7,14 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BundledDeviceCatalogTest {
-
     @Test
-    fun `bundled catalog parses all 32 devices and covers all 6 categories`() {
+    fun `bundled catalog parses the curated catalog and covers all 6 categories`() {
         val catalog = parseDeviceCatalog(defaultDeviceCatalogJson)
-        assertEquals(1, catalog.schemaVersion)
-        assertEquals("2026-12-19", catalog.updated)
-        assertEquals(32, catalog.devices.size)
-        assertEquals(32, catalog.devices.map { it.id }.toSet().size)
+        assertEquals(DEVICE_CATALOG_SCHEMA_VERSION, catalog.schemaVersion)
+        assertTrue(catalog.updated.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$")))
+        assertTrue(catalog.devices.size >= 28)
+        assertEquals(catalog.devices.size, catalog.devices.map { it.id }.toSet().size)
+        assertTrue(catalog.devices.map { it.id }.toSet().containsAll(REQUIRED_DEVICE_IDS))
         DeviceCategory.entries.forEach { category ->
             assertTrue("category ${category.wire} is empty", catalog.forCategory(category).isNotEmpty())
         }
@@ -27,7 +27,7 @@ class BundledDeviceCatalogTest {
     @Test
     fun `default accessor exposes the same bundled catalog`() {
         val catalog = defaultDeviceCatalog()
-        assertEquals(32, catalog.devices.size)
+        assertEquals(catalog.devices.size, BundledDeviceCatalog.catalog.devices.size)
         assertEquals(catalog, BundledDeviceCatalog.catalog)
         assertEquals(defaultDeviceCatalogJson, BundledDeviceCatalog.json)
     }
@@ -46,5 +46,43 @@ class BundledDeviceCatalogTest {
             DeviceRouteStatus.PLANNED,
             g7.route(DevicePlatform.ANDROID, DeviceRouteKind.CLOUD)?.status,
         )
+    }
+
+    private companion object {
+        val REQUIRED_DEVICE_IDS =
+            setOf(
+                "apple-watch",
+                "galaxy-watch",
+                "garmin-watch",
+                "pixel-watch",
+                "fitbit-tracker",
+                "huawei-watch",
+                "huawei-band",
+                "xiaomi-smart-band",
+                "amazfit-band",
+                "oura-ring",
+                "whoop-strap",
+                "ultrahuman-ring",
+                "polar-watch",
+                "withings-scanwatch",
+                "withings-bpm-connect",
+                "withings-bpm-core",
+                "withings-body-plus",
+                "withings-body-comp",
+                "omron-evolv",
+                "omron-m7",
+                "dexcom-g6",
+                "dexcom-g7",
+                "dexcom-one",
+                "freestyle-libre-2",
+                "freestyle-libre-3",
+                "renpho-scale",
+                "eufy-scale",
+                "tanita-scale",
+                "masimo-mightysat",
+                "wellue-o2ring",
+                "withings-thermo",
+                "withings-beamo",
+            )
     }
 }

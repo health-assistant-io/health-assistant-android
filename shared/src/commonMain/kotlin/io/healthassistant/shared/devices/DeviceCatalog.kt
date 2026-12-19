@@ -1,5 +1,8 @@
 package io.healthassistant.shared.devices
 
+/** The device catalog schema version this build understands (higher versions parse best-effort). */
+const val DEVICE_CATALOG_SCHEMA_VERSION: Int = 1
+
 /** Device categories declared by the core device catalog (schemaVersion 1). */
 enum class DeviceCategory(val wire: String) {
     WEARABLES("wearables"),

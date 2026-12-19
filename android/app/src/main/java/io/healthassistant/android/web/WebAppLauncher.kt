@@ -28,6 +28,22 @@ fun webAppUrl(
  * from the unsigned `/status` probe, so a mismatched or cleartext origin is
  * refused instead of opening a phishing host.
  */
+const val INTEGRATIONS_WEB_PATH: String = "settings/integrations"
+
+/**
+ * The configured connection's Integrations page, derived only from stored
+ * credential origins — never from catalog text. Returns null when no
+ * connection is configured.
+ */
+fun integrationsWebUrl(
+    frontendOrigin: String?,
+    connectionBaseUrl: String?,
+): String? =
+    webAppUrl(
+        frontendOrigin?.takeIf { it.isNotBlank() } ?: connectionBaseUrl,
+        INTEGRATIONS_WEB_PATH,
+    )
+
 fun trustedWebAppUrl(
     frontendOrigin: String?,
     connectionBaseUrl: String?,

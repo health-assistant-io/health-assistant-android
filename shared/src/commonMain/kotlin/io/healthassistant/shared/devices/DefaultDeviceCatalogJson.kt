@@ -232,7 +232,7 @@ val defaultDeviceCatalogJson: String =
       },
       "id": "withings-scanwatch",
       "model": "Withings ScanWatch",
-      "notes": "Withings cloud connector is supported for mapped measure categories (heart rate, SpO2, temperature, weight, blood pressure); sleep and activity series are not wired yet. Health Connect relay via the Withings app.",
+      "notes": "Withings cloud connector maps measures (heart rate, SpO2, temperature, weight, blood pressure), sleep summaries/stages and daily activity. Health Connect relay via the Withings app.",
       "routes": [
         {
           "integrationId": "withings",

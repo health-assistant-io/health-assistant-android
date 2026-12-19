@@ -55,6 +55,7 @@ app/android/app/  (Jetpack Compose, io.healthassistant.android)
 │                         PullSyncRepository (Phase G — /changes cursor + lastPullEpochMs signal),
 │                         MedicationReminderRepository (W2.1 — master toggle + offline schedule cache)
 ├── source/               HealthConnectSource (36 HC types) + SourceRegistry├── settings/             SyncSettings + DataStore + SyncSettingsScreen + HealthConnectPermissions
+├── devices/              Device catalog link allowlist + filters, DeviceHealthSource + Android Health Connect contributor adapter (W6)
 ├── monitoring/           SyncMonitorRepository + SyncScreen + DataQualityScreen (W1.5)
 ├── work/                 SyncWorker (push: HC → bridge) + PullSyncWorker (Phase G pull: /changes)
 │                         + MedicationReminderWorker (W2.1 — one time-bound dose tick per
@@ -93,6 +94,7 @@ app/android/app/  (Jetpack Compose, io.healthassistant.android)
 │   ├── AppLockRoute/Screen                        BiometricPrompt + 4-digit PIN pad
 │   ├── AppLockSection                             Profile › Privacy app-lock toggle + PIN setup
 │   ├── ProfileRoute/Screen                        Connection + sync settings + a11y + app-lock + about
+│   ├── DeviceCatalogRoute/Screen/ViewModel        Profile › Devices & apps: HC connected apps + supported device catalog (W6)
 │   ├── OnboardingScreen                           QR + paste-code + manual
 │   └── navigation/                                HATab (5 tabs) + HARoutes (detail routes)
 └── web/                  WebAppLauncher (Custom Tabs hand-off to the PWA — web dashboard, full record, write-card approval)

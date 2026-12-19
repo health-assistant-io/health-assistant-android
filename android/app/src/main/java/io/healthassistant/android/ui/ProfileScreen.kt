@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
@@ -84,6 +85,7 @@ fun ProfileScreen(
     onOpenDataStorage: (() -> Unit)?,
     onOpenAlerts: (() -> Unit)? = null,
     onOpenServerNotifications: (() -> Unit)?,
+    onOpenDevices: (() -> Unit)? = null,
     onOpenAccessibility: (() -> Unit)?,
     onOpenPrivacy: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -143,6 +145,14 @@ fun ProfileScreen(
         Spacer(Modifier.height(16.dp))
 
         SettingsSection {
+            onOpenDevices?.let {
+                SettingsRow(
+                    icon = Icons.Outlined.Devices,
+                    title = stringResource(R.string.devices_title),
+                    subtitle = stringResource(R.string.devices_profile_subtitle),
+                    onClick = it,
+                )
+            }
             onOpenSync?.let {
                 SettingsRow(
                     icon = Icons.Outlined.Sync,

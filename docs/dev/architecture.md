@@ -101,15 +101,34 @@ core checkout.
 | `HAApplication` | Koin startup, periodic `SyncWorker`, 7 notification channels, `AppLockManager` init |
 | `MainActivity` | `FragmentActivity` (for BiometricPrompt), AppLock gate (`isLocked` StateFlow), `ProcessLifecycleOwner` observer for the 60s grace window |
 | `data/` | `CredentialStore` (EncryptedSharedPreferences), `RoomOutboxStore` (Phase C, encrypted Room — replaces the plaintext `SqliteOutboxStore`), `ConnectionRepository`, `DocumentOpener` (FileProvider + remembered viewer), `AppLockManager` (biometric + PIN + SHA-256 hashed PIN in EncryptedSharedPreferences), `DatabaseKeyProvider`/`DatabaseMigrator` (Phase C SQLCipher key + one-shot migration), `cache/` (Room DB + DAO) |
-| `source/` | `HealthConnectSource` (36 HC record types → `RawSample`), `SourceRegistry` |
+| `source/` | `HealthConnectSource` (36 HC record types → `RawSample`), `SourceRegistry`, bounded 30-day contributor scan (`HcContributorScan`) for Connected apps |
 | `settings/` | `SyncSettings` + DataStore, `SyncSettingsScreen`, `HealthConnectPermissions`, `UiPreferences` (a11y) |
+| `devices/` | Device catalog link allowlist + filter helpers (`DeviceCatalogLinks`, `DeviceCatalogActions`), `DeviceHealthSource` / `DefaultDeviceCatalogSource`, and `AndroidDeviceHealthSource` (Health Connect grants + contributor scan, PackageManager label/icon with package fallback) — W6 |
 | `alerts/` | `AlertRulesRepository` (DataStore-backed rules), `AlertEngine` (cache subscription + `onSyncedItems` evaluation, pure Kotlin), `AlertEngineHost` (per-active-connection engine lifecycle), `AlertNotifications` + `AndroidAlertNotifier` + `AlertPhrases` (`ha_alert` channel, plain-language breach text) — M5 |
 | `monitoring/` | `SyncMonitorRepository` (StateFlow), `SyncScreen` (plain-language) |
 | `work/` | `SyncWorker` (read-then-drain loop, chained passes, live progress), `SyncScheduler`, `SyncNotifications` |
 | `ui/` | AppRoot (NavHost + 5-tab bottom bar), all screens/routes/ViewModels (see §5), `theme/`, `components/`, `navigation/` |
 | `chat/` | Native streaming AI chat (W2.5): `ChatRoute`/`ChatScreen`/`ChatViewModel`, `VoiceRecorder`; read-only `ask_user` cards resolve over the bridge, write cards are previews with a web hand-off |
 | `widget/` | M4 Glance home-screen widgets — Latest vitals (2x2), Single metric ring (2x1) + its configuration activity, Live heart rate (4x2, canvas sparkline); `WidgetDataRepository` (cache-only reads of the ACTIVE connection), `WidgetStateMapper` (pure JVM-tested cache→UI mapping), `WidgetRefresher` (30-min periodic, 1/min-capped re-render), token-mapped `WidgetTheme` |
-| `web/` | `WebAppLauncher` + `webAppUrl` (Custom Tabs hand-off to the PWA — web dashboard, full record, write-card approval) |
+| `web/` | `WebAppLauncher` + `webAppUrl` (Custom Tabs hand-off to the PWA — web dashboard, full record, write-card approval), `integrationsWebUrl` (the configured connection origin's Integrations page) |
+
+**Devices & apps (W6).** `Profile › Devices & apps` (`HARoutes.DEVICES` →
+`DeviceCatalogRoute` / `DeviceCatalogScreen` / `DeviceCatalogViewModel`) shows
+the Health Connect connected apps and the bundled device catalog. Connected
+apps come from a bounded 30-day, one-page-per-type scan of
+`CONTRIBUTOR_RECORD_TYPES` via `HealthConnectSource` (origin package → record
+types + last data; app label/icon via `PackageManager` with a package-name
+fallback), plus a permission summary (granted/declared record-type permissions,
+history and background-read status) and a review action that launches the
+existing Health Connect permission flow. The catalog is `defaultDeviceCatalog()`
+grouped by category with search/filter and expandable Android details:
+`health_connect` steps, `cloud` status with a "Connect on your server" action
+that opens only the stored credential origin's `settings/integrations` page
+(explained when no connection), `gadgetbridge` guidance, and companion-app
+store links opened only for an allowlisted https store host matching the
+declared Play package (other links render as copyable text). iOS-only devices
+are omitted; the copy states permissions are granted per record type globally,
+not per app. Bridge refresh of the catalog is a later workstream.
 
 ## 4. The offline sync engine
 

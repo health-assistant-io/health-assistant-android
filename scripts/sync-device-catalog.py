@@ -141,8 +141,15 @@ def normalize(document: object) -> str:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="fail when the bundled asset is stale")
-    parser.add_argument("--source", help="explicit path to core devices.json")
-    parser.add_argument("--core-dir", help="core repo root (default: $HA_CORE_DIR or ../core)")
+    parser.add_argument("--source", help="explicit path to core devices.json (relative to cwd)")
+    parser.add_argument(
+        "--core-dir",
+        help=(
+            "core repo root; a relative path resolves against the app repo root, "
+            "and the default is $HA_CORE_DIR or ../core (so sibling checkout ../core "
+            "works from the repo root)"
+        ),
+    )
     args = parser.parse_args(argv)
 
     source = resolve_source(args)

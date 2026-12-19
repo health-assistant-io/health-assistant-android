@@ -43,6 +43,20 @@ class WebAppLauncherTest {
     }
 
     @Test
+    fun integrations_url_is_derived_from_credential_origins_and_the_configured_path() {
+        assertEquals(
+            "https://health.example/settings/integrations",
+            integrationsWebUrl("https://health.example/", "https://api.health.example"),
+        )
+        assertEquals(
+            "http://10.0.0.2:8000/settings/integrations",
+            integrationsWebUrl(null, "http://10.0.0.2:8000"),
+        )
+        assertNull(integrationsWebUrl(null, null))
+        assertNull(integrationsWebUrl("healthassistant://connect", null))
+    }
+
+    @Test
     fun trusted_requires_https_and_the_configured_host() {
         assertEquals(
             "https://api.example.com/admin/tenant/access",

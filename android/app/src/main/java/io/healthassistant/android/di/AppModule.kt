@@ -27,6 +27,10 @@ import io.healthassistant.android.data.StartupTrace
 import io.healthassistant.android.data.cache.CacheMigrations
 import io.healthassistant.android.data.cache.FileDocumentByteStore
 import io.healthassistant.android.data.cache.ObservationDatabase
+import io.healthassistant.android.devices.AndroidDeviceHealthSource
+import io.healthassistant.android.devices.DefaultDeviceCatalogSource
+import io.healthassistant.android.devices.DeviceCatalogSource
+import io.healthassistant.android.devices.DeviceHealthSource
 import io.healthassistant.android.monitoring.SourceDescriptor
 import io.healthassistant.android.monitoring.SyncMonitorRepository
 import io.healthassistant.android.settings.DashboardPrefsRepository
@@ -176,6 +180,8 @@ val appModule: Module =
         // Manual Entry (shared stub) register identically; the monitoring
         // dashboard + the SyncWorker discover them via the registry.
         single { HealthConnectSource(get()) }
+        single<DeviceCatalogSource> { DefaultDeviceCatalogSource }
+        single<DeviceHealthSource> { AndroidDeviceHealthSource(get(), get()) }
         single { ManualEntrySource() }
         single { SourceRegistry(listOf(get<HealthConnectSource>(), get<ManualEntrySource>())) }
         single {

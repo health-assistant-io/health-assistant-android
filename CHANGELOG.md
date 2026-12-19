@@ -8,11 +8,23 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ### Added
 
+- **Devices & apps.** Profile now has a **Devices & apps** page. It lists apps
+  that wrote to Health Connect recently (app name and icon with a package-name
+  fallback, record types, last data, and a permission summary that makes clear
+  permissions are granted per record type for the whole app, with a review
+  action), and the supported device catalog grouped by category with search,
+  filter and expandable Android setup details — Health Connect steps, companion
+  app store links (opened only for an allowlisted store host and the declared
+  package; otherwise shown as copyable text), a cloud "Connect on your server"
+  hand-off to the configured server's integrations page, and Gadgetbridge
+  guidance. iOS-only devices are omitted; no vendor logos are shipped. The
+  bundled catalog is offline (bridge refresh is a follow-up).
 - **Device catalog data layer.** The shared core now carries the official vendor
   device catalog (`schemaVersion` 1) as a bundled JSON snapshot generated from
   core `devices.json` (`scripts/sync-device-catalog.py`, with a `--check` drift
   gate) and parses it defensively, so the app keeps working against a newer
-  catalog with unknown fields or enum values. No screen uses it yet.
+  catalog with unknown fields or enum values. The Devices & apps screen renders
+  it.
 
 ## [v1.6.1] - 2026-12-19
 
