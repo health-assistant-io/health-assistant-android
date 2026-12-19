@@ -1,19 +1,34 @@
 # Project Status — Health Assistant Android app
 
-## Current phase: v1.3.0 — shipped (2026-12-13)
+## Current phase: v1.6.1 — shipped (2026-12-19)
 
 The offline-first companion app covers every clinical domain with native reads,
-charts, widgets, local alerts, Simple/Advanced modes and full offline operation,
-and adds the records and care features of the 1.3 line: documents, examinations,
+charts, widgets, local alerts, Simple/Advanced modes and full offline operation.
+The 1.3 line added the records and care features: documents, examinations,
 search, timeline and grants, a deterministic visit summary with frozen share
 links, the dose ledger with escalation and a weekly digest, and a startup that
 renders from the cache before the sync instead of waiting for the network.
 
-The 1.3 line was validated end to end on a real POCO X3 against a live backend;
-the emulator tiers prove install, cold start and 16 KB page-size compatibility
-only. The 24 h soak and the TalkBack walkthrough were not completed and are
-recorded as cut in the W4 plan. Next candidates live in the "Open items" table
-below.
+Since then:
+
+- **v1.4** — a homelab server can connect over HTTP to a private, link-local,
+  `.local` or loopback host after one explicit warning; HTTPS stays the default
+  and a public address over `http://` is never connectable. Profile → Connection
+  shows *Unencrypted (HTTP)* while such a connection is active.
+- **v1.5** — the same six UI languages as the core app (`en, el, de, fr, es,
+  zh-Hans`), produced and gated by the family translations tool
+  (`format = "android"`), with dates and numbers following the app locale.
+- **v1.6** — server notifications are rendered in the app's own language from
+  the notification type (the server's push template stays the fallback for a
+  kind this version does not know); text at 200 % never splits mid-word.
+- **v1.6.1** — localised F-Droid listings for all six languages; no app code
+  change.
+
+The 1.3–1.6 lines were validated on a real POCO X3 against a live backend, and
+the published APK on an API 37 / 16 KB emulator (install, launch, routes,
+FLAG_SECURE). The 24 h soak and the TalkBack walkthrough were not completed and
+are recorded as cut in the W4 plan. Next candidates live in the "Open items"
+table below.
 
 ## Module status
 
@@ -48,7 +63,7 @@ Kept in the root [CHANGELOG.md](../CHANGELOG.md) (Keep-a-Changelog format;
 | UI languages | ✅ six locales since v1.5.0 — `en, el, de, fr, es, zh-Hans` (same as core), produced and gated by the family translations tool (`format = "android"`); `LocaleParityTest` checks keys, placeholders, CLDR plural categories and untranslated copy; dates follow the app locale (`UiLocaleGuardTest`) |
 | M3 leftovers (live HR tile on Home, today-vs-typical) | deferred | Superseded by the Home merge; revisit with user feedback |
 | M7 LTTB downsampling | deferred | Only if 1-year ranges feel slow (pinch-zoom windowing covers most cases) |
-| Remote, CI, signing + published APK artifacts | ✅ landed 2026-10-09 — public repo, `ci.yml`/`release.yml`/`gitleaks.yml`, release keystore (+ secrets), v1.2.0 then v1.3.0 published with a signed APK |
+| Remote, CI, signing + published APK artifacts | ✅ landed 2026-10-09 — public repo, `ci.yml`/`release.yml`/`gitleaks.yml`, release keystore (+ secrets); releases through v1.6.1 published with a signed APK; F-Droid listing metadata in six locales validated by `scripts/check-fdroid-metadata.py` |
 | Health Connect `connect-client` alpha bump | parked | Deliberate on-device-verified upgrade (new SDK-status constants broke lint in the grouped ride-along); Dependabot now excludes it |
 | Vico 2 → 3 major | parked (PR #9 open) | Chart-API rewrite on a core surface — dedicated change with on-device verification |
 | R7 roadmap (calendar view, AI bridging, analytics, anatomy explorer) | backlog | Calendar feasible app-side; the rest need `core/` work |
