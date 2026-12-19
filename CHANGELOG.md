@@ -6,6 +6,17 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+## [v1.6.1] - 2026-12-19
+
+### Changed
+
+- **Store listing in all six app languages.** The F-Droid metadata now has
+  `el-GR`, `de-DE`, `fr-FR`, `es-ES` and `zh-CN` descriptions and changelogs
+  beside `en-US`, with the same structure and disclaimer. No app code changed.
+- `docs/STATUS.md` brought up to the 1.6 line.
+
+`versionCode` 23.
+
 ### Changed
 
 - **Brand kit refresh (matte PNG renders).** The app now uses the approved

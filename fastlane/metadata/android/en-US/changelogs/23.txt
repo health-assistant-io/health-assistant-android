@@ -1,0 +1,1 @@
+Localised store listing in all six app languages. No app changes in this release.
