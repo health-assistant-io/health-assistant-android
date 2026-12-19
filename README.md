@@ -1,280 +1,181 @@
+<!-- NEURONECTION:HEADER:START -->
 <div align="center">
 
-<img src="android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp" width="120" height="120" alt="Health Assistant logo">
+<img src="android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp" alt="Health Assistant for Android logo" width="96">
 
-# Health Assistant — Android
-### Self-hosted, privacy-first health records — on Android
+# Health Assistant for Android
 
-[![Release](https://img.shields.io/github/v/release/health-assistant-io/health-assistant-android?include_prereleases)](https://github.com/health-assistant-io/health-assistant-android/releases)
-[![Status](https://img.shields.io/badge/status-beta-yellow.svg)](docs/STATUS.md)
-[![License](https://img.shields.io/badge/license-Apache%202.0-green.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Android%209%2B-lightgrey.svg)](#quick-start)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7F52FF?style=flat&logo=kotlin)](https://kotlinlang.org/)
+Pair your Android device with your self-hosted Health Assistant server.
 
-  <p>
-    <small>Part of</small><br>
-    <img src="https://neuronection.com/logos/neuronection.png?v=4" height="30" alt="">&nbsp;&nbsp;&nbsp;<img src="https://neuronection.com/logos/neuronection-wordmark.png?v=4" height="30" alt="Neuronection — one ecosystem, four guides">
-  </p>
+[![Release](https://img.shields.io/github/v/release/health-assistant-io/health-assistant-android)](https://github.com/health-assistant-io/health-assistant-android/releases) [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE) [![Status: beta](https://img.shields.io/badge/status-beta-yellow.svg)](#scope--limitations) [![Platforms: Android](https://img.shields.io/badge/platform-Android-lightgrey.svg)](#quick-start)
 
-**Website**: [health-assistant.io](https://health-assistant.io) · **Repository**: [health-assistant-io/health-assistant-android](https://github.com/health-assistant-io/health-assistant-android)
+**[Get the APK](#android) · [Documentation](#documentation)**
+
+Part of the <a href="https://neuronection.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/neuronection-dark.png?v=4"><img src="https://neuronection.com/logos/neuronection.png?v=4" height="22" align="middle" alt=""></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/neuronection-wordmark-dark.png?v=4"><img src="https://neuronection.com/logos/neuronection-wordmark.png?v=4" height="14" align="middle" alt="Neuronection"></picture></a> family
 
 </div>
-
-> Your readings live on your phone and your own server — nothing passes
-> through any third-party cloud, and the app never holds your server login.
-
----
-
-## Table of contents
-
-- [What is Health Assistant for Android?](#what-is-health-assistant-for-android)
-- [What's different](#whats-different)
-- [Features](#features)
-- [Private by design](#private-by-design)
-- [Quick start](#quick-start)
-  - [Install from the latest release](#install-from-the-latest-release)
-  - [Run from source (developers)](#run-from-source-developers)
-  - [First steps](#first-steps)
-- [Architecture at a glance](#architecture-at-a-glance)
-- [Documentation](#documentation)
-- [Tech stack](#tech-stack)
-- [Scope & limitations](#scope--limitations)
-- [Status & roadmap](#status--roadmap)
-- [Community & support](#community--support)
-- [Contributing](#contributing)
-- [Security](#security)
-- [License](#license)
-
----
+<!-- NEURONECTION:HEADER:END -->
 
 ## What is Health Assistant for Android?
 
-The offline-first companion app for a self-hosted
-[Health Assistant](https://github.com/health-assistant-io/health-assistant)
-instance: it reads your on-device health data (Android **Health Connect**),
-syncs it to your server through the **bridge** integration, and gives you
-native biomarker charts, records, alerts, and home-screen widgets — no
-browser required.
+**Requires a [self-hosted Health Assistant server](https://github.com/health-assistant-io/health-assistant/blob/main/docs/INSTALL.md).** Review records on your phone, sync selected Health Connect measurements and revisit saved information offline.
 
-Under the hood every screen you've opened once keeps working offline, served
-from an encrypted on-device cache that is scoped per connection. It is
-**beta** software, built for self-hosters first.
-
-## What's different
-
-- **Offline-first, honestly.** Cached screens show their age ("Updated
-  2 min ago", "Showing saved data · offline") instead of pretending to be
-  fresh — and keep working in airplane mode.
-- **One patient-scoped connection, no login.** The app never holds your
-  server credentials; it pairs with one bridge instance via QR, and a leaked
-  pairing affects exactly one patient's bridge paths.
-- **Charts with clinical context.** Reference-range bands, trend deltas,
-  stats over any window, multi-biomarker correlation — native, not a wrapped
-  web page.
-- **Alerts that stay yours.** Threshold rules ("alert me when heart rate is
-  above 120 for 5 minutes") evaluate entirely on-device and notify locally.
-- **Two altitudes, one app.** Simple mode for the essentials with large
-  print; Advanced for everything — switchable instantly, chosen at onboarding.
-
-## Features
-
-- **Home** — latest readings as cards (in-range coloring, trend arrows),
-  today's medications/exams/inbox in one scroll, quiet sync status.
-- **Records** — biomarkers (catalog + charts + wellness overview),
-  examinations with documents (inline image preview, PDF hand-off,
-  re-extract, upload), medications, allergies, vaccines, clinical events,
-  doctors directory.
-- **Biomarker detail** — time-axis chart with reference band, tap-to-inspect
-  markers, pinch-zoom into dense telemetry, Min/Max/Avg/Last stats, Δ vs
-  previous, state-change timelines for categorical data.
-- **Wellness overview** — up to 3 biomarkers normalized onto one timeline to
-  spot correlations.
-- **Local alerts** — plain-language rule builder, on-device evaluation with
-  window + cooldown semantics.
-- **Home-screen widgets** — latest vitals stack, single-metric ring, live
-  heart rate with sparkline.
-- **Inbox & notifications** — full notification bodies, server-side
-  preference/trigger management, medication reminders, UnifiedPush support.
-- **Offline & data** — SQLCipher-encrypted cache per connection, document
-  byte cache with LRU cap, per-domain clear actions.
-- **Simple / Advanced** app-wide modes; app lock (biometric or PIN);
-  English + Greek.
-
-## Private by design
-
-The app talks to exactly one place: **your instance**, over HTTPS with
-per-request HMAC signatures. Health Connect permissions gate what is read;
-the connection credential lives in Keystore-backed encrypted storage; the
-databases are SQLCipher-encrypted with `allowBackup=false`. Rich text
-rendered from the server goes through an allowlist-based native renderer —
-never a WebView. Threshold alerts evaluate on-device. The only other network
-touch is opening the web dashboard in a Chrome Custom Tab when *you* tap
-through.
-
+<!-- NEURONECTION:INSTALLATION:START -->
 ## Quick start
 
-### Install from the latest release
+### Android
 
-Download the APK (Android 9+):
+| Platform | Stable download |
+| --- | --- |
+| Android 9+ | <a href="https://github.com/health-assistant-io/health-assistant-android/releases/latest/download/health-assistant-android-latest.apk" title="Download Android 9+ APK"><img src="https://api.iconify.design/lucide/download.svg?color=%230969da" width="16" height="16" align="middle" alt=""> Download APK</a> |
 
-| File | Link |
-|---|---|
-| `health-assistant-android-latest.apk` | [download](https://github.com/health-assistant-io/health-assistant-android/releases/latest/download/health-assistant-android-latest.apk) |
-
-Sideload it (enable *Install unknown apps* for your browser/file manager),
-then pair with your instance — see [First steps](#first-steps).
-
-### Run from source (developers)
-
-Prerequisites: JDK 25, Android SDK, a checkout of the sibling
-[health-assistant](https://github.com/health-assistant-io/health-assistant)
-repo (the bridge Kotlin SDK builds as a composite).
-
-```bash
-git clone https://github.com/health-assistant-io/health-assistant-android.git
-git clone https://github.com/health-assistant-io/health-assistant.git ../core
-cd health-assistant-android/android
-./gradlew :app:assembleDebug
-./gradlew :app:installDebug
-```
-
-The full gate and workflows: [docs/dev/development.md](docs/dev/development.md).
+[All releases](https://github.com/health-assistant-io/health-assistant-android/releases)
+<!-- NEURONECTION:INSTALLATION:END -->
 
 ### First steps
 
-1. On your instance's web UI, open the bridge integration screen and show
-   the **connect QR**.
-2. In the app: scan the QR (or paste the code, or enter the details).
-3. Pick **Simple** or **Advanced** — switchable later in Profile.
-4. Grant the Health Connect types you want to sync.
+1. Download the APK above. Allow your browser or file manager to install it, then turn that permission off again.
+2. On the server, open the bridge integration for the intended patient and display the **connect QR**.
+3. Scan the code in the app or enter the pairing details manually. Choose **Simple** or **Advanced** mode.
+4. Grant only the Health Connect permissions you want, then check the sync status on **Home**.
 
-## Architecture at a glance
+## Features
 
-```
-Health Connect (36 types) ─┐
-                           ├─▶ sync engine (outbox, HMAC) ─▶ Bridge API ─▶ core/
-Manual entry ──────────────┘        ▲                             (FHIR + telemetry)
-                                    │ /changes pull
-Room caches (SQLCipher, per-connection) ─▶ Compose UI (3 tabs)
-                                    │                    ├─ alerts (on-device)
-Document byte cache (LRU 100 MiB) ──┘                    └─ widgets (Glance)
-```
+| Task | What you can do |
+| --- | --- |
+| [Check your day](docs/user/features.md) | Review recent readings, medications, alerts and sync status. |
+| [Sync measurements](docs/user/getting-started.md) | Choose which Health Connect data types to share with your server. |
+| [Review records](docs/user/features.md) | Check biomarker charts, examinations and saved documents. |
+| [Protect access](docs/user/offline-and-data.md#app-lock) | Set an app lock before sharing your device. |
+| [Work offline](docs/user/offline-and-data.md) | Reopen cached records and queue edits until connectivity returns. |
 
-- **KMP `shared/`** — pure-Kotlin sync core, mappers, repositories (JVM-tested).
-- **`:app`** — Jetpack Compose, ViewModels, Room, WorkManager, Koin.
-- **Bridge SDK** — included from the sibling core repo (composite build).
+<!-- NEURONECTION:LANGUAGES:START -->
+## Languages
 
-Details: [docs/dev/architecture.md](docs/dev/architecture.md).
+English · Ελληνικά · español · Deutsch · français · 简体中文
+<!-- NEURONECTION:LANGUAGES:END -->
 
+<!-- NEURONECTION:DOCUMENTATION:START -->
 ## Documentation
 
-| Document | Contents |
-|---|---|
-| [docs/user/](docs/user/README.md) | User guide — getting started, feature catalog, offline & your data, troubleshooting |
-| [docs/dev/](docs/dev/README.md) | Architecture, development workflow, UI patterns, dev troubleshooting |
-| [docs/STATUS.md](docs/STATUS.md) | What exists, current phase, open items |
-| [CHANGELOG.md](CHANGELOG.md) | Notable changes per version |
+| Task | Guides |
+| --- | --- |
+| Connect | [Pair your server](docs/user/getting-started.md) · [Features](docs/user/features.md) |
+| Manage data | [Offline access](docs/user/offline-and-data.md) · [Troubleshooting](docs/user/troubleshooting.md) |
+| Build and contribute | [Android builds](docs/dev/development.md) · [Architecture](docs/dev/architecture.md) · [All guides](docs/README.md) |
+<!-- NEURONECTION:DOCUMENTATION:END -->
 
-## Tech stack
+## Privacy & data
 
-| Layer | Technology |
-|---|---|
-| UI | Jetpack Compose, Material 3, Glance (widgets), Vico (charts) |
-| Core | Kotlin 2.3, KMP shared module, Coroutines/Flow |
-| Data | Room + SQLCipher, DataStore, WorkManager, Health Connect |
-| Networking | Ktor (bridge SDK), HMAC-SHA256 request signing |
+Each pairing connects to one patient without storing your server login. Selected readings sync directly to your server over HTTPS. Previously opened records stay in an encrypted cache for that connection. Check sync status before disconnecting if edits are pending. Enable [app lock](docs/user/offline-and-data.md#app-lock) with biometrics or a PIN.
+
+<!-- NEURONECTION:SECURITY:START -->
+## Security
+
+Report vulnerabilities privately using the [security policy](SECURITY.md).
+<!-- NEURONECTION:SECURITY:END -->
 
 ## Scope & limitations
 
-- Requires a self-hosted Health Assistant instance (the server is a separate
-  repo) — there is no hosted service.
-- Push notifications need a UnifiedPush distributor installed; without one,
-  the app polls on its sync schedule.
-- Greek translations are partially machine-pending (English placeholders in
-  some strings).
-- Rich editing stays in the web app; the phone app is read-mostly by design.
+Android 9 or later is required. Cached readings can be out of date. Check the last update time and use the web app for advanced editing. Push notifications require a UnifiedPush distributor. Otherwise the app polls on its sync schedule. Some Greek strings still fall back to English.
 
-## Status & roadmap
-
-**Beta** — feature-complete for daily use; current state and near-term items
-in [docs/STATUS.md](docs/STATUS.md).
-
+<!-- NEURONECTION:COMMUNITY:START -->
 ## Community & support
 
-Questions: [Discord](https://discord.com/invite/SZCXNTwv) ·
-Bugs & feature requests: [Issues](https://github.com/health-assistant-io/health-assistant-android/issues) ·
-Support Health Assistant: [Buy Me a Coffee](https://buymeacoffee.com/healthassistant)
+[![Join our Discord](https://img.shields.io/badge/Join_our_Discord-5865F2?logo=discord&logoColor=white)](https://discord.gg/Wfx5J9RZRh)
+[![Follow Neuronection on LinkedIn][linkedin-follow-badge]](https://www.linkedin.com/company/144838950/)
 
-## Contributing
+- [Troubleshoot common problems](docs/user/troubleshooting.md).
+- [Report a bug or suggest a feature](https://github.com/health-assistant-io/health-assistant-android/issues). Leave personal data and credentials out of public posts.
+- [Contribute to the project](CONTRIBUTING.md) and read the [code of conduct](CODE_OF_CONDUCT.md).
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, build/test commands and the
-commit and PR conventions, and
-[docs/dev/development.md](docs/dev/development.md) for the deeper walkthrough
-(phase-delivery model, release runbook). Issues and PRs are welcome — for bug
-reports include app version, Android version + device, and what you expected
-vs. what happened.
-
-## Security
-
-Found a vulnerability? Do not open a public issue — see
-[SECURITY.md](SECURITY.md) for the private disclosure process.
+[linkedin-follow-badge]: https://img.shields.io/badge/Follow_on_LinkedIn-0A66C2?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0yMC40NSAyMC40NWgtMy41NXYtNS41N2MwLTEuMzMtLjAzLTMuMDQtMS44NS0zLjA0LTEuODUgMC0yLjE0IDEuNDUtMi4xNCAyLjk0djUuNjdIOS4zNlY5aDMuNDF2MS41NmguMDVjLjQ4LS45IDEuNjQtMS44NSAzLjM3LTEuODUgMy42IDAgNC4yNyAyLjM3IDQuMjcgNS40NnY2LjI4ek01LjM0IDcuNDNhMi4wNiAyLjA2IDAgMSAxIDAtNC4xMiAyLjA2IDIuMDYgMCAwIDEgMCA0LjEyek03LjEyIDIwLjQ1SDMuNTZWOWgzLjU2djExLjQ1ek0yMi4yMiAwSDEuNzdDLjc5IDAgMCAuNzcgMCAxLjcydjIwLjU1QzAgMjMuMjMuNzkgMjQgMS43NyAyNGgyMC40NWMuOTggMCAxLjc4LS43NyAxLjc4LTEuNzNWMS43MkMyNCAuNzcgMjMuMiAwIDIyLjIyIDB6Ii8%2BPC9zdmc%2B
+<!-- NEURONECTION:COMMUNITY:END -->
 
 <!-- NEURONECTION:ECOSYSTEM:START -->
 ---
 
 <div align="center">
 
-### Part of the Neuronection family
-
-**Health Assistant for Android** is one of four connected, open-source (Apache-2.0) AI assistants
-for life's big decisions — structured data instead of text dumps, AI that explains
-its reasoning, and you in control of your information.
+<a href="https://neuronection.com/" title="Neuronection family"><picture><source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/neuronection-dark.png?v=4"><img src="https://neuronection.com/logos/neuronection.png?v=4" height="32" align="middle" alt=""></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="https://neuronection.com/logos/neuronection-wordmark-dark.png?v=4"><img src="https://neuronection.com/logos/neuronection-wordmark.png?v=4" height="21" align="middle" alt="Neuronection"></picture></a>
 
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="https://neuronection.com/logos/health.png?v=4" height="34" alt="Health Assistant">
+      <img src="https://neuronection.com/logos/health.png?v=4" height="28" alt="Health Assistant">
       <br>
       <a href="https://neuronection.com/en/health/"><strong>Health Assistant</strong></a>
-      <br><sub>Self-hosted, privacy-first health records — lab results, biomarkers, documents and AI-powered insights into your own data.</sub>
-      <br><sub><a href="https://github.com/health-assistant-io/health-assistant">GitHub</a> · <a href="https://health-assistant.io">health-assistant.io</a></sub>
+      <br><sub>Keep health records on your own server and track changes in lab results over time.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="https://neuronection.com/logos/career.png?v=4" height="34" alt="Career Assistant">
+      <img src="https://neuronection.com/logos/career.png?v=4" height="28" alt="Career Assistant">
       <br>
       <a href="https://neuronection.com/en/career/"><strong>Career Assistant</strong></a>
-      <br><sub>A mapped universe of jobs — family tree + relation graph, AI match scoring and university pathways, built for students deciding their future.</sub>
-      <br><sub><a href="https://github.com/neuronection/career-assistant">GitHub</a> · <a href="https://github.com/neuronection/career-assistant/tree/main/docs">Docs</a></sub>
+      <br><sub>Compare career paths, find openings and tailor your CV to a role.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="bottom">
+      <a href="https://github.com/health-assistant-io/health-assistant" title="Health Assistant on GitHub"><img src="https://api.iconify.design/mdi/github.svg?color=%230969da" width="18" height="18" align="middle" alt="Health Assistant on GitHub"></a>
+      &nbsp;&nbsp;
+      <a href="https://health-assistant.io/docs" title="Health Assistant Docs"><img src="https://api.iconify.design/lucide/book-open.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Docs</a>
+      &nbsp;&nbsp;
+      <a href="https://health-assistant.io" title="Health Assistant Website"><img src="https://api.iconify.design/lucide/globe.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Website</a>
+    </td>
+    <td width="50%" align="center" valign="bottom">
+      <a href="https://github.com/neuronection/career-assistant" title="Career Assistant on GitHub"><img src="https://api.iconify.design/mdi/github.svg?color=%230969da" width="18" height="18" align="middle" alt="Career Assistant on GitHub"></a>
+      &nbsp;&nbsp;
+      <a href="https://github.com/neuronection/career-assistant/tree/main/docs" title="Career Assistant Docs"><img src="https://api.iconify.design/lucide/book-open.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Docs</a>
+      &nbsp;&nbsp;
+      <a href="https://neuronection.com/en/career/" title="Career Assistant Website"><img src="https://api.iconify.design/lucide/globe.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Website</a>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="https://neuronection.com/logos/study.png?v=4" height="34" alt="Study Assistant">
+      <img src="https://neuronection.com/logos/study.png?v=4" height="28" alt="Study Assistant">
       <br>
       <a href="https://neuronection.com/en/study/"><strong>Study Assistant</strong></a>
-      <br><sub>A local-first study workbench, in browser or on desktop — AI-powered course library, handwriting, chat and practice; math-first, subject-agnostic.</sub>
-      <br><sub><a href="https://github.com/neuronection/study-assistant">GitHub</a> · <a href="https://github.com/neuronection/study-assistant/tree/main/docs">Docs</a></sub>
+      <br><sub>Turn course materials into study notes and practice questions.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="https://neuronection.com/logos/desktop.png?v=4" height="34" alt="Desktop Assistant">
+      <img src="https://neuronection.com/logos/desktop.png?v=4" height="28" alt="Desktop Assistant">
       <br>
       <a href="https://neuronection.com/en/desktop/"><strong>Desktop Assistant</strong></a>
-      <br><sub>A system-tray AI launcher for Windows, Linux and macOS — global hotkey, streaming chat, voice input, attachments; local-only history.</sub>
-      <br><sub><a href="https://github.com/neuronection/desktop-assistant">GitHub</a> · <a href="https://github.com/neuronection/desktop-assistant/tree/main/docs">Docs</a></sub>
+      <br><sub>Use a global shortcut to ask questions by text or voice on Windows, Linux and macOS.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="bottom">
+      <a href="https://github.com/neuronection/study-assistant" title="Study Assistant on GitHub"><img src="https://api.iconify.design/mdi/github.svg?color=%230969da" width="18" height="18" align="middle" alt="Study Assistant on GitHub"></a>
+      &nbsp;&nbsp;
+      <a href="https://github.com/neuronection/study-assistant/tree/main/docs" title="Study Assistant Docs"><img src="https://api.iconify.design/lucide/book-open.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Docs</a>
+      &nbsp;&nbsp;
+      <a href="https://neuronection.com/en/study/" title="Study Assistant Website"><img src="https://api.iconify.design/lucide/globe.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Website</a>
+    </td>
+    <td width="50%" align="center" valign="bottom">
+      <a href="https://github.com/neuronection/desktop-assistant" title="Desktop Assistant on GitHub"><img src="https://api.iconify.design/mdi/github.svg?color=%230969da" width="18" height="18" align="middle" alt="Desktop Assistant on GitHub"></a>
+      &nbsp;&nbsp;
+      <a href="https://github.com/neuronection/desktop-assistant/tree/main/docs" title="Desktop Assistant Docs"><img src="https://api.iconify.design/lucide/book-open.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Docs</a>
+      &nbsp;&nbsp;
+      <a href="https://neuronection.com/en/desktop/" title="Desktop Assistant Website"><img src="https://api.iconify.design/lucide/globe.svg?color=%230969da" width="17" height="17" align="middle" alt=""> Website</a>
     </td>
   </tr>
 </table>
 
-Created and maintained by [Ilias Chatzopoulos](https://github.com/constLiakos)
-· [LinkedIn](https://www.linkedin.com/in/ilias-chatzopoulos-aabb22163/)
-· [info@health-assistant.io](mailto:info@health-assistant.io) · [info@neuronection.com](mailto:info@neuronection.com)
+<img src="https://api.iconify.design/lucide/mail.svg?color=%230969da" width="17" height="17" align="middle" alt=""> [info@health-assistant.io](mailto:info@health-assistant.io) · [info@neuronection.com](mailto:info@neuronection.com)
 
-[neuronection.com](https://neuronection.com) — one ecosystem, four guides
-· [♥ Support development](https://buymeacoffee.com/neuronection) · star what you use
+---
+
+**Created and maintained by**<br>
+<a href="https://github.com/constLiakos" title="Ilias Chatzopoulos on GitHub"><img src="https://api.iconify.design/mdi/github.svg?color=%230969da" width="18" height="18" align="middle" alt=""> Ilias Chatzopoulos</a>
+
+<a href="https://buymeacoffee.com/neuronection" title="Support Neuronection on Buy Me a Coffee"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" height="36" alt="Buy me a coffee"></a>
 
 </div>
 <!-- NEURONECTION:ECOSYSTEM:END -->
 
+<!-- NEURONECTION:LICENSE:START -->
 ## License
 
-Apache-2.0 — see [LICENSE](LICENSE).
+[Apache License 2.0](LICENSE)
+<!-- NEURONECTION:LICENSE:END -->
