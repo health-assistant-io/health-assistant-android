@@ -18,8 +18,13 @@ Source resolution (first match wins):
     $HA_CORE_DIR         core repo root (relative to the app repo root)
     ../core              sibling checkout, relative to the app repo root
 
-``--check`` compares the parsed JSON documents, so whitespace or key-order
-changes in the source never fail the drift gate; any semantic change does.
+Internal device research notes (`notes`) are stripped from the bundled
+projection because the app never renders them; the generated asset only
+carries the fields the app consumes.
+
+``--check`` compares the parsed bundled projections (notes omitted), so
+whitespace, key-order or notes-only changes in the source never fail the drift
+gate; any consumed-field change does.
 """
 
 from __future__ import annotations
@@ -96,6 +101,21 @@ def load_document(path: Path) -> dict:
     return document
 
 
+INTERNAL_DEVICE_KEYS = frozenset({"notes"})
+
+
+def bundle_document(document: dict) -> dict:
+    bundled = dict(document)
+    devices = []
+    for raw in document["devices"]:
+        if isinstance(raw, dict):
+            devices.append({key: value for key, value in raw.items() if key not in INTERNAL_DEVICE_KEYS})
+        else:
+            devices.append(raw)
+    bundled["devices"] = devices
+    return bundled
+
+
 def canonical_payload(document: dict) -> str:
     payload = json.dumps(document, indent=2, ensure_ascii=False, sort_keys=True)
     payload = payload.replace("$", "\\u0024")
@@ -114,7 +134,7 @@ def render_asset(document: dict) -> str:
         + "package io.healthassistant.shared.devices\n\n"
         + "val defaultDeviceCatalogJson: String =\n"
         + '    """'
-        + canonical_payload(document)
+        + canonical_payload(bundle_document(document))
         + '"""\n'
     )
 
@@ -160,7 +180,7 @@ def main(argv: list[str]) -> int:
             print(f"device catalog bundle is missing: {ASSET.relative_to(ROOT)}", file=sys.stderr)
             return 1
         embedded = extract_embedded(ASSET.read_text(encoding="utf-8"))
-        if normalize(embedded) != normalize(document):
+        if normalize(embedded) != normalize(bundle_document(document)):
             print(
                 "device catalog bundle is stale: run python3 scripts/sync-device-catalog.py",
                 file=sys.stderr,

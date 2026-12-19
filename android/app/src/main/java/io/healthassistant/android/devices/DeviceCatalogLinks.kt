@@ -9,10 +9,12 @@ import java.net.URI
 
 /**
  * The only external store hosts a catalog companion-app link may open:
- * Google Play for Android (must carry `id=<packageId>` matching the declared
- * package) and the Apple App Store for iOS (path must be `/app/id<digits>`,
- * optionally with a two-letter locale segment). Other stores stay plain text
- * in the UI and are never launched.
+ * - Google Play (Android): path exactly `/store/apps/details` and a single
+ *   `id=<packageId>` query parameter matching the declared package; no
+ *   fragment or other/duplicate parameters.
+ * - Apple App Store (iOS): path `/app/id<digits>` (optional two-letter locale
+ *   segment); no query or fragment.
+ * Other stores stay plain text in the UI and are never launched.
  */
 val ALLOWED_COMPANION_STORE_HOSTS: Map<DevicePlatform, Set<String>> =
     mapOf(
@@ -30,12 +32,13 @@ fun isAllowedCompanionStoreUrl(
     if (!uri.scheme.equals("https", ignoreCase = true)) return false
     if (uri.rawUserInfo != null || uri.userInfo != null) return false
     if (uri.port != -1 && uri.port != 443) return false
+    if (uri.rawFragment != null || uri.fragment != null) return false
     val host = uri.host?.lowercase() ?: return false
     val allowedHosts = ALLOWED_COMPANION_STORE_HOSTS[platform] ?: return false
     if (host !in allowedHosts) return false
     return when (host) {
-        PLAY_STORE_HOST -> queryParameter(uri.rawQuery, "id") == packageId
-        APPLE_STORE_HOST -> APPLE_APP_PATH.matches(uri.path.orEmpty())
+        PLAY_STORE_HOST -> uri.rawPath == PLAY_DETAILS_PATH && playPackageId(uri.rawQuery) == packageId
+        APPLE_STORE_HOST -> uri.rawQuery == null && APPLE_APP_PATH.matches(uri.rawPath.orEmpty())
         else -> false
     }
 }
@@ -71,20 +74,17 @@ private fun Device.matches(term: String): Boolean {
     return aliases.any { it.lowercase().contains(term) }
 }
 
-private fun queryParameter(
-    query: String?,
-    name: String,
-): String? {
+private fun playPackageId(query: String?): String? {
     if (query.isNullOrEmpty()) return null
-    for (part in query.split('&')) {
-        val key = part.substringBefore('=')
-        if (key != name) continue
-        return part.substringAfter('=', missingDelimiterValue = "")
-    }
-    return null
+    val parts = query.split('&')
+    if (parts.size != 1) return null
+    val part = parts.single()
+    if (!part.startsWith("id=")) return null
+    return part.removePrefix("id=").takeIf { it.isNotEmpty() }
 }
 
 private const val PLAY_STORE_HOST = "play.google.com"
+private const val PLAY_DETAILS_PATH = "/store/apps/details"
 private const val APPLE_STORE_HOST = "apps.apple.com"
 private val APPLE_APP_PATH = Regex("^/(?:[a-z]{2}/)?app/id\\d+/?$")
 private const val MAX_URL_CHARS = 512

@@ -108,15 +108,90 @@ class WebAppLauncherTest {
     }
 
     @Test
-    fun trusted_requires_https_and_the_configured_host() {
+    fun `base with a non-default port never accepts the scheme-default port for an advertised origin`() {
+        assertEquals(
+            "https://api.health.example:8443/settings/integrations",
+            integrationsWebUrl("https://api.health.example", "https://api.health.example:8443"),
+        )
+        assertEquals(
+            "https://api.health.example:8443/settings/integrations",
+            integrationsWebUrl("https://api.health.example:443", "https://api.health.example:8443"),
+        )
+        assertEquals(
+            "https://api.health.example:8443/settings/integrations",
+            integrationsWebUrl("https://api.health.example:8443", "https://api.health.example:8443"),
+        )
+    }
+
+    @Test
+    fun `parser differential origins are refused or fall back to the configured base`() {
+        val base = "https://api.example.com"
+        val baseUrl = "https://api.example.com/settings/integrations"
+        assertEquals(baseUrl, integrationsWebUrl("https://xn--evil.example", base))
+        assertEquals(baseUrl, integrationsWebUrl("https://xn--api-example.com", base))
+        assertEquals(baseUrl, integrationsWebUrl("https://api.example.com.", base))
+        assertEquals(baseUrl, integrationsWebUrl("https://api%2Eexample.com", base))
+        assertEquals(baseUrl, integrationsWebUrl("https://api.example.com ", base))
+        assertEquals(baseUrl, integrationsWebUrl("https://api.example.com\n", base))
+        assertEquals(baseUrl, integrationsWebUrl("https://api.example.com\u0000", base))
+        assertNull(integrationsWebUrl(null, "https://api%2Eexample.com"))
+        assertNull(integrationsWebUrl(null, "https://api.example.com\n"))
+    }
+
+    @Test
+    fun `trusted web url or base falls back to the configured base for a hostile advertised origin`() {
+        assertEquals(
+            "https://api.health.example/ai-assistant",
+            trustedWebAppUrlOrBase("https://evil.example", "https://api.health.example", "ai-assistant"),
+        )
+        assertEquals(
+            "https://api.health.example/examinations/e1",
+            trustedWebAppUrlOrBase(
+                "https://api.health.example:9999",
+                "https://api.health.example",
+                "examinations/e1",
+            ),
+        )
+        assertEquals(
+            "http://10.0.0.2:8000/examinations/e1",
+            trustedWebAppUrlOrBase(
+                "http://evil.example:8000",
+                "http://10.0.0.2:8000",
+                "examinations/e1",
+                allowCleartext = true,
+            ),
+        )
+        assertNull(trustedWebAppUrlOrBase("https://evil.example", null, "ai-assistant"))
+    }
+
+    @Test
+    fun trusted_requires_matching_scheme_host_and_port() {
+        assertEquals(
+            "https://api.example.com:8443/admin/tenant/access",
+            trustedWebAppUrl("https://api.example.com:8443", "https://api.example.com:8443", "admin/tenant/access"),
+        )
         assertEquals(
             "https://api.example.com/admin/tenant/access",
-            trustedWebAppUrl("https://api.example.com", "https://api.example.com:8000", "admin/tenant/access"),
+            trustedWebAppUrl("https://api.example.com", "https://api.example.com", "admin/tenant/access"),
         )
-        assertNull(trustedWebAppUrl("http://api.example.com", "http://api.example.com:8000", "admin/tenant/access"))
-        assertNull(trustedWebAppUrl("https://evil.example", "https://api.example.com:8000", "admin/tenant/access"))
+        assertNull(
+            trustedWebAppUrl("https://api.example.com", "https://api.example.com:8443", "admin/tenant/access"),
+        )
+        assertNull(
+            trustedWebAppUrl("https://api.example.com:443", "https://api.example.com:8443", "admin/tenant/access"),
+        )
+        assertNull(
+            trustedWebAppUrl("http://api.example.com", "http://api.example.com:8000", "admin/tenant/access"),
+        )
+        assertNull(
+            trustedWebAppUrl("https://evil.example", "https://api.example.com:8443", "admin/tenant/access"),
+        )
         assertNull(trustedWebAppUrl("https://api.example.com", null, "admin/tenant/access"))
-        assertNull(trustedWebAppUrl("https://user@api.example.com", "https://api.example.com:8000", "admin/tenant/access"))
-        assertNull(trustedWebAppUrl("https://api.example.com:9999", "https://api.example.com:8000", "admin/tenant/access"))
+        assertNull(
+            trustedWebAppUrl("https://user@api.example.com", "https://api.example.com:8443", "admin/tenant/access"),
+        )
+        assertNull(
+            trustedWebAppUrl("https://api.example.com:9999", "https://api.example.com:8443", "admin/tenant/access"),
+        )
     }
 }

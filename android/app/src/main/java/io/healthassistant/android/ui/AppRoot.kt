@@ -66,7 +66,7 @@ import io.healthassistant.android.ui.navigation.resolveOpenRoute
 import io.healthassistant.android.ui.navigation.visibleTabs
 import io.healthassistant.android.ui.theme.LocalReduceMotion
 import io.healthassistant.android.web.WebAppLauncher
-import io.healthassistant.android.web.webAppUrl
+import io.healthassistant.android.web.trustedWebAppUrlOrBase
 import io.healthassistant.android.work.PushRegistration
 import io.healthassistant.android.work.SyncScheduler
 import io.healthassistant.bridge.BridgeClient
@@ -567,8 +567,12 @@ fun AppRoot(
                         }
                     },
                     onOpenWebApp = {
-                        val origin = activeCred?.frontendBaseUrl ?: activeCred?.baseUrl
-                        webAppUrl(origin, "ai-assistant")?.let { WebAppLauncher.launch(context, it) }
+                        trustedWebAppUrlOrBase(
+                            frontendOrigin = activeCred?.frontendBaseUrl,
+                            connectionBaseUrl = activeCred?.baseUrl,
+                            path = "ai-assistant",
+                            allowCleartext = activeCred?.allowCleartext == true,
+                        )?.let { WebAppLauncher.launch(context, it) }
                     },
                 )
             }
@@ -697,8 +701,11 @@ fun AppRoot(
                     onOpenWebApp =
                         if (!simpleMode) {
                             {
-                                val origin = activeCred?.frontendBaseUrl ?: activeCred?.baseUrl
-                                webAppUrl(origin)?.let { WebAppLauncher.launch(context, it) }
+                                trustedWebAppUrlOrBase(
+                                    frontendOrigin = activeCred?.frontendBaseUrl,
+                                    connectionBaseUrl = activeCred?.baseUrl,
+                                    allowCleartext = activeCred?.allowCleartext == true,
+                                )?.let { WebAppLauncher.launch(context, it) }
                             }
                         } else {
                             null
@@ -762,8 +769,12 @@ fun AppRoot(
                     onBack = { navController.popBackStack() },
                     onOpenInBrowser = {
                         runCatching {
-                            val url = webAppUrl(activeCred?.frontendBaseUrl ?: activeCred?.baseUrl, "examinations/$examId")
-                            url?.let { WebAppLauncher.launch(context, it) }
+                            trustedWebAppUrlOrBase(
+                                frontendOrigin = activeCred?.frontendBaseUrl,
+                                connectionBaseUrl = activeCred?.baseUrl,
+                                path = "examinations/$examId",
+                                allowCleartext = activeCred?.allowCleartext == true,
+                            )?.let { WebAppLauncher.launch(context, it) }
                         }
                     },
                     onPreviewImage = { docId, filename ->

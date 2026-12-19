@@ -26,9 +26,44 @@ class DeviceCatalogLinksTest {
                 "com.withings.wiscale2",
             )
         assertTrue(ok)
-        assertTrue(
+        assertFalse(
             isAllowedCompanionStoreUrl(
                 "https://play.google.com/store/apps/details?id=com.withings.wiscale2&hl=en",
+                DevicePlatform.ANDROID,
+                "com.withings.wiscale2",
+            ),
+        )
+        assertFalse(
+            isAllowedCompanionStoreUrl(
+                "https://play.google.com/store/apps/details?id=com.withings.wiscale2&id=com.withings.wiscale2",
+                DevicePlatform.ANDROID,
+                "com.withings.wiscale2",
+            ),
+        )
+        assertFalse(
+            isAllowedCompanionStoreUrl(
+                "https://play.google.com/store/apps/details/?id=com.withings.wiscale2",
+                DevicePlatform.ANDROID,
+                "com.withings.wiscale2",
+            ),
+        )
+        assertFalse(
+            isAllowedCompanionStoreUrl(
+                "https://play.google.com/apps/details?id=com.withings.wiscale2",
+                DevicePlatform.ANDROID,
+                "com.withings.wiscale2",
+            ),
+        )
+        assertFalse(
+            isAllowedCompanionStoreUrl(
+                "https://play.google.com/store/apps/details?id=com.withings.wiscale2#frag",
+                DevicePlatform.ANDROID,
+                "com.withings.wiscale2",
+            ),
+        )
+        assertFalse(
+            isAllowedCompanionStoreUrl(
+                "https://play.google.com/store/apps/details?id=com.withings.wiscale2#",
                 DevicePlatform.ANDROID,
                 "com.withings.wiscale2",
             ),
@@ -89,6 +124,20 @@ class DeviceCatalogLinksTest {
         assertFalse(
             isAllowedCompanionStoreUrl(
                 "https://apps.apple.com/foo/id1234567890",
+                DevicePlatform.IOS,
+                "com.acme.demo",
+            ),
+        )
+        assertFalse(
+            isAllowedCompanionStoreUrl(
+                "https://apps.apple.com/app/id1234567890?l=en",
+                DevicePlatform.IOS,
+                "com.acme.demo",
+            ),
+        )
+        assertFalse(
+            isAllowedCompanionStoreUrl(
+                "https://apps.apple.com/app/id1234567890#frag",
                 DevicePlatform.IOS,
                 "com.acme.demo",
             ),
