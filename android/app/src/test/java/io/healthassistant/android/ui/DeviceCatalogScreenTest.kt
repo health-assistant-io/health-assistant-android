@@ -1,11 +1,15 @@
 package io.healthassistant.android.ui
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import io.healthassistant.shared.devices.CompanionApp
 import io.healthassistant.shared.devices.Device
 import io.healthassistant.shared.devices.DeviceAvailability
@@ -15,6 +19,7 @@ import io.healthassistant.shared.devices.DevicePlatform
 import io.healthassistant.shared.devices.DeviceRoute
 import io.healthassistant.shared.devices.DeviceRouteKind
 import io.healthassistant.shared.devices.DeviceRouteStatus
+import io.healthassistant.shared.healthconnect.HcType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -40,7 +45,7 @@ class DeviceCatalogScreenTest {
                                     packageName = "com.sec.android.app.shealth",
                                     label = "Samsung Health",
                                     icon = null,
-                                    recordTypes = listOf("Heart Rate", "Steps"),
+                                    recordTypes = listOf(HcType.HEART_RATE, HcType.STEPS),
                                     lastSeenMs = 1_700_000_000_000L,
                                 ),
                             ),
@@ -56,6 +61,9 @@ class DeviceCatalogScreenTest {
         composeRule.onNodeWithText("Background reads: not needed on this Android version").assertExists()
         composeRule
             .onNodeWithText("Health Connect permissions are granted per record type for the whole app", substring = true)
+            .assertExists()
+        composeRule
+            .onNodeWithText("Shows the newest 50 records per record type", substring = true)
             .assertExists()
         composeRule.onNodeWithText("Supported devices").assertExists()
         composeRule.onNodeWithText("Galaxy Demo Watch").assertExists()
@@ -90,7 +98,7 @@ class DeviceCatalogScreenTest {
         )
 
         composeRule
-            .onNodeWithText("No apps have written to Health Connect in the last 30 days yet.")
+            .onNodeWithText("No apps have written the Health Assistant record types in the last 30 days yet.")
             .assertExists()
     }
 
@@ -129,6 +137,25 @@ class DeviceCatalogScreenTest {
     }
 
     @Test
+    fun `device row exposes expansion state action label and chevron description`() {
+        setScreen(baseState(expandedDeviceId = "galaxy-demo"))
+
+        val node = composeRule.onNodeWithTag("device_row_galaxy-demo").fetchSemanticsNode()
+        assertEquals("Expanded", node.config.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals("Hide details", node.config.getOrNull(SemanticsActions.OnClick)?.label)
+        composeRule.onNodeWithContentDescription("Hide details").assertExists()
+    }
+
+    @Test
+    fun `collapsed device row exposes collapsed semantics`() {
+        setScreen(baseState())
+
+        val node = composeRule.onNodeWithTag("device_row_galaxy-demo").fetchSemanticsNode()
+        assertEquals("Collapsed", node.config.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals("Show details", node.config.getOrNull(SemanticsActions.OnClick)?.label)
+    }
+
+    @Test
     fun `health connect route shows setup steps and opens an allowed store link`() {
         var openedUrl: String? = null
         var openedPackage: String? = null
@@ -144,10 +171,23 @@ class DeviceCatalogScreenTest {
             .onNodeWithText("1. Install and open the companion app.", substring = true)
             .assertExists()
         composeRule.onNodeWithText("Works through Health Connect").assertExists()
+        composeRule.onNodeWithText("internal QA note", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Open companion app store page").performScrollTo().performClick()
 
         assertEquals("https://play.google.com/store/apps/details?id=com.acme.demo", openedUrl)
         assertEquals("com.acme.demo", openedPackage)
+    }
+
+    @Test
+    fun `planned health connect route shows a notice instead of setup steps`() {
+        setScreen(baseState(expandedDeviceId = "planned-hc"))
+
+        composeRule
+            .onNodeWithText("Coming soon — Health Connect relay support for this device is not verified yet.")
+            .assertExists()
+        composeRule
+            .onNodeWithText("1. Install and open the companion app.", substring = true)
+            .assertDoesNotExist()
     }
 
     @Test
@@ -190,6 +230,23 @@ class DeviceCatalogScreenTest {
 
         composeRule
             .onNodeWithText("Connect the app to your server to set up this integration.")
+            .assertExists()
+        composeRule.onNodeWithText("Connect on your server").assertDoesNotExist()
+    }
+
+    @Test
+    fun `cloud route with an unverifiable server origin explains instead of launching`() {
+        setScreen(
+            baseState(
+                expandedDeviceId = "cloud-supported",
+                serverConnectAvailable = false,
+                serverConnectBlocked = true,
+            ),
+            onOpenServer = null,
+        )
+
+        composeRule
+            .onNodeWithText("Couldn't verify your server's web address", substring = true)
             .assertExists()
         composeRule.onNodeWithText("Connect on your server").assertDoesNotExist()
     }
@@ -238,10 +295,10 @@ class DeviceCatalogScreenTest {
             onCategorySelected = { category = it },
         )
 
-        composeRule.onNodeWithTag("devices_search").performTextInput("oura")
+        composeRule.onNodeWithTag("devices_search").performTextReplacement("oura")
         composeRule.onNodeWithText("Wearables").performClick()
 
-        assertTrue(query.isNotEmpty())
+        assertEquals("oura", query)
         assertEquals(DeviceCategory.WEARABLES, category)
     }
 
@@ -291,6 +348,7 @@ class DeviceCatalogScreenTest {
         category: DeviceCategory? = null,
         expandedDeviceId: String? = null,
         serverConnectAvailable: Boolean = true,
+        serverConnectBlocked: Boolean = false,
     ): DeviceCatalogUiState =
         DeviceCatalogUiState(
             catalog = catalog,
@@ -301,6 +359,7 @@ class DeviceCatalogScreenTest {
             expandedDeviceId = expandedDeviceId,
             health = health,
             serverConnectAvailable = serverConnectAvailable,
+            serverConnectBlocked = serverConnectBlocked,
         )
 
     private fun permissions(
@@ -339,6 +398,19 @@ class DeviceCatalogScreenTest {
                                 platform = DevicePlatform.ANDROID,
                                 packageId = "com.acme.demo",
                                 storeUrl = "https://play.google.com/store/apps/details?id=com.acme.demo",
+                            ),
+                    ),
+                    device(
+                        id = "planned-hc",
+                        model = "Planned Relay Watch",
+                        category = DeviceCategory.WEARABLES,
+                        routes =
+                            listOf(
+                                DeviceRoute(
+                                    platform = DevicePlatform.ANDROID,
+                                    kind = DeviceRouteKind.HEALTH_CONNECT,
+                                    status = DeviceRouteStatus.PLANNED,
+                                ),
                             ),
                     ),
                     device(
@@ -445,6 +517,6 @@ class DeviceCatalogScreenTest {
             availability = DeviceAvailability.AVAILABLE,
             routes = routes,
             companionApps = companion?.let { mapOf(it.platform to it) }.orEmpty(),
-            notes = "Demo note.",
+            notes = "Verify before shipping — internal QA note.",
         )
 }

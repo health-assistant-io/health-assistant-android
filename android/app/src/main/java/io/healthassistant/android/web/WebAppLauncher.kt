@@ -6,6 +6,9 @@ import android.net.Uri
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
+import io.healthassistant.shared.onboarding.CleartextDecision
+import io.healthassistant.shared.onboarding.TransportPolicy
+import java.net.URI
 
 /**
  * Joins a web-app origin with an in-app path, or `null` when no origin is
@@ -22,43 +25,106 @@ fun webAppUrl(
     return "$base/${path.trimStart('/')}"
 }
 
-/**
- * The guarded web hand-off URL: [frontendOrigin] must be **https** and its
- * host must match the connection's configured host. The frontend origin comes
- * from the unsigned `/status` probe, so a mismatched or cleartext origin is
- * refused instead of opening a phishing host.
- */
 const val INTEGRATIONS_WEB_PATH: String = "settings/integrations"
 
-/**
- * The configured connection's Integrations page, derived only from stored
- * credential origins — never from catalog text. Returns null when no
- * connection is configured.
- */
-fun integrationsWebUrl(
-    frontendOrigin: String?,
-    connectionBaseUrl: String?,
-): String? =
-    webAppUrl(
-        frontendOrigin?.takeIf { it.isNotBlank() } ?: connectionBaseUrl,
-        INTEGRATIONS_WEB_PATH,
-    )
+private const val DEFAULT_HTTPS_PORT = 443
+private const val DEFAULT_HTTP_PORT = 80
+private const val MAX_WEB_URL_CHARS = 512
 
+private data class TrustedOrigin(
+    val scheme: String,
+    val host: String,
+    val effectivePort: Int,
+)
+
+private fun baseOrigin(
+    connectionBaseUrl: String?,
+    allowCleartext: Boolean,
+): TrustedOrigin? {
+    val raw = connectionBaseUrl?.trim().orEmpty()
+    if (raw.isEmpty() || raw.any { it.isWhitespace() }) return null
+    val uri = runCatching { URI(raw) }.getOrNull() ?: return null
+    if (uri.rawUserInfo != null || uri.userInfo != null) return null
+    val scheme = uri.scheme?.lowercase() ?: return null
+    if (scheme != "https" && scheme != "http") return null
+    if (scheme == "http") {
+        if (!allowCleartext) return null
+        if (TransportPolicy.decision(raw, allowCleartext) != CleartextDecision.Allowed) return null
+    }
+    val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
+    val explicitPort = uri.port
+    if (explicitPort != -1 && explicitPort !in 1..65535) return null
+    val effectivePort = explicitPort.takeIf { it != -1 } ?: if (scheme == "https") DEFAULT_HTTPS_PORT else DEFAULT_HTTP_PORT
+    return TrustedOrigin(scheme = scheme, host = host, effectivePort = effectivePort)
+}
+
+/**
+ * Validates a candidate origin against the configured connection base URL:
+ * - `https` only, unless the base URL is an explicitly allowed cleartext
+ *   (`http` + `allowCleartext` + `TransportPolicy.Allowed`) local connection;
+ * - exact host equality with the base URL host (no subdomains);
+ * - no userinfo, query or fragment;
+ * - port is the scheme default (443/80) or the base URL's own effective port.
+ */
+private fun trustedOriginUrl(
+    candidateOrigin: String?,
+    connectionBaseUrl: String?,
+    path: String,
+    allowCleartext: Boolean,
+): String? {
+    val base = baseOrigin(connectionBaseUrl, allowCleartext) ?: return null
+    val origin = candidateOrigin?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    if (origin.any { it.isWhitespace() } || origin.length > MAX_WEB_URL_CHARS) return null
+    val url = webAppUrl(origin, path) ?: return null
+    if (url.length > MAX_WEB_URL_CHARS) return null
+    val target = runCatching { URI(url) }.getOrNull() ?: return null
+    if (target.rawUserInfo != null || target.userInfo != null) return null
+    if (target.rawQuery != null || target.rawFragment != null) return null
+    val scheme = target.scheme?.lowercase() ?: return null
+    if (scheme != "https" && scheme != "http") return null
+    if (scheme == "http" && base.scheme != "http") return null
+    val host = target.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
+    if (host != base.host) return null
+    val explicitPort = target.port
+    if (explicitPort != -1 && explicitPort !in 1..65535) return null
+    val defaultPort = if (scheme == "https") DEFAULT_HTTPS_PORT else DEFAULT_HTTP_PORT
+    val effectivePort = explicitPort.takeIf { it != -1 } ?: defaultPort
+    val allowedPorts =
+        buildSet {
+            add(defaultPort)
+            if (scheme == base.scheme) add(base.effectivePort)
+        }
+    if (effectivePort !in allowedPorts) return null
+    return url
+}
+
+/**
+ * The guarded web hand-off URL: [frontendOrigin] must be **https**, on the
+ * connection's configured host, on the scheme default port or the base URL's
+ * own port. The frontend origin comes from the unsigned `/status` probe, so a
+ * mismatched, userinfo-carrying, odd-port or cleartext origin is refused
+ * instead of opening a phishing host.
+ */
 fun trustedWebAppUrl(
     frontendOrigin: String?,
     connectionBaseUrl: String?,
     path: String = "",
+): String? = trustedOriginUrl(frontendOrigin, connectionBaseUrl, path, allowCleartext = false)
+
+/**
+ * The configured connection's Integrations page. A trusted advertised frontend
+ * origin is used when it matches the connection base URL host and port policy;
+ * otherwise the configured connection base URL path is used instead. Returns
+ * null when the connection base URL itself is missing or fails the transport
+ * policy (no launch, caller explains).
+ */
+fun integrationsWebUrl(
+    frontendOrigin: String?,
+    connectionBaseUrl: String?,
+    allowCleartext: Boolean = false,
 ): String? {
-    val url = webAppUrl(frontendOrigin, path) ?: return null
-    val target = runCatching { java.net.URI(url) }.getOrNull() ?: return null
-    if (!target.scheme.equals("https", ignoreCase = true)) return null
-    val targetHost = target.host?.lowercase() ?: return null
-    val knownHost =
-        connectionBaseUrl
-            ?.let { runCatching { java.net.URI(it).host }.getOrNull() }
-            ?.lowercase()
-            ?: return null
-    return url.takeIf { targetHost == knownHost }
+    trustedOriginUrl(frontendOrigin, connectionBaseUrl, INTEGRATIONS_WEB_PATH, allowCleartext)?.let { return it }
+    return trustedOriginUrl(connectionBaseUrl, connectionBaseUrl, INTEGRATIONS_WEB_PATH, allowCleartext)
 }
 
 /**

@@ -9,16 +9,20 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 ### Added
 
 - **Devices & apps.** Profile now has a **Devices & apps** page. It lists apps
-  that wrote to Health Connect recently (app name and icon with a package-name
-  fallback, record types, last data, and a permission summary that makes clear
+  that wrote the Health Assistant record types in the last 30 days (app name
+  and icon with a package-name fallback, localized record types, last data from
+  the newest 50 records per type, and a permission summary that makes clear
   permissions are granted per record type for the whole app, with a review
   action), and the supported device catalog grouped by category with search,
-  filter and expandable Android setup details — Health Connect steps, companion
-  app store links (opened only for an allowlisted store host and the declared
-  package; otherwise shown as copyable text), a cloud "Connect on your server"
-  hand-off to the configured server's integrations page, and Gadgetbridge
-  guidance. iOS-only devices are omitted; no vendor logos are shipped. The
-  bundled catalog is offline (bridge refresh is a follow-up).
+  filter and expandable Android setup details derived from each route's kind
+  and status — Health Connect steps, companion app store links (Google Play or
+  the Apple App Store only, https with declared package/path validation;
+  otherwise shown as copyable text), a cloud "Connect on your server" hand-off
+  to the configured server's integrations page only when the origin passes the
+  same-host/port and transport rules (explained otherwise), and Gadgetbridge
+  guidance. iOS-only devices are omitted; catalog research notes are not shown;
+  no vendor logos are shipped. The bundled catalog is offline (bridge refresh
+  is a follow-up).
 - **Device catalog data layer.** The shared core now carries the official vendor
   device catalog (`schemaVersion` 1) as a bundled JSON snapshot generated from
   core `devices.json` (`scripts/sync-device-catalog.py`, with a `--check` drift

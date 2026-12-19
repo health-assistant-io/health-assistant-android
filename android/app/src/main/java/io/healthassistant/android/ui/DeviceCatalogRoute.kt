@@ -26,9 +26,14 @@ fun DeviceCatalogRoute(
     val catalogSource: DeviceCatalogSource = koinInject()
     val healthSource: DeviceHealthSource = koinInject()
     val serverUrl =
-        remember(credential?.baseUrl, credential?.frontendBaseUrl) {
-            integrationsWebUrl(credential?.frontendBaseUrl, credential?.baseUrl)
+        remember(credential?.baseUrl, credential?.frontendBaseUrl, credential?.allowCleartext) {
+            integrationsWebUrl(
+                frontendOrigin = credential?.frontendBaseUrl,
+                connectionBaseUrl = credential?.baseUrl,
+                allowCleartext = credential?.allowCleartext == true,
+            )
         }
+    val serverConnectBlocked = credential != null && serverUrl == null
     val vm: DeviceCatalogViewModel =
         viewModel(
             factory =
@@ -36,6 +41,7 @@ fun DeviceCatalogRoute(
                     catalogSource = catalogSource,
                     healthSource = healthSource,
                     serverConnectAvailable = serverUrl != null,
+                    serverConnectBlocked = serverConnectBlocked,
                 ),
         )
     val state by vm.state.collectAsStateWithLifecycle()

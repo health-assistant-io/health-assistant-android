@@ -12,6 +12,7 @@ import io.healthassistant.android.settings.HealthConnectPermissions
 import io.healthassistant.shared.devices.DEVICE_CATALOG_SCHEMA_VERSION
 import io.healthassistant.shared.devices.DeviceCatalog
 import io.healthassistant.shared.devices.DeviceCategory
+import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.source.HcAvailability
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,7 +53,7 @@ data class ConnectedAppUi(
     val packageName: String,
     val label: String,
     val icon: ImageBitmap?,
-    val recordTypes: List<String>,
+    val recordTypes: List<HcType>,
     val lastSeenMs: Long,
 )
 
@@ -65,15 +66,22 @@ data class DeviceCatalogUiState(
     val expandedDeviceId: String? = null,
     val health: HealthConnectUiState = HealthConnectUiState.Loading,
     val serverConnectAvailable: Boolean = false,
+    val serverConnectBlocked: Boolean = false,
 )
 
 class DeviceCatalogViewModel(
     private val catalogSource: DeviceCatalogSource,
     private val healthSource: DeviceHealthSource,
     serverConnectAvailable: Boolean = false,
+    serverConnectBlocked: Boolean = false,
 ) : ViewModel() {
     private val mutableState =
-        MutableStateFlow(DeviceCatalogUiState(serverConnectAvailable = serverConnectAvailable))
+        MutableStateFlow(
+            DeviceCatalogUiState(
+                serverConnectAvailable = serverConnectAvailable,
+                serverConnectBlocked = serverConnectBlocked,
+            ),
+        )
     val state: StateFlow<DeviceCatalogUiState> = mutableState.asStateFlow()
 
     init {
@@ -164,7 +172,7 @@ class DeviceCatalogViewModel(
                                     packageName = contributor.packageName,
                                     label = contributor.label.ifBlank { contributor.packageName },
                                     icon = contributor.icon,
-                                    recordTypes = contributor.recordTypes.map { it.display },
+                                    recordTypes = contributor.recordTypes,
                                     lastSeenMs = contributor.lastSeenMs,
                                 )
                             },
@@ -178,9 +186,15 @@ class DeviceCatalogViewModel(
             catalogSource: DeviceCatalogSource,
             healthSource: DeviceHealthSource,
             serverConnectAvailable: Boolean,
+            serverConnectBlocked: Boolean = false,
         ) = viewModelFactory {
             initializer {
-                DeviceCatalogViewModel(catalogSource, healthSource, serverConnectAvailable)
+                DeviceCatalogViewModel(
+                    catalogSource,
+                    healthSource,
+                    serverConnectAvailable,
+                    serverConnectBlocked,
+                )
             }
         }
     }

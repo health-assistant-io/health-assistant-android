@@ -115,20 +115,25 @@ core checkout.
 **Devices & apps (W6).** `Profile › Devices & apps` (`HARoutes.DEVICES` →
 `DeviceCatalogRoute` / `DeviceCatalogScreen` / `DeviceCatalogViewModel`) shows
 the Health Connect connected apps and the bundled device catalog. Connected
-apps come from a bounded 30-day, one-page-per-type scan of
-`CONTRIBUTOR_RECORD_TYPES` via `HealthConnectSource` (origin package → record
-types + last data; app label/icon via `PackageManager` with a package-name
-fallback), plus a permission summary (granted/declared record-type permissions,
+apps come from a bounded 30-day scan of every declared `HcType` entry that is
+granted: one descending page of the newest 50 records per type via
+`HealthConnectSource` (origin package → record types + newest record end time;
+app label/icon via `PackageManager` with a package-name fallback; the screen
+states the newest-50-per-type rule), plus a localized record-type label
+mapping, a permission summary (granted/declared record-type permissions,
 history and background-read status) and a review action that launches the
 existing Health Connect permission flow. The catalog is `defaultDeviceCatalog()`
-grouped by category with search/filter and expandable Android details:
-`health_connect` steps, `cloud` status with a "Connect on your server" action
-that opens only the stored credential origin's `settings/integrations` page
-(explained when no connection), `gadgetbridge` guidance, and companion-app
-store links opened only for an allowlisted https store host matching the
-declared Play package (other links render as copyable text). iOS-only devices
-are omitted; the copy states permissions are granted per record type globally,
-not per app. Bridge refresh of the catalog is a later workstream.
+grouped by category with search/filter and expandable Android details derived
+from route kind/status (never raw catalog research notes): `health_connect`
+steps (or a planned notice), `cloud` status with a "Connect on your server"
+action that opens only the stored credential origin's `settings/integrations`
+page when the origin passes the https/allowed-cleartext + same-host + port
+policy (falling back to the configured base URL; explained when no connection or
+unverifiable origin), `gadgetbridge` guidance, and companion-app store links
+opened only for Google Play (`id=<packageId>`) or the Apple App Store
+(`/app/id<digits>`) over https (other links render as copyable text). iOS-only
+devices are omitted; the copy states permissions are granted per record type
+globally, not per app. Bridge refresh of the catalog is a later workstream.
 
 ## 4. The offline sync engine
 

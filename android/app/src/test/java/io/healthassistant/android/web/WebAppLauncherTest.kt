@@ -43,17 +43,68 @@ class WebAppLauncherTest {
     }
 
     @Test
-    fun integrations_url_is_derived_from_credential_origins_and_the_configured_path() {
+    fun `integrations url trusts only same-host https origins and falls back to the base url`() {
         assertEquals(
             "https://health.example/settings/integrations",
-            integrationsWebUrl("https://health.example/", "https://api.health.example"),
+            integrationsWebUrl("https://health.example/", "https://health.example"),
         )
         assertEquals(
-            "http://10.0.0.2:8000/settings/integrations",
-            integrationsWebUrl(null, "http://10.0.0.2:8000"),
+            "https://api.health.example/settings/integrations",
+            integrationsWebUrl("https://evil.example/", "https://api.health.example"),
+        )
+        assertEquals(
+            "https://api.health.example/settings/integrations",
+            integrationsWebUrl("https://app.api.health.example", "https://api.health.example"),
+        )
+        assertEquals(
+            "https://api.health.example/settings/integrations",
+            integrationsWebUrl("https://user@api.health.example", "https://api.health.example"),
+        )
+        assertEquals(
+            "https://api.health.example/settings/integrations",
+            integrationsWebUrl("http://api.health.example", "https://api.health.example"),
         )
         assertNull(integrationsWebUrl(null, null))
         assertNull(integrationsWebUrl("healthassistant://connect", null))
+    }
+
+    @Test
+    fun `cleartext advertisement is refused unless the connection explicitly allows cleartext`() {
+        assertNull(integrationsWebUrl(null, "http://10.0.0.2:8000", allowCleartext = false))
+        assertEquals(
+            "http://10.0.0.2:8000/settings/integrations",
+            integrationsWebUrl("http://10.0.0.2:8000", "http://10.0.0.2:8000", allowCleartext = true),
+        )
+        assertEquals(
+            "http://10.0.0.2:8000/settings/integrations",
+            integrationsWebUrl("http://10.0.0.2:3000", "http://10.0.0.2:8000", allowCleartext = true),
+        )
+        assertNull(
+            integrationsWebUrl("http://public.example.com", "http://public.example.com", allowCleartext = true),
+        )
+    }
+
+    @Test
+    fun `odd ports userinfo and scheme mismatches are refused`() {
+        assertNull(integrationsWebUrl(null, "https://user@api.example.com"))
+        assertNull(integrationsWebUrl(null, "https://user:pass@api.example.com"))
+        assertNull(integrationsWebUrl(null, "https://api.example.com:99999"))
+        assertEquals(
+            "https://api.example.com/settings/integrations",
+            integrationsWebUrl("https://api.example.com:8443", "https://api.example.com"),
+        )
+        assertEquals(
+            "https://api.example.com:8443/settings/integrations",
+            integrationsWebUrl("https://api.example.com:8443", "https://api.example.com:8443"),
+        )
+        assertEquals(
+            "https://api.example.com:8443/settings/integrations",
+            integrationsWebUrl("https://api.example.com:9999", "https://api.example.com:8443"),
+        )
+        assertEquals(
+            "https://api.example.com/settings/integrations",
+            integrationsWebUrl("javascript:alert(1)", "https://api.example.com"),
+        )
     }
 
     @Test
@@ -65,5 +116,7 @@ class WebAppLauncherTest {
         assertNull(trustedWebAppUrl("http://api.example.com", "http://api.example.com:8000", "admin/tenant/access"))
         assertNull(trustedWebAppUrl("https://evil.example", "https://api.example.com:8000", "admin/tenant/access"))
         assertNull(trustedWebAppUrl("https://api.example.com", null, "admin/tenant/access"))
+        assertNull(trustedWebAppUrl("https://user@api.example.com", "https://api.example.com:8000", "admin/tenant/access"))
+        assertNull(trustedWebAppUrl("https://api.example.com:9999", "https://api.example.com:8000", "admin/tenant/access"))
     }
 }

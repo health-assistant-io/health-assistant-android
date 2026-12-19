@@ -116,11 +116,12 @@ class HealthConnectSource(
     suspend fun grantedPermissions(): Set<String> = HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
 
     /**
-     * Bounded contributor scan for the Connected apps section: one page of
-     * each allowed [CONTRIBUTOR_RECORD_TYPES] entry in the recent window.
-     * Origins with records are grouped by package name with their record types
-     * and newest timestamp. A type the provider refuses (SecurityException,
-     * unsupported API) is skipped so the remaining types still report.
+     * Contributor scan for the Connected apps section: one descending page
+     * ([CONTRIBUTOR_PAGE_SIZE] records) of every granted [HcType] entry in
+     * [CONTRIBUTOR_RECORD_TYPES], in the recent window. Origins with records
+     * are grouped by package name with their record types and newest record
+     * end time. A type the provider refuses (SecurityException, unsupported
+     * API) is skipped so the remaining types still report.
      */
     suspend fun contributorActivity(
         sinceMs: Long,
@@ -133,33 +134,14 @@ class HealthConnectSource(
                 Instant.ofEpochMilli(sinceMs),
                 Instant.ofEpochMilli(untilMs),
             )
-        val latest = HashMap<Pair<HcType, String>, Long>()
-        for (type in CONTRIBUTOR_RECORD_TYPES) {
-            if (type !in allowedTypes) continue
-            try {
-                val records = readContributorPage(client, recordClassRecord(type), filter)
-                for (record in records) {
-                    val packageName =
-                        record.metadata.dataOrigin.packageName
-                            .takeIf { it.isNotBlank() } ?: continue
-                    val lastSeenMs = recordSpan(record)?.second?.minus(1L) ?: continue
-                    val key = type to packageName
-                    val previous = latest[key]
-                    if (previous == null || lastSeenMs > previous) latest[key] = lastSeenMs
-                }
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-            }
-        }
-        val activity =
-            latest.map { (key, lastSeenMs) ->
-                HcContributorActivity(
-                    packageName = key.second,
-                    type = key.first,
-                    lastSeenMs = lastSeenMs,
+        return scanContributorTypes(allowedTypes) { type ->
+            readContributorPage(client, recordClassRecord(type), filter).map { record ->
+                HcContributorRecord(
+                    packageName = record.metadata.dataOrigin.packageName,
+                    endMs = recordSpan(record)?.second?.minus(1L),
                 )
             }
-        return groupContributorActivity(activity)
+        }
     }
 
     @Suppress("UNCHECKED_CAST")

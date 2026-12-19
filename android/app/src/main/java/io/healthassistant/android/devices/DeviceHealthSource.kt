@@ -16,8 +16,8 @@ import io.healthassistant.shared.source.HcAvailability
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-fun interface DeviceCatalogSource {
-    fun load(): DeviceCatalog
+interface DeviceCatalogSource {
+    suspend fun load(): DeviceCatalog
 }
 
 interface DeviceHealthSource {
@@ -41,7 +41,7 @@ data class ContributorAppInfo(
 )
 
 object DefaultDeviceCatalogSource : DeviceCatalogSource {
-    override fun load(): DeviceCatalog = defaultDeviceCatalog()
+    override suspend fun load(): DeviceCatalog = withContext(Dispatchers.Default) { defaultDeviceCatalog() }
 }
 
 class AndroidDeviceHealthSource(

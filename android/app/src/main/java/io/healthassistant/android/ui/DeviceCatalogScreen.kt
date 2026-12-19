@@ -47,6 +47,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.healthassistant.android.R
 import io.healthassistant.android.devices.allowedCompanionStoreUrl
@@ -62,6 +65,7 @@ import io.healthassistant.shared.devices.DevicePlatform
 import io.healthassistant.shared.devices.DeviceRoute
 import io.healthassistant.shared.devices.DeviceRouteKind
 import io.healthassistant.shared.devices.DeviceRouteStatus
+import io.healthassistant.shared.healthconnect.HcType
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -200,6 +204,11 @@ private fun ConnectedAppsSection(
                 } else {
                     health.apps.forEach { app -> ConnectedAppRow(app) }
                 }
+                Text(
+                    stringResource(R.string.devices_connected_apps_scan_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
                 OutlinedButton(onClick = onRequestPermissions) {
                     Text(stringResource(R.string.devices_permissions_review))
                 }
@@ -274,11 +283,7 @@ private fun ConnectedAppRow(app: ConnectedAppUi) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(app.label, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    if (app.recordTypes.isEmpty()) {
-                        stringResource(R.string.devices_app_types_unknown)
-                    } else {
-                        app.recordTypes.joinToString(", ")
-                    },
+                    recordTypesLabel(app.recordTypes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -362,6 +367,7 @@ private fun CatalogBody(
                             device = device,
                             expanded = state.expandedDeviceId == device.id,
                             serverConnectAvailable = state.serverConnectAvailable,
+                            serverConnectBlocked = state.serverConnectBlocked,
                             onToggle = { onToggleDevice(device.id) },
                             onOpenServer = onOpenServer,
                             onOpenStoreLink = onOpenStoreLink,
@@ -378,14 +384,25 @@ private fun DeviceCard(
     device: Device,
     expanded: Boolean,
     serverConnectAvailable: Boolean,
+    serverConnectBlocked: Boolean,
     onToggle: () -> Unit,
     onOpenServer: (() -> Unit)?,
     onOpenStoreLink: (url: String, packageId: String) -> Unit,
 ) {
+    val expandAction = stringResource(if (expanded) R.string.devices_collapse_action else R.string.devices_expand_action)
+    val expandState = stringResource(if (expanded) R.string.devices_expanded_state else R.string.devices_collapsed_state)
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth()) {
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(12.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("device_row_${device.id}")
+                    .clickable(
+                        onClickLabel = expandAction,
+                        role = Role.Button,
+                        onClick = onToggle,
+                    ).semantics { stateDescription = expandState }
+                    .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -419,7 +436,7 @@ private fun DeviceCard(
                 )
                 Icon(
                     if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    contentDescription = null,
+                    contentDescription = expandAction,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -427,6 +444,7 @@ private fun DeviceCard(
                 DeviceDetails(
                     device = device,
                     serverConnectAvailable = serverConnectAvailable,
+                    serverConnectBlocked = serverConnectBlocked,
                     onOpenServer = onOpenServer,
                     onOpenStoreLink = onOpenStoreLink,
                 )
@@ -439,6 +457,7 @@ private fun DeviceCard(
 private fun DeviceDetails(
     device: Device,
     serverConnectAvailable: Boolean,
+    serverConnectBlocked: Boolean,
     onOpenServer: (() -> Unit)?,
     onOpenStoreLink: (url: String, packageId: String) -> Unit,
 ) {
@@ -446,9 +465,9 @@ private fun DeviceDetails(
         Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        device.notes?.let { notes ->
+        if (device.availability == DeviceAvailability.PLANNED) {
             Text(
-                notes,
+                stringResource(R.string.devices_availability_planned_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -470,6 +489,7 @@ private fun DeviceDetails(
                 AndroidRouteBlock(
                     route = route,
                     serverConnectAvailable = serverConnectAvailable,
+                    serverConnectBlocked = serverConnectBlocked,
                     onOpenServer = onOpenServer,
                 )
             }
@@ -484,6 +504,7 @@ private fun DeviceDetails(
 private fun AndroidRouteBlock(
     route: DeviceRoute,
     serverConnectAvailable: Boolean,
+    serverConnectBlocked: Boolean,
     onOpenServer: (() -> Unit)?,
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -511,7 +532,13 @@ private fun AndroidRouteBlock(
         when (route.kind) {
             DeviceRouteKind.HEALTH_CONNECT -> {
                 Text(
-                    stringResource(R.string.devices_route_health_connect_steps),
+                    stringResource(
+                        if (route.status == DeviceRouteStatus.PLANNED) {
+                            R.string.devices_route_health_connect_planned
+                        } else {
+                            R.string.devices_route_health_connect_steps
+                        },
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -520,6 +547,7 @@ private fun AndroidRouteBlock(
                 CloudRouteDetails(
                     route = route,
                     serverConnectAvailable = serverConnectAvailable,
+                    serverConnectBlocked = serverConnectBlocked,
                     onOpenServer = onOpenServer,
                 )
             }
@@ -539,6 +567,7 @@ private fun AndroidRouteBlock(
 private fun CloudRouteDetails(
     route: DeviceRoute,
     serverConnectAvailable: Boolean,
+    serverConnectBlocked: Boolean,
     onOpenServer: (() -> Unit)?,
 ) {
     when (route.status) {
@@ -548,7 +577,7 @@ private fun CloudRouteDetails(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            CloudServerAction(route, serverConnectAvailable, onOpenServer)
+            CloudServerAction(route, serverConnectAvailable, serverConnectBlocked, onOpenServer)
         }
         DeviceRouteStatus.PLANNED -> {
             Text(
@@ -556,7 +585,7 @@ private fun CloudRouteDetails(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            CloudServerAction(route, serverConnectAvailable, onOpenServer)
+            CloudServerAction(route, serverConnectAvailable, serverConnectBlocked, onOpenServer)
         }
         DeviceRouteStatus.NO_PUBLIC_API -> {
             Text(
@@ -573,6 +602,7 @@ private fun CloudRouteDetails(
 private fun CloudServerAction(
     route: DeviceRoute,
     serverConnectAvailable: Boolean,
+    serverConnectBlocked: Boolean,
     onOpenServer: (() -> Unit)?,
 ) {
     if (route.integrationId == null) return
@@ -582,7 +612,13 @@ private fun CloudServerAction(
         }
     } else {
         Text(
-            stringResource(R.string.devices_route_cloud_no_connection),
+            stringResource(
+                if (serverConnectBlocked) {
+                    R.string.devices_route_cloud_unverified_origin
+                } else {
+                    R.string.devices_route_cloud_no_connection
+                },
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -669,6 +705,60 @@ private fun availabilityLabel(availability: DeviceAvailability): String =
         when (availability) {
             DeviceAvailability.AVAILABLE -> R.string.devices_availability_available
             DeviceAvailability.PLANNED -> R.string.devices_availability_planned
+        },
+    )
+
+@Composable
+private fun recordTypesLabel(types: List<HcType>): String {
+    if (types.isEmpty()) return stringResource(R.string.devices_app_types_unknown)
+    var label = ""
+    for (type in types) {
+        if (label.isNotEmpty()) label += ", "
+        label += hcTypeLabel(type)
+    }
+    return label
+}
+
+@Composable
+private fun hcTypeLabel(type: HcType): String =
+    stringResource(
+        when (type) {
+            HcType.HEART_RATE -> R.string.devices_hc_heart_rate
+            HcType.STEPS -> R.string.devices_hc_steps
+            HcType.WEIGHT -> R.string.devices_hc_weight
+            HcType.OXYGEN_SATURATION -> R.string.devices_hc_oxygen_saturation
+            HcType.SLEEP_DURATION -> R.string.devices_hc_sleep_duration
+            HcType.BLOOD_PRESSURE_SYS -> R.string.devices_hc_blood_pressure_sys
+            HcType.BLOOD_PRESSURE_DIA -> R.string.devices_hc_blood_pressure_dia
+            HcType.BLOOD_GLUCOSE -> R.string.devices_hc_blood_glucose
+            HcType.BODY_TEMPERATURE -> R.string.devices_hc_body_temperature
+            HcType.RESPIRATION_RATE -> R.string.devices_hc_respiration_rate
+            HcType.HEIGHT -> R.string.devices_hc_height
+            HcType.DISTANCE -> R.string.devices_hc_distance
+            HcType.CALORIES -> R.string.devices_hc_calories
+            HcType.RESTING_HEART_RATE -> R.string.devices_hc_resting_heart_rate
+            HcType.HRV_RMSSD -> R.string.devices_hc_hrv_rmssd
+            HcType.VO2_MAX -> R.string.devices_hc_vo2_max
+            HcType.SLEEP_STAGE -> R.string.devices_hc_sleep_stage
+            HcType.EXERCISE_SESSION -> R.string.devices_hc_exercise_session
+            HcType.EXERCISE_DURATION -> R.string.devices_hc_exercise_duration
+            HcType.EXERCISE_ENERGY -> R.string.devices_hc_exercise_energy
+            HcType.SPEED -> R.string.devices_hc_speed
+            HcType.POWER -> R.string.devices_hc_power
+            HcType.FLOORS_CLIMBED -> R.string.devices_hc_floors_climbed
+            HcType.WHEELCHAIR_PUSHES -> R.string.devices_hc_wheelchair_pushes
+            HcType.BODY_FAT -> R.string.devices_hc_body_fat
+            HcType.LEAN_MASS -> R.string.devices_hc_lean_mass
+            HcType.BONE_MASS -> R.string.devices_hc_bone_mass
+            HcType.BASAL_METABOLIC_RATE -> R.string.devices_hc_basal_metabolic_rate
+            HcType.NUTRITION_ENERGY -> R.string.devices_hc_nutrition_energy
+            HcType.NUTRITION_PROTEIN -> R.string.devices_hc_nutrition_protein
+            HcType.NUTRITION_CARBS -> R.string.devices_hc_nutrition_carbs
+            HcType.NUTRITION_FAT -> R.string.devices_hc_nutrition_fat
+            HcType.HYDRATION -> R.string.devices_hc_hydration
+            HcType.MINDFULNESS -> R.string.devices_hc_mindfulness
+            HcType.MENSTRUAL_FLOW -> R.string.devices_hc_menstrual_flow
+            HcType.MENSTRUAL_PERIOD -> R.string.devices_hc_menstrual_period
         },
     )
 

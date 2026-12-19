@@ -26,6 +26,13 @@ class DeviceCatalogLinksTest {
                 "com.withings.wiscale2",
             )
         assertTrue(ok)
+        assertTrue(
+            isAllowedCompanionStoreUrl(
+                "https://play.google.com/store/apps/details?id=com.withings.wiscale2&hl=en",
+                DevicePlatform.ANDROID,
+                "com.withings.wiscale2",
+            ),
+        )
         assertFalse(
             isAllowedCompanionStoreUrl(
                 "https://play.google.com/store/apps/details?id=com.other.app",
@@ -47,12 +54,67 @@ class DeviceCatalogLinksTest {
                 "com.withings.wiscale2",
             ),
         )
+        assertFalse(
+            isAllowedCompanionStoreUrl(
+                "https://play.google.com:8443/store/apps/details?id=com.withings.wiscale2",
+                DevicePlatform.ANDROID,
+                "com.withings.wiscale2",
+            ),
+        )
+    }
+
+    @Test
+    fun `apple store link requires the app id path shape`() {
+        assertTrue(
+            isAllowedCompanionStoreUrl(
+                "https://apps.apple.com/app/id1234567890",
+                DevicePlatform.IOS,
+                "com.acme.demo",
+            ),
+        )
+        assertTrue(
+            isAllowedCompanionStoreUrl(
+                "https://apps.apple.com/us/app/id1234567890/",
+                DevicePlatform.IOS,
+                "com.acme.demo",
+            ),
+        )
+        assertFalse(
+            isAllowedCompanionStoreUrl(
+                "https://apps.apple.com/app/idabc",
+                DevicePlatform.IOS,
+                "com.acme.demo",
+            ),
+        )
+        assertFalse(
+            isAllowedCompanionStoreUrl(
+                "https://apps.apple.com/foo/id1234567890",
+                DevicePlatform.IOS,
+                "com.acme.demo",
+            ),
+        )
+        assertFalse(
+            isAllowedCompanionStoreUrl(
+                "https://user@apps.apple.com/app/id1234567890",
+                DevicePlatform.IOS,
+                "com.acme.demo",
+            ),
+        )
+        assertFalse(
+            isAllowedCompanionStoreUrl(
+                "http://apps.apple.com/app/id1234567890",
+                DevicePlatform.IOS,
+                "com.acme.demo",
+            ),
+        )
     }
 
     @Test
     fun `non-allowlisted hosts and cross-platform store hosts are refused`() {
         assertFalse(isAllowedStore("https://evil.example/app?packageId=com.acme.demo"))
         assertFalse(isAllowedStore("https://apps.apple.com/app/id123456789"))
+        assertFalse(isAllowedStore("https://apps.samsung.com/appstore/app.do?appId=com.acme.demo"))
+        assertFalse(isAllowedStore("https://appgallery.huawei.com/app/C100000"))
         assertFalse(
             isAllowedCompanionStoreUrl(
                 "https://play.google.com/store/apps/details?id=com.acme.demo",

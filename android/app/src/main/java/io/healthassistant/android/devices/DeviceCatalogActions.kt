@@ -16,6 +16,11 @@ object DeviceCatalogActions {
         packageId: String,
     ) {
         if (!isAllowedCompanionStoreUrl(url, DevicePlatform.ANDROID, packageId)) return
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        val intent =
+            Intent(Intent.ACTION_VIEW)
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .setData(Uri.parse(url))
+        runCatching { context.startActivity(intent) }
     }
 }

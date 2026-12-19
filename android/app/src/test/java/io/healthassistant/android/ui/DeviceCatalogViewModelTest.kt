@@ -59,6 +59,7 @@ class DeviceCatalogViewModelTest {
             assertTrue(vm.state.value.catalogLoading)
             assertTrue(vm.state.value.health is HealthConnectUiState.Loading)
             assertTrue(vm.state.value.serverConnectAvailable)
+            assertTrue(!vm.state.value.serverConnectBlocked)
 
             advanceUntilIdle()
             assertEquals(
@@ -192,8 +193,23 @@ class DeviceCatalogViewModelTest {
             assertTrue(ready.permissions.backgroundGranted)
             val app = ready.apps.single()
             assertEquals("com.acme.watch", app.label)
-            assertEquals(listOf("Heart Rate", "Steps"), app.recordTypes)
+            assertEquals(listOf(HcType.HEART_RATE, HcType.STEPS), app.recordTypes)
             assertEquals(1_700_000_000_000L, app.lastSeenMs)
+        }
+
+    @Test
+    fun `blocked server connect state is carried`() =
+        runTest(dispatcher) {
+            val vm =
+                DeviceCatalogViewModel(
+                    catalogSource = FakeCatalogSource { catalog() },
+                    healthSource = FakeHealthSource { readySnapshot() },
+                    serverConnectAvailable = false,
+                    serverConnectBlocked = true,
+                )
+            advanceUntilIdle()
+            assertTrue(vm.state.value.serverConnectBlocked)
+            assertTrue(!vm.state.value.serverConnectAvailable)
         }
 
     @Test
@@ -270,9 +286,9 @@ class DeviceCatalogViewModelTest {
         )
 
     private class FakeCatalogSource(
-        private val block: () -> DeviceCatalog,
+        private val block: suspend () -> DeviceCatalog,
     ) : DeviceCatalogSource {
-        override fun load(): DeviceCatalog = block()
+        override suspend fun load(): DeviceCatalog = block()
     }
 
     private class FakeHealthSource(
