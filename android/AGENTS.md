@@ -29,6 +29,7 @@ app/shared/  (Kotlin Multiplatform: jvm() + linuxX64(); group io.healthassistant
 │   ├── reminders/     MedicationSchedule (window + FHIR derivation + next dose),
 │   │                  ReminderRecords (raw bridge body), ReminderCache
 │   ├── richtext/      HtmlToMarkdown + TextFormat
+│   ├── devices/       Device catalog models + defensive parser + bundled JSON snapshot (from core devices.json)
 │   ├── time/          Clock / SystemClock
 │   └── data/          BridgeModels (pure DTOs) + cache rows + Normalization/Stats/Chart*
 ├── jvmMain/       JVM-only I/O boundary

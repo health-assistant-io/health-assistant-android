@@ -78,6 +78,21 @@ must implement are specified in
 | `data/cache/` | Cache contracts + rows: `ObservationCache`, `BiomarkerCache`, `ExaminationCache`, `DocumentCache`, `ClinicalRecordCache`, `NotificationCache`, `CacheMetaStore` (staleness) — connection-scoped, Room-backed reactive caches |
 | `alerts/` | `AlertRule` + `AlertOp` + `Breach` + the pure evaluator (time-window evidence + cooldown semantics) and `outboxItemToPoint` (push-hook mapping) — M5 local threshold alerts |
 | `chat/` | Chat wire DTOs + SSE frame parser + turn reducer, the trust-boundary text sanitizer, `ask_user` card projection and the `ChatGateway` contract |
+| `devices/` | Device catalog (schemaVersion 1) models + defensive parser + bundled JSON snapshot (`DefaultDeviceCatalogJson.kt`) generated from core `devices.json` by `scripts/sync-device-catalog.py` |
+
+**Device catalog.** `shared/devices/` mirrors the core `devices.json` schema:
+devices carry per-platform routes (`health_connect`, `cloud`, `gadgetbridge`,
+`apple_export`, `healthkit`), status lives on the route, and cloud routes name
+an `integrationId`. The parser is forward-tolerant so an old build survives a
+newer core catalog: unknown fields are ignored at every object level, a higher
+`schemaVersion` is parsed best-effort, and an unknown enum value skips only the
+affected route or device; malformed documents throw `DeviceCatalogException`
+instead of crashing. The bundled snapshot (`defaultDeviceCatalogJson` /
+`defaultDeviceCatalog()`) is generated from core
+`backend/app/extensions/catalog/devices.json` by
+`scripts/sync-device-catalog.py` — `--check` fails when it is stale (normalized
+JSON comparison), and `--source` / `--core-dir` / `HA_CORE_DIR` point at another
+core checkout.
 
 ### `app/android/app/` (Jetpack Compose)
 

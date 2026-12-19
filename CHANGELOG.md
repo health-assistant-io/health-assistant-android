@@ -6,6 +6,14 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+### Added
+
+- **Device catalog data layer.** The shared core now carries the official vendor
+  device catalog (`schemaVersion` 1) as a bundled JSON snapshot generated from
+  core `devices.json` (`scripts/sync-device-catalog.py`, with a `--check` drift
+  gate) and parses it defensively, so the app keeps working against a newer
+  catalog with unknown fields or enum values. No screen uses it yet.
+
 ## [v1.6.1] - 2026-12-19
 
 ### Changed

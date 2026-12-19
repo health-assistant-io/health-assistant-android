@@ -14,7 +14,7 @@
   `.settings`, `.monitoring`, `.work`, `.webview`, `.ui`, `.ui.navigation`,
   `.ui.components`, `.ui.theme`).
 - Shared core: `io.healthassistant.shared` (+ `.sync`, `.healthconnect`,
-  `.source`, `.onboarding`, `.data`).
+  `.source`, `.onboarding`, `.devices`, `.data`).
 - Bridge SDK (in `core/.../kotlin-sdk/`): `io.healthassistant.bridge`.
 
 ## UI / navigation
