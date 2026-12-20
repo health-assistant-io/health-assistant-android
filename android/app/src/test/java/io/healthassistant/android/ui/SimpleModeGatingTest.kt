@@ -107,6 +107,7 @@ class SimpleModeGatingTest {
                 onOpenSyncSettings = null,
                 onOpenDataStorage = null,
                 onOpenServerNotifications = null,
+                onOpenDevices = {},
                 onOpenAccessibility = null,
                 onOpenPrivacy = {},
                 onOpenAbout = {},
@@ -118,6 +119,7 @@ class SimpleModeGatingTest {
 
         composeRule.onNodeWithText("Server: https://health.example").assertIsDisplayed()
         composeRule.onNodeWithText("App mode").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Devices & apps").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Privacy & data").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("About").performScrollTo().assertIsDisplayed()
 

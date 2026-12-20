@@ -113,6 +113,55 @@ class HealthConnectSource(
                 .contains(HealthConnectPermissions.BACKGROUND_READ)
         }.getOrDefault(false)
 
+    suspend fun grantedPermissions(): Set<String> = HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
+
+    /**
+     * Contributor scan for the Connected apps section: one descending page
+     * ([CONTRIBUTOR_PAGE_SIZE] records) of every granted [HcType] entry in
+     * [CONTRIBUTOR_RECORD_TYPES], in the recent window. Origins with records
+     * are grouped by package name with their record types and newest record
+     * end time. A type the provider refuses (SecurityException, unsupported
+     * API) is skipped so the remaining types still report.
+     */
+    suspend fun contributorActivity(
+        sinceMs: Long,
+        untilMs: Long,
+        allowedTypes: Set<HcType>,
+    ): List<HcContributorOrigin> {
+        val client = HealthConnectClient.getOrCreate(context)
+        val filter =
+            TimeRangeFilter.between(
+                Instant.ofEpochMilli(sinceMs),
+                Instant.ofEpochMilli(untilMs),
+            )
+        return scanContributorTypes(allowedTypes) { type ->
+            readContributorPage(client, recordClassRecord(type), filter).map { record ->
+                HcContributorRecord(
+                    packageName = record.metadata.dataOrigin.packageName,
+                    endMs = recordSpan(record)?.second?.minus(1L),
+                )
+            }
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun recordClassRecord(type: HcType): KClass<Record> = recordClass(type) as KClass<Record>
+
+    private suspend fun <T : Record> readContributorPage(
+        client: HealthConnectClient,
+        recordType: KClass<T>,
+        filter: TimeRangeFilter,
+    ): List<T> =
+        client
+            .readRecords(
+                ReadRecordsRequest(
+                    recordType = recordType,
+                    timeRangeFilter = filter,
+                    ascendingOrder = false,
+                    pageSize = CONTRIBUTOR_PAGE_SIZE,
+                ),
+            ).records
+
     override suspend fun read(
         types: Set<HcType>,
         cursors: Map<HcType, HcCursorState>,

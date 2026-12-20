@@ -6,6 +6,43 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ## [Unreleased]
 
+### Added
+
+- **Devices & apps.** Profile now has a **Devices & apps** page. It lists apps
+  that wrote the Health Assistant record types in the last 30 days (app name
+  and icon with a package-name fallback, localized record types, last data from
+  the newest 50 records per type, and a permission summary that makes clear
+  permissions are granted per record type for the whole app, with a review
+  action), and the supported device catalog grouped by category with search,
+  filter and expandable Android setup details derived from each route's kind
+  and status — Health Connect steps, companion app store links (Google Play or
+  the Apple App Store only, https with declared package/path validation;
+  otherwise shown as copyable text), a cloud "Connect on your server" hand-off
+  to the configured server's integrations page only when the origin passes the
+  same-host/port and transport rules (explained otherwise), and Gadgetbridge
+  guidance. iOS-only devices are omitted; catalog research notes are not shown;
+  no vendor logos are shipped.
+- **Catalog refresh from the signed bridge.** With a connected server the
+  device catalog attempts a refresh on every open and from the refresh action
+  (hidden when not connected, with one in-flight request guard) through the
+  signed bridge `GET /catalog` route. A successful answer updates the device
+  list and overlays installed/enabled, incompatible/revoked and
+  newer-version-requires-server-upgrade state on cloud routes. The last-good
+  answer is cached per connection (ETag/version); the 6-hour TTL only seeds the
+  pre-refresh stale marker, and a failed refresh immediately marks the cached
+  overlay stale with a truthful notice. Old servers without `surface_flags`
+  are still probed; `feature_disabled`, 404/400, network errors or
+  malformed/oversize answers keep the bundled catalog silently — no error
+  banner, crash or blank screen. The cache is cleared on connection purge and
+  ignored after a server address change.
+- **Device catalog data layer.** The shared core now carries the official vendor
+  device catalog (`schemaVersion` 1) as a bundled JSON snapshot generated from
+  core `devices.json` (`scripts/sync-device-catalog.py`, with a `--check` drift
+  gate) and parses it defensively, so the app keeps working against a newer
+  catalog with unknown fields or enum values. The same script copies the bridge
+  catalog conformance fixture for golden tests. The Devices & apps screen
+  renders the catalog.
+
 ## [v1.6.1] - 2026-12-19
 
 ### Changed

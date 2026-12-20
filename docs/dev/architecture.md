@@ -78,6 +78,43 @@ must implement are specified in
 | `data/cache/` | Cache contracts + rows: `ObservationCache`, `BiomarkerCache`, `ExaminationCache`, `DocumentCache`, `ClinicalRecordCache`, `NotificationCache`, `CacheMetaStore` (staleness) — connection-scoped, Room-backed reactive caches |
 | `alerts/` | `AlertRule` + `AlertOp` + `Breach` + the pure evaluator (time-window evidence + cooldown semantics) and `outboxItemToPoint` (push-hook mapping) — M5 local threshold alerts |
 | `chat/` | Chat wire DTOs + SSE frame parser + turn reducer, the trust-boundary text sanitizer, `ask_user` card projection and the `ChatGateway` contract |
+| `devices/` | Device catalog (schemaVersion 1) models + defensive parser + bundled JSON snapshot (`DefaultDeviceCatalogJson.kt`) generated from core `devices.json` by `scripts/sync-device-catalog.py`; signed bridge `GET /catalog` parser/mapper (`RemoteCatalog`, `RemoteCatalogParser`, `BridgeCatalog`) tolerant to unknown fields, size-capped and typed-unavailable |
+
+**Device catalog.** `shared/devices/` mirrors the core `devices.json` schema:
+devices carry per-platform routes (`health_connect`, `cloud`, `gadgetbridge`,
+`apple_export`, `healthkit`), status lives on the route, and cloud routes name
+an `integrationId`. The parser is forward-tolerant so an old build survives a
+newer core catalog: unknown fields are ignored at every object level, a higher
+`schemaVersion` is parsed best-effort, and an unknown enum value skips only the
+affected route or device; malformed documents throw `DeviceCatalogException`
+instead of crashing. The bundled snapshot (`defaultDeviceCatalogJson` /
+`defaultDeviceCatalog()`) is generated from core
+`backend/app/extensions/catalog/devices.json` by
+`scripts/sync-device-catalog.py` — `--check` fails when it is stale (normalized
+JSON comparison), and `--source` / `--core-dir` / `HA_CORE_DIR` point at another
+core checkout. The same script copies the bridge conformance fixture
+`integrations/health-assistant-bridge/conformance/fixtures/catalog.json` into
+`shared/src/jvmTest/resources/fixtures/catalog.json` for the golden parser test
+and checks it in `--check`.
+
+**Remote catalog refresh.** `BridgeCatalog.fetch(client)` calls the signed
+`GET /catalog` route over the shared `BridgeClient`. `ServerFeature.CATALOG`
+gates on `surface_flags.catalog`: when the handshake reports the flag off the
+route is skipped; old servers without `surface_flags` are still probed and a
+404/400, `feature_disabled`, or malformed/oversize >256 KiB answer resolves to
+a typed `CatalogRefreshResult.Unavailable` that keeps the bundled catalog
+silently. The body read is capped (Content-Length precheck plus a bounded
+channel read; the server-side 256 KiB cap and HMAC transport remain the
+primary defence). `RemoteCatalogParser` maps the response's embedded device
+catalog through the existing `DeviceCatalog` parser and merges the
+integration/installed overlay (installed, enabled, updateAvailable,
+requiresCoreUpgrade, incompatible, revoked). The app keeps the last-good
+overlay in a DataStore cache (`DeviceCatalogCache`, keyed by connection id +
+base URL + catalog ETag/version, cleared on connection purge/server change).
+The ViewModel attempts a refresh on every open and on the manual refresh
+action (hidden when not connected) with a single in-flight guard; the 6-hour
+TTL only seeds the pre-refresh stale marker, and a failed refresh immediately
+marks a cached overlay stale. Fallback to the bundled catalog is silent.
 
 ### `app/android/app/` (Jetpack Compose)
 
@@ -86,15 +123,47 @@ must implement are specified in
 | `HAApplication` | Koin startup, periodic `SyncWorker`, 7 notification channels, `AppLockManager` init |
 | `MainActivity` | `FragmentActivity` (for BiometricPrompt), AppLock gate (`isLocked` StateFlow), `ProcessLifecycleOwner` observer for the 60s grace window |
 | `data/` | `CredentialStore` (EncryptedSharedPreferences), `RoomOutboxStore` (Phase C, encrypted Room — replaces the plaintext `SqliteOutboxStore`), `ConnectionRepository`, `DocumentOpener` (FileProvider + remembered viewer), `AppLockManager` (biometric + PIN + SHA-256 hashed PIN in EncryptedSharedPreferences), `DatabaseKeyProvider`/`DatabaseMigrator` (Phase C SQLCipher key + one-shot migration), `cache/` (Room DB + DAO) |
-| `source/` | `HealthConnectSource` (36 HC record types → `RawSample`), `SourceRegistry` |
+| `source/` | `HealthConnectSource` (36 HC record types → `RawSample`), `SourceRegistry`, bounded 30-day contributor scan (`HcContributorScan`) for Connected apps |
 | `settings/` | `SyncSettings` + DataStore, `SyncSettingsScreen`, `HealthConnectPermissions`, `UiPreferences` (a11y) |
+| `devices/` | Device catalog link allowlist + filter helpers (`DeviceCatalogLinks`, `DeviceCatalogActions`), `DeviceHealthSource` / `DefaultDeviceCatalogSource`, and `AndroidDeviceHealthSource` (Health Connect grants + contributor scan, PackageManager label/icon with package fallback) — W6; DataStore last-good overlay cache (`DeviceCatalogCache`) + bridge refresh orchestrator (`DeviceCatalogRepository`) — W5-A2 |
 | `alerts/` | `AlertRulesRepository` (DataStore-backed rules), `AlertEngine` (cache subscription + `onSyncedItems` evaluation, pure Kotlin), `AlertEngineHost` (per-active-connection engine lifecycle), `AlertNotifications` + `AndroidAlertNotifier` + `AlertPhrases` (`ha_alert` channel, plain-language breach text) — M5 |
 | `monitoring/` | `SyncMonitorRepository` (StateFlow), `SyncScreen` (plain-language) |
 | `work/` | `SyncWorker` (read-then-drain loop, chained passes, live progress), `SyncScheduler`, `SyncNotifications` |
 | `ui/` | AppRoot (NavHost + 5-tab bottom bar), all screens/routes/ViewModels (see §5), `theme/`, `components/`, `navigation/` |
 | `chat/` | Native streaming AI chat (W2.5): `ChatRoute`/`ChatScreen`/`ChatViewModel`, `VoiceRecorder`; read-only `ask_user` cards resolve over the bridge, write cards are previews with a web hand-off |
 | `widget/` | M4 Glance home-screen widgets — Latest vitals (2x2), Single metric ring (2x1) + its configuration activity, Live heart rate (4x2, canvas sparkline); `WidgetDataRepository` (cache-only reads of the ACTIVE connection), `WidgetStateMapper` (pure JVM-tested cache→UI mapping), `WidgetRefresher` (30-min periodic, 1/min-capped re-render), token-mapped `WidgetTheme` |
-| `web/` | `WebAppLauncher` + `webAppUrl` (Custom Tabs hand-off to the PWA — web dashboard, full record, write-card approval) |
+| `web/` | `WebAppLauncher` + `webAppUrl` (Custom Tabs hand-off to the PWA — web dashboard, full record, write-card approval), `integrationsWebUrl` (the configured connection origin's Integrations page) |
+
+**Devices & apps (W6).** `Profile › Devices & apps` (`HARoutes.DEVICES` →
+`DeviceCatalogRoute` / `DeviceCatalogScreen` / `DeviceCatalogViewModel`) shows
+the Health Connect connected apps and the device catalog. Connected
+apps come from a bounded 30-day scan of every declared `HcType` entry that is
+granted: one descending page of the newest 50 records per type via
+`HealthConnectSource` (origin package → record types + newest record end time;
+app label/icon via `PackageManager` with a package-name fallback; the screen
+states the newest-50-per-type rule), plus a localized record-type label
+mapping, a permission summary (granted/declared record-type permissions,
+history and background-read status) and a review action that launches the
+existing Health Connect permission flow. The catalog is `defaultDeviceCatalog()`
+grouped by category with search/filter and expandable Android details derived
+from route kind/status (never raw catalog research notes): `health_connect`
+steps (or a planned notice), `cloud` status with a "Connect on your server"
+action that opens only the stored credential origin's `settings/integrations`
+page when the origin passes the https/allowed-cleartext + same-host + port
+policy (falling back to the configured base URL; explained when no connection or
+unverifiable origin), `gadgetbridge` guidance, and companion-app store links
+opened only for Google Play (`id=<packageId>`) or the Apple App Store
+(`/app/id<digits>`) over https (other links render as copyable text). iOS-only
+devices are omitted; the copy states permissions are granted per record type
+globally, not per app. When a signed connection exists, the ViewModel attempts
+the signed bridge `GET /catalog` refresh on every open (and via the top-bar
+refresh action, hidden when not connected, with one shared in-flight guard),
+overlays remote devices and installed/enabled/incompatible/revoked/T1-update
+status on cloud routes, keeps the bundled catalog visible immediately and falls
+back to the cached last-good overlay (marked stale when refresh fails) or the
+bundled catalog silently when the route is unavailable or the surface flag is
+off. Old servers without `surface_flags` are still probed; 404/400 responses
+are ignored silently.
 
 ## 4. The offline sync engine
 

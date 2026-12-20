@@ -136,6 +136,7 @@ object HARoutes {
     const val ACCESSIBILITY = "accessibility"
     const val PRIVACY = "privacy"
     const val ABOUT = "about"
+    const val DEVICES = "devices"
 
     // Biomarkers list (Records › Biomarkers) + its graph detail + the
     // multi-metric wellness overview (M6).

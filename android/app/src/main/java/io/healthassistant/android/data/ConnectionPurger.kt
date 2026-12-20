@@ -25,6 +25,8 @@ interface ConnectionPurgeSideEffects {
     fun cancelReminders(connectionId: String)
 
     fun cancelNotifications(connectionId: String)
+
+    suspend fun clearDeviceCatalog(connectionId: String) {}
 }
 
 /**
@@ -124,6 +126,12 @@ class AndroidConnectionPurgeSideEffects(
         ConnectionNotificationLedger.ids(appContext, connectionId).forEach { manager.cancel(it) }
         ConnectionNotificationLedger.clear(appContext, connectionId)
     }
+
+    override suspend fun clearDeviceCatalog(connectionId: String) {
+        io.healthassistant.android.devices
+            .DataStoreDeviceCatalogCache(appContext)
+            .clear(connectionId)
+    }
 }
 
 /**
@@ -190,6 +198,7 @@ class ConnectionPurger(
         sideEffects.cancelReminders(connectionId)
         sideEffects.cancelNotifications(connectionId)
         sideEffects.clearPushRegistration(connectionId)
+        sideEffects.clearDeviceCatalog(connectionId)
     }
 
     private fun uploadsDir(): File = File(context.applicationContext.filesDir, EncryptedStagedFileStore.DIR_NAME)

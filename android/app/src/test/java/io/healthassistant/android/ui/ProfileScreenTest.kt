@@ -26,6 +26,7 @@ class ProfileScreenTest {
         onOpenSyncSettings: () -> Unit = {},
         onOpenAlerts: (() -> Unit)? = {},
         onOpenServerNotifications: () -> Unit = {},
+        onOpenDevices: (() -> Unit)? = {},
         onOpenAccessibility: () -> Unit = {},
         onOpenPrivacy: () -> Unit = {},
         onOpenAbout: () -> Unit = {},
@@ -43,6 +44,7 @@ class ProfileScreenTest {
                 onOpenDataStorage = {},
                 onOpenAlerts = onOpenAlerts,
                 onOpenServerNotifications = onOpenServerNotifications,
+                onOpenDevices = onOpenDevices,
                 onOpenAccessibility = onOpenAccessibility,
                 onOpenPrivacy = onOpenPrivacy,
                 onOpenAbout = onOpenAbout,
@@ -112,6 +114,22 @@ class ProfileScreenTest {
         screen(onOpenWebApp = null)
 
         composeRule.onNodeWithText("Open web dashboard").assertDoesNotExist()
+    }
+
+    @Test
+    fun devices_and_apps_row_navigates() {
+        var opened = false
+        screen(onOpenDevices = { opened = true })
+
+        composeRule.onNodeWithText("Devices & apps").performScrollTo().performClick()
+        assertTrue(opened)
+    }
+
+    @Test
+    fun devices_and_apps_row_hidden_without_callback() {
+        screen(onOpenDevices = null)
+
+        composeRule.onNodeWithText("Devices & apps").assertDoesNotExist()
     }
 
     @Test

@@ -33,5 +33,7 @@ class AppModuleResolutionTest {
             koin.get<io.healthassistant.android.alerts.AlertRulesRepository>()
             koin.get<io.healthassistant.android.alerts.AlertEngineHost>()
             koin.get<io.healthassistant.android.widget.WidgetDataRepository>()
+            koin.get<io.healthassistant.android.devices.DeviceCatalogRepository>()
+            koin.get<io.healthassistant.android.devices.DeviceCatalogCache>()
         }
 }
