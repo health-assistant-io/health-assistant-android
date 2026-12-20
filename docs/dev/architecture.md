@@ -79,6 +79,7 @@ must implement are specified in
 | `alerts/` | `AlertRule` + `AlertOp` + `Breach` + the pure evaluator (time-window evidence + cooldown semantics) and `outboxItemToPoint` (push-hook mapping) — M5 local threshold alerts |
 | `chat/` | Chat wire DTOs + SSE frame parser + turn reducer, the trust-boundary text sanitizer, `ask_user` card projection and the `ChatGateway` contract |
 | `devices/` | Device catalog (schemaVersion 1) models + defensive parser + bundled JSON snapshot (`DefaultDeviceCatalogJson.kt`) generated from core `devices.json` by `scripts/sync-device-catalog.py`; signed bridge `GET /catalog` parser/mapper (`RemoteCatalog`, `RemoteCatalogParser`, `BridgeCatalog`) tolerant to unknown fields, size-capped and typed-unavailable |
+| `analytics/` | CGM analytics payload (`schemaVersion` 1) models + defensive parser (`CgmAnalytics`, `CgmAnalyticsParser`) and signed bridge `GET /analytics/cgm` client (`BridgeCgmAnalytics`) — unknown-field tolerant, nullable SD/CV and AGP statistics, 48 half-hour bins, typed unavailable/malformed results, 256 KiB cap |
 
 **Device catalog.** `shared/devices/` mirrors the core `devices.json` schema:
 devices carry per-platform routes (`health_connect`, `cloud`, `gadgetbridge`,
@@ -115,6 +116,25 @@ The ViewModel attempts a refresh on every open and on the manual refresh
 action (hidden when not connected) with a single in-flight guard; the 6-hour
 TTL only seeds the pre-refresh stale marker, and a failed refresh immediately
 marks a cached overlay stale. Fallback to the bundled catalog is silent.
+
+**CGM analytics.** `BridgeCgmAnalytics.fetch(client, days, timezone, …)` calls
+the signed `GET /analytics/cgm` route (query params URL-encoded over the shared
+`BridgeClient`). `ServerFeature.CGM_ANALYTICS` gates on
+`surface_flags.cgm_analytics`: when the handshake reports the flag off the route
+is skipped; old servers without `surface_flags` are still probed, and a
+404/400/403, `feature_disabled`, 5xx or transport error resolves to a typed
+`CgmAnalyticsResult.Unavailable` so the glucose screen keeps its raw curve with
+no error UI. A malformed or oversize (>256 KiB) 2xx body is a typed
+`CgmAnalyticsResult.Malformed`. `CgmAnalyticsParser` ignores unknown fields at
+every level, keeps nullable SD/CV and AGP bin statistics (`null` for empty
+bins), and requires `schemaVersion` 1. The golden fixture
+`shared/src/jvmTest/resources/fixtures/cgm_analytics.json` mirrors the bridge
+payload. `GlucoseViewModel` loads analytics independently from the raw daily
+observations (period state 7/14/30/90, default 14, stale/cancel guard on period
+changes and retry); `GlucoseScreen` replaces the old server-analytics notice
+with the analytics card (summary metrics, thresholds, GMI caveat, burden,
+quality, Compose `Canvas` AGP chart with content description, insufficient-AGP
+reason-aware state, disclaimer) and renders only server values.
 
 ### `app/android/app/` (Jetpack Compose)
 

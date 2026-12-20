@@ -8,6 +8,22 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ### Added
 
+- **CGM analytics on the glucose screen.** The read-only glucose view now
+  shows a server-computed CGM analytics card for the selected period
+  (7/14/30/90 days, default 14) from the signed bridge `GET /analytics/cgm`
+  route: time in range, time below/above each threshold, mean glucose, GMI
+  with a reliable/unreliable note and an estimate-not-lab-HbA1c caveat,
+  variability (CV/SD), low/high burden episodes, data days/coverage/skipped
+  readings, the thresholds used, and a 24-hour ambulatory glucose profile
+  (AGP) band chart (10th–90th and 25th–75th percentile bands, median line,
+  time and mg/dL axes, screen-reader summary). When the AGP minimums are
+  not met, the card explains the 5-day / 70 % coverage requirement with the
+  period's actual values. The disclaimer, loading, error-with-retry and
+  no-data states are localized in all six languages. The raw daily curve
+  stays unchanged; an older server, switched-off feature flag, absent route
+  or permission error leaves it untouched with no error UI, while a
+  malformed or oversized response shows a retryable message. The client
+  only renders server values — no clinical metric is calculated on device.
 - **Devices & apps.** Profile now has a **Devices & apps** page. It lists apps
   that wrote the Health Assistant record types in the last 30 days (app name
   and icon with a package-name fallback, localized record types, last data from
