@@ -5,14 +5,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.healthassistant.android.devices.CatalogRefreshOutcome
+import io.healthassistant.android.devices.DeviceCatalogRepository
 import io.healthassistant.android.devices.DeviceCatalogSource
 import io.healthassistant.android.devices.DeviceHealthSnapshot
 import io.healthassistant.android.devices.DeviceHealthSource
 import io.healthassistant.android.settings.HealthConnectPermissions
+import io.healthassistant.shared.devices.CatalogIntegrationOverlay
+import io.healthassistant.shared.devices.CatalogUnavailableReason
 import io.healthassistant.shared.devices.DEVICE_CATALOG_SCHEMA_VERSION
 import io.healthassistant.shared.devices.DeviceCatalog
 import io.healthassistant.shared.devices.DeviceCategory
+import io.healthassistant.shared.devices.RemoteCatalog
 import io.healthassistant.shared.healthconnect.HcType
+import io.healthassistant.shared.onboarding.ConnectionCredential
 import io.healthassistant.shared.source.HcAvailability
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +63,8 @@ data class ConnectedAppUi(
     val lastSeenMs: Long,
 )
 
+enum class CatalogOrigin { BUNDLED, CACHED, REMOTE }
+
 data class DeviceCatalogUiState(
     val catalog: DeviceCatalog? = null,
     val catalogLoading: Boolean = true,
@@ -67,6 +75,11 @@ data class DeviceCatalogUiState(
     val health: HealthConnectUiState = HealthConnectUiState.Loading,
     val serverConnectAvailable: Boolean = false,
     val serverConnectBlocked: Boolean = false,
+    val catalogOrigin: CatalogOrigin = CatalogOrigin.BUNDLED,
+    val catalogRefreshing: Boolean = false,
+    val catalogStale: Boolean = false,
+    val catalogVersion: String? = null,
+    val catalogIntegrations: Map<String, CatalogIntegrationOverlay> = emptyMap(),
 )
 
 class DeviceCatalogViewModel(
@@ -74,6 +87,8 @@ class DeviceCatalogViewModel(
     private val healthSource: DeviceHealthSource,
     serverConnectAvailable: Boolean = false,
     serverConnectBlocked: Boolean = false,
+    private val catalogRepository: DeviceCatalogRepository? = null,
+    private val credential: ConnectionCredential? = null,
 ) : ViewModel() {
     private val mutableState =
         MutableStateFlow(
@@ -89,6 +104,12 @@ class DeviceCatalogViewModel(
     }
 
     fun retry() = loadAll()
+
+    fun refreshCatalog() {
+        if (catalogRepository == null || credential == null) return
+        if (mutableState.value.catalogRefreshing) return
+        viewModelScope.launch { refreshCatalogInternal() }
+    }
 
     fun refreshHealth() {
         mutableState.value = mutableState.value.copy(health = HealthConnectUiState.Loading)
@@ -114,22 +135,98 @@ class DeviceCatalogViewModel(
             mutableState.value.copy(
                 catalogLoading = true,
                 catalogError = false,
+                catalogRefreshing = catalogRepository != null && credential != null,
                 health = HealthConnectUiState.Loading,
             )
-        viewModelScope.launch {
-            val catalog = runCatching { catalogSource.load() }.getOrNull()
-            val usable =
-                catalog != null &&
-                    catalog.schemaVersion >= DEVICE_CATALOG_SCHEMA_VERSION &&
-                    catalog.devices.isNotEmpty()
-            mutableState.value =
-                mutableState.value.copy(
-                    catalog = catalog.takeIf { usable },
-                    catalogLoading = false,
-                    catalogError = !usable,
-                )
-            loadHealth()
+        viewModelScope.launch { loadCatalog() }
+        viewModelScope.launch { loadHealth() }
+    }
+
+    private suspend fun loadCatalog() {
+        val catalog = runCatching { catalogSource.load() }.getOrNull()
+        val usable =
+            catalog != null &&
+                catalog.schemaVersion >= DEVICE_CATALOG_SCHEMA_VERSION &&
+                catalog.devices.isNotEmpty()
+        mutableState.value =
+            mutableState.value.copy(
+                catalog = catalog.takeIf { usable },
+                catalogLoading = false,
+                catalogError = !usable,
+                catalogOrigin = CatalogOrigin.BUNDLED,
+                catalogStale = false,
+                catalogVersion = null,
+                catalogIntegrations = emptyMap(),
+            )
+        val repository = catalogRepository
+        val connected = credential
+        if (repository == null || connected == null) {
+            mutableState.value = mutableState.value.copy(catalogRefreshing = false)
+            return
         }
+        val cached = runCatching { repository.loadCached(connected) }.getOrNull()
+        if (cached != null &&
+            cached.catalog.devices.devices
+                .isNotEmpty()
+        ) {
+            applyRemote(
+                cached.catalog,
+                origin = CatalogOrigin.CACHED,
+                stale = repository.isStale(cached.fetchedAtMs),
+            )
+        }
+        refreshCatalogInternal()
+    }
+
+    private suspend fun refreshCatalogInternal() {
+        val repository = catalogRepository
+        val connected = credential
+        if (repository == null || connected == null) {
+            mutableState.value = mutableState.value.copy(catalogRefreshing = false)
+            return
+        }
+        mutableState.value = mutableState.value.copy(catalogRefreshing = true)
+        val outcome =
+            try {
+                repository.refresh(connected)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                CatalogRefreshOutcome.Unavailable(CatalogUnavailableReason.NETWORK)
+            }
+        when (outcome) {
+            is CatalogRefreshOutcome.Updated -> {
+                applyRemote(outcome.catalog, origin = CatalogOrigin.REMOTE, stale = false)
+                mutableState.value = mutableState.value.copy(catalogRefreshing = false, catalogError = false)
+            }
+            is CatalogRefreshOutcome.Unavailable -> {
+                val state = mutableState.value
+                val showingRemote = state.catalogOrigin != CatalogOrigin.BUNDLED && state.catalog != null
+                mutableState.value =
+                    state.copy(
+                        catalogRefreshing = false,
+                        catalogStale = if (showingRemote) true else state.catalogStale,
+                    )
+            }
+        }
+    }
+
+    private fun applyRemote(
+        remote: RemoteCatalog,
+        origin: CatalogOrigin,
+        stale: Boolean,
+    ) {
+        if (remote.devices.devices.isEmpty() || remote.devices.schemaVersion < DEVICE_CATALOG_SCHEMA_VERSION) return
+        mutableState.value =
+            mutableState.value.copy(
+                catalog = remote.devices,
+                catalogLoading = false,
+                catalogError = false,
+                catalogOrigin = origin,
+                catalogStale = stale,
+                catalogVersion = remote.catalogVersion,
+                catalogIntegrations = remote.integrations,
+            )
     }
 
     private suspend fun loadHealth() {
@@ -187,6 +284,8 @@ class DeviceCatalogViewModel(
             healthSource: DeviceHealthSource,
             serverConnectAvailable: Boolean,
             serverConnectBlocked: Boolean = false,
+            catalogRepository: DeviceCatalogRepository? = null,
+            credential: ConnectionCredential? = null,
         ) = viewModelFactory {
             initializer {
                 DeviceCatalogViewModel(
@@ -194,6 +293,8 @@ class DeviceCatalogViewModel(
                     healthSource,
                     serverConnectAvailable,
                     serverConnectBlocked,
+                    catalogRepository,
+                    credential,
                 )
             }
         }

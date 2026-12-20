@@ -1320,4 +1320,12 @@
     <string name="devices_hc_mindfulness">Mindfulness</string>
     <string name="devices_hc_menstrual_flow">Menstrual Flow</string>
     <string name="devices_hc_menstrual_period">Menstrual Period</string>
+    <string name="devices_catalog_refresh">Refresh device list</string>
+    <string name="devices_catalog_refreshing">Updating device list…</string>
+    <string name="devices_catalog_stale">Showing the saved device list — couldn\'t refresh from your server.</string>
+    <string name="devices_route_cloud_connected">Connected on your server</string>
+    <string name="devices_route_cloud_installed_disabled">Installed on your server, disabled</string>
+    <string name="devices_route_cloud_incompatible">This integration is incompatible with your server version.</string>
+    <string name="devices_route_cloud_revoked">This integration has been revoked on your server.</string>
+    <string name="devices_route_cloud_update_requires_core">A newer version is available — it requires a server upgrade.</string>
 </resources>

@@ -9,6 +9,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.healthassistant.android.devices.DeviceCatalogActions
+import io.healthassistant.android.devices.DeviceCatalogRepository
 import io.healthassistant.android.devices.DeviceCatalogSource
 import io.healthassistant.android.devices.DeviceHealthSource
 import io.healthassistant.android.settings.HealthConnectPermissions
@@ -24,6 +25,7 @@ fun DeviceCatalogRoute(
 ) {
     val context = LocalContext.current
     val catalogSource: DeviceCatalogSource = koinInject()
+    val catalogRepository: DeviceCatalogRepository = koinInject()
     val healthSource: DeviceHealthSource = koinInject()
     val serverUrl =
         remember(credential?.baseUrl, credential?.frontendBaseUrl, credential?.allowCleartext) {
@@ -42,6 +44,8 @@ fun DeviceCatalogRoute(
                     healthSource = healthSource,
                     serverConnectAvailable = serverUrl != null,
                     serverConnectBlocked = serverConnectBlocked,
+                    catalogRepository = catalogRepository,
+                    credential = credential,
                 ),
         )
     val state by vm.state.collectAsStateWithLifecycle()
@@ -53,6 +57,7 @@ fun DeviceCatalogRoute(
         state = state,
         onBack = onBack,
         onRetry = vm::retry,
+        onRefreshCatalog = vm::refreshCatalog,
         onQueryChange = vm::onQueryChange,
         onCategorySelected = vm::onCategorySelected,
         onToggleDevice = vm::onToggleDevice,

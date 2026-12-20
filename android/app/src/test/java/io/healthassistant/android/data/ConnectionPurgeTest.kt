@@ -204,6 +204,7 @@ class ConnectionPurgeTest {
             assertEquals("conn-b", sideEffects.remindersCancelledFor)
             assertEquals("conn-b", sideEffects.notificationsCancelledFor)
             assertEquals("conn-b", sideEffects.pushClearedFor)
+            assertEquals("conn-b", sideEffects.catalogClearedFor)
         }
 
     @Test
@@ -500,6 +501,7 @@ class ConnectionPurgeTest {
         var pushClearedFor: String? = null
         var remindersCancelledFor: String? = null
         var notificationsCancelledFor: String? = null
+        var catalogClearedFor: String? = null
 
         override suspend fun clearReminderCache(connectionId: String) {
             reminderClearedFor = connectionId
@@ -519,6 +521,10 @@ class ConnectionPurgeTest {
 
         override fun cancelNotifications(connectionId: String) {
             notificationsCancelledFor = connectionId
+        }
+
+        override suspend fun clearDeviceCatalog(connectionId: String) {
+            catalogClearedFor = connectionId
         }
     }
 

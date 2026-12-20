@@ -78,7 +78,7 @@ must implement are specified in
 | `data/cache/` | Cache contracts + rows: `ObservationCache`, `BiomarkerCache`, `ExaminationCache`, `DocumentCache`, `ClinicalRecordCache`, `NotificationCache`, `CacheMetaStore` (staleness) — connection-scoped, Room-backed reactive caches |
 | `alerts/` | `AlertRule` + `AlertOp` + `Breach` + the pure evaluator (time-window evidence + cooldown semantics) and `outboxItemToPoint` (push-hook mapping) — M5 local threshold alerts |
 | `chat/` | Chat wire DTOs + SSE frame parser + turn reducer, the trust-boundary text sanitizer, `ask_user` card projection and the `ChatGateway` contract |
-| `devices/` | Device catalog (schemaVersion 1) models + defensive parser + bundled JSON snapshot (`DefaultDeviceCatalogJson.kt`) generated from core `devices.json` by `scripts/sync-device-catalog.py` |
+| `devices/` | Device catalog (schemaVersion 1) models + defensive parser + bundled JSON snapshot (`DefaultDeviceCatalogJson.kt`) generated from core `devices.json` by `scripts/sync-device-catalog.py`; signed bridge `GET /catalog` parser/mapper (`RemoteCatalog`, `RemoteCatalogParser`, `BridgeCatalog`) tolerant to unknown fields, size-capped and typed-unavailable |
 
 **Device catalog.** `shared/devices/` mirrors the core `devices.json` schema:
 devices carry per-platform routes (`health_connect`, `cloud`, `gadgetbridge`,
@@ -92,7 +92,23 @@ instead of crashing. The bundled snapshot (`defaultDeviceCatalogJson` /
 `backend/app/extensions/catalog/devices.json` by
 `scripts/sync-device-catalog.py` — `--check` fails when it is stale (normalized
 JSON comparison), and `--source` / `--core-dir` / `HA_CORE_DIR` point at another
-core checkout.
+core checkout. The same script copies the bridge conformance fixture
+`integrations/health-assistant-bridge/conformance/fixtures/catalog.json` into
+`shared/src/jvmTest/resources/fixtures/catalog.json` for the golden parser test
+and checks it in `--check`.
+
+**Remote catalog refresh.** `BridgeCatalog.fetch(client)` calls the signed
+`GET /catalog` route over the shared `BridgeClient` (`ServerFeature.CATALOG`
+gates on `surface_flags.catalog`; a 404/400, `feature_disabled`, an old core
+or a malformed/oversize >256 KiB body resolves to a typed
+`CatalogRefreshResult.Unavailable`). `RemoteCatalogParser` maps the response's
+embedded device catalog through the existing `DeviceCatalog` parser and merges
+the integration/installed overlay (installed, enabled, updateAvailable,
+requiresCoreUpgrade, incompatible, revoked). The app keeps the last-good
+overlay in a DataStore cache (`DeviceCatalogCache`, keyed by connection id +
+base URL + catalog ETag/version, 6-hour freshness TTL, cleared on connection
+purge/server change) and falls back to the bundled catalog silently when the
+route is unavailable.
 
 ### `app/android/app/` (Jetpack Compose)
 
@@ -103,7 +119,7 @@ core checkout.
 | `data/` | `CredentialStore` (EncryptedSharedPreferences), `RoomOutboxStore` (Phase C, encrypted Room — replaces the plaintext `SqliteOutboxStore`), `ConnectionRepository`, `DocumentOpener` (FileProvider + remembered viewer), `AppLockManager` (biometric + PIN + SHA-256 hashed PIN in EncryptedSharedPreferences), `DatabaseKeyProvider`/`DatabaseMigrator` (Phase C SQLCipher key + one-shot migration), `cache/` (Room DB + DAO) |
 | `source/` | `HealthConnectSource` (36 HC record types → `RawSample`), `SourceRegistry`, bounded 30-day contributor scan (`HcContributorScan`) for Connected apps |
 | `settings/` | `SyncSettings` + DataStore, `SyncSettingsScreen`, `HealthConnectPermissions`, `UiPreferences` (a11y) |
-| `devices/` | Device catalog link allowlist + filter helpers (`DeviceCatalogLinks`, `DeviceCatalogActions`), `DeviceHealthSource` / `DefaultDeviceCatalogSource`, and `AndroidDeviceHealthSource` (Health Connect grants + contributor scan, PackageManager label/icon with package fallback) — W6 |
+| `devices/` | Device catalog link allowlist + filter helpers (`DeviceCatalogLinks`, `DeviceCatalogActions`), `DeviceHealthSource` / `DefaultDeviceCatalogSource`, and `AndroidDeviceHealthSource` (Health Connect grants + contributor scan, PackageManager label/icon with package fallback) — W6; DataStore last-good overlay cache (`DeviceCatalogCache`) + bridge refresh orchestrator (`DeviceCatalogRepository`) — W5-A2 |
 | `alerts/` | `AlertRulesRepository` (DataStore-backed rules), `AlertEngine` (cache subscription + `onSyncedItems` evaluation, pure Kotlin), `AlertEngineHost` (per-active-connection engine lifecycle), `AlertNotifications` + `AndroidAlertNotifier` + `AlertPhrases` (`ha_alert` channel, plain-language breach text) — M5 |
 | `monitoring/` | `SyncMonitorRepository` (StateFlow), `SyncScreen` (plain-language) |
 | `work/` | `SyncWorker` (read-then-drain loop, chained passes, live progress), `SyncScheduler`, `SyncNotifications` |
@@ -133,7 +149,13 @@ unverifiable origin), `gadgetbridge` guidance, and companion-app store links
 opened only for Google Play (`id=<packageId>`) or the Apple App Store
 (`/app/id<digits>`) over https (other links render as copyable text). iOS-only
 devices are omitted; the copy states permissions are granted per record type
-globally, not per app. Bridge refresh of the catalog is a later workstream.
+globally, not per app. When a signed connection exists and the server advertises
+`surface_flags.catalog`, the ViewModel refreshes the signed bridge `GET /catalog`
+route on open (and via the top-bar refresh action), overlays remote devices and
+installed/enabled/incompatible/revoked/T1-update status on cloud routes, keeps
+the bundled catalog visible immediately and falls back to the cached last-good
+overlay (marked stale) or the bundled catalog silently when the route is
+unavailable.
 
 ## 4. The offline sync engine
 

@@ -1,10 +1,15 @@
 package io.healthassistant.android.ui
 
+import io.healthassistant.android.devices.CachedRemoteCatalog
+import io.healthassistant.android.devices.CatalogRefreshOutcome
 import io.healthassistant.android.devices.ContributorAppInfo
+import io.healthassistant.android.devices.DeviceCatalogRepository
 import io.healthassistant.android.devices.DeviceCatalogSource
 import io.healthassistant.android.devices.DeviceHealthSnapshot
 import io.healthassistant.android.devices.DeviceHealthSource
 import io.healthassistant.android.settings.HealthConnectPermissions
+import io.healthassistant.shared.devices.CatalogIntegrationOverlay
+import io.healthassistant.shared.devices.CatalogUnavailableReason
 import io.healthassistant.shared.devices.DEVICE_CATALOG_SCHEMA_VERSION
 import io.healthassistant.shared.devices.Device
 import io.healthassistant.shared.devices.DeviceAvailability
@@ -14,7 +19,9 @@ import io.healthassistant.shared.devices.DevicePlatform
 import io.healthassistant.shared.devices.DeviceRoute
 import io.healthassistant.shared.devices.DeviceRouteKind
 import io.healthassistant.shared.devices.DeviceRouteStatus
+import io.healthassistant.shared.devices.RemoteCatalog
 import io.healthassistant.shared.healthconnect.HcType
+import io.healthassistant.shared.onboarding.ConnectionCredential
 import io.healthassistant.shared.source.HcAvailability
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -249,6 +256,197 @@ class DeviceCatalogViewModelTest {
             assertNull(vm.state.value.catalog)
         }
 
+    @Test
+    fun `bridge refresh overlays remote devices and integration state`() =
+        runTest(dispatcher) {
+            val repo = FakeCatalogRepository(refreshOutcome = CatalogRefreshOutcome.Updated(remote(), 500L))
+            val vm =
+                DeviceCatalogViewModel(
+                    catalogSource = FakeCatalogSource { catalog() },
+                    healthSource = FakeHealthSource { readySnapshot() },
+                    catalogRepository = repo,
+                    credential = credential(),
+                )
+            advanceUntilIdle()
+            val state = vm.state.value
+            assertEquals(
+                "remote-watch",
+                state.catalog
+                    ?.devices
+                    ?.single()
+                    ?.id,
+            )
+            assertEquals(CatalogOrigin.REMOTE, state.catalogOrigin)
+            assertEquals("2026-12-19.1", state.catalogVersion)
+            assertTrue(state.catalogIntegrations.getValue("withings").installed)
+            assertTrue(state.catalogIntegrations.getValue("withings").enabled)
+            assertTrue(!state.catalogRefreshing)
+            assertTrue(!state.catalogStale)
+            assertTrue(!state.catalogError)
+            assertEquals(credential(), repo.lastCredential)
+        }
+
+    @Test
+    fun `old core flag off keeps the bundled catalog silently`() =
+        runTest(dispatcher) {
+            listOf(
+                CatalogUnavailableReason.FEATURE_DISABLED,
+                CatalogUnavailableReason.NOT_FOUND,
+                CatalogUnavailableReason.VALIDATION,
+            ).forEach { reason ->
+                val repo = FakeCatalogRepository(refreshOutcome = CatalogRefreshOutcome.Unavailable(reason))
+                val vm =
+                    DeviceCatalogViewModel(
+                        catalogSource = FakeCatalogSource { catalog() },
+                        healthSource = FakeHealthSource { readySnapshot() },
+                        catalogRepository = repo,
+                        credential = credential(),
+                    )
+                advanceUntilIdle()
+                val state = vm.state.value
+                assertEquals(
+                    "bundled catalog stays visible",
+                    "demo-watch",
+                    state.catalog
+                        ?.devices
+                        ?.single()
+                        ?.id,
+                )
+                assertEquals(CatalogOrigin.BUNDLED, state.catalogOrigin)
+                assertTrue(!state.catalogError)
+                assertTrue(!state.catalogStale)
+                assertTrue(!state.catalogRefreshing)
+                assertTrue(state.catalogIntegrations.isEmpty())
+            }
+        }
+
+    @Test
+    fun `network failure keeps cached last-good and marks it stale`() =
+        runTest(dispatcher) {
+            val cached = CachedRemoteCatalog(remote(deviceId = "cached-watch"), "raw", 1_000L)
+            val repo =
+                FakeCatalogRepository(
+                    cached = cached,
+                    refreshOutcome = CatalogRefreshOutcome.Unavailable(CatalogUnavailableReason.NETWORK),
+                )
+            val vm =
+                DeviceCatalogViewModel(
+                    catalogSource = FakeCatalogSource { catalog() },
+                    healthSource = FakeHealthSource { readySnapshot() },
+                    catalogRepository = repo,
+                    credential = credential(),
+                )
+            advanceUntilIdle()
+            val state = vm.state.value
+            assertEquals(
+                "cached-watch",
+                state.catalog
+                    ?.devices
+                    ?.single()
+                    ?.id,
+            )
+            assertEquals(CatalogOrigin.CACHED, state.catalogOrigin)
+            assertTrue(state.catalogStale)
+            assertTrue(!state.catalogError)
+            assertTrue(state.catalogIntegrations.getValue("withings").enabled)
+        }
+
+    @Test
+    fun `refresh shows loading over cached data then applies success`() =
+        runTest(dispatcher) {
+            val gate = CompletableDeferred<CatalogRefreshOutcome>()
+            val cached = CachedRemoteCatalog(remote(deviceId = "cached-watch"), "raw", 1_000L)
+            val repo = FakeCatalogRepository(cached = cached, gate = gate)
+            val vm =
+                DeviceCatalogViewModel(
+                    catalogSource = FakeCatalogSource { catalog() },
+                    healthSource = FakeHealthSource { readySnapshot() },
+                    catalogRepository = repo,
+                    credential = credential(),
+                )
+            advanceUntilIdle()
+            assertEquals(
+                "cached-watch",
+                vm.state.value.catalog
+                    ?.devices
+                    ?.single()
+                    ?.id,
+            )
+            assertTrue(vm.state.value.catalogRefreshing)
+            assertEquals(1, repo.refreshCalls)
+
+            gate.complete(CatalogRefreshOutcome.Updated(remote(deviceId = "fresh-watch", version = "2026-12-19.2"), 2_000L))
+            advanceUntilIdle()
+            val state = vm.state.value
+            assertTrue(!state.catalogRefreshing)
+            assertEquals(
+                "fresh-watch",
+                state.catalog
+                    ?.devices
+                    ?.single()
+                    ?.id,
+            )
+            assertEquals(CatalogOrigin.REMOTE, state.catalogOrigin)
+            assertEquals("2026-12-19.2", state.catalogVersion)
+            assertTrue(!state.catalogStale)
+        }
+
+    @Test
+    fun `manual refresh requests the catalog again and applies the newer answer`() =
+        runTest(dispatcher) {
+            val repo = FakeCatalogRepository(refreshOutcome = CatalogRefreshOutcome.Updated(remote(), 500L))
+            val vm =
+                DeviceCatalogViewModel(
+                    catalogSource = FakeCatalogSource { catalog() },
+                    healthSource = FakeHealthSource { readySnapshot() },
+                    catalogRepository = repo,
+                    credential = credential(),
+                )
+            advanceUntilIdle()
+            repo.refreshOutcome = CatalogRefreshOutcome.Updated(remote(deviceId = "manual-watch", version = "2026-12-20.1"), 3_000L)
+
+            vm.refreshCatalog()
+            advanceUntilIdle()
+
+            assertEquals(2, repo.refreshCalls)
+            assertEquals(
+                "manual-watch",
+                vm.state.value.catalog
+                    ?.devices
+                    ?.single()
+                    ?.id,
+            )
+            assertEquals("2026-12-20.1", vm.state.value.catalogVersion)
+        }
+
+    private fun credential(): ConnectionCredential = ConnectionCredential("https://server.example", "conn-1")
+
+    private fun remote(
+        deviceId: String = "remote-watch",
+        version: String = "2026-12-19.1",
+    ): RemoteCatalog =
+        RemoteCatalog(
+            schemaVersion = 1,
+            catalogVersion = version,
+            catalogEtag = "sha256:etag",
+            generatedAt = "2026-12-19T00:00:00Z",
+            devices = catalog(device(deviceId, DeviceCategory.BLOOD_PRESSURE)),
+            integrations =
+                mapOf(
+                    "withings" to
+                        CatalogIntegrationOverlay(
+                            id = "withings",
+                            installed = true,
+                            enabled = true,
+                            updateAvailable = false,
+                            requiresCoreUpgrade = false,
+                            incompatible = false,
+                            revoked = false,
+                        ),
+                ),
+            installed = emptyList(),
+        )
+
     private fun readySnapshot(): DeviceHealthSnapshot =
         DeviceHealthSnapshot(
             availability = HcAvailability.AVAILABLE,
@@ -295,5 +493,25 @@ class DeviceCatalogViewModelTest {
         private val block: suspend () -> DeviceHealthSnapshot,
     ) : DeviceHealthSource {
         override suspend fun load(): DeviceHealthSnapshot = block()
+    }
+
+    private class FakeCatalogRepository(
+        private val cached: CachedRemoteCatalog? = null,
+        var refreshOutcome: CatalogRefreshOutcome =
+            CatalogRefreshOutcome.Unavailable(CatalogUnavailableReason.NOT_FOUND),
+        private val gate: CompletableDeferred<CatalogRefreshOutcome>? = null,
+    ) : DeviceCatalogRepository {
+        var refreshCalls = 0
+        var lastCredential: ConnectionCredential? = null
+
+        override suspend fun loadCached(credential: ConnectionCredential?): CachedRemoteCatalog? = cached
+
+        override suspend fun refresh(credential: ConnectionCredential?): CatalogRefreshOutcome {
+            refreshCalls += 1
+            lastCredential = credential
+            return gate?.await() ?: refreshOutcome
+        }
+
+        override suspend fun clear(connectionId: String) = Unit
     }
 }

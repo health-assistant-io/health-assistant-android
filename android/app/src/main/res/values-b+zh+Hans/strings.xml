@@ -1215,4 +1215,12 @@
     <string name="devices_hc_mindfulness">正念</string>
     <string name="devices_hc_menstrual_flow">月经流量</string>
     <string name="devices_hc_menstrual_period">月经周期</string>
+    <string name="devices_catalog_refresh">刷新设备列表</string>
+    <string name="devices_catalog_refreshing">正在更新设备列表…</string>
+    <string name="devices_catalog_stale">显示已保存的设备列表——无法从服务器刷新。</string>
+    <string name="devices_route_cloud_connected">已在服务器上连接</string>
+    <string name="devices_route_cloud_installed_disabled">已在服务器上安装，已停用</string>
+    <string name="devices_route_cloud_incompatible">此集成与您的服务器版本不兼容。</string>
+    <string name="devices_route_cloud_revoked">此集成已在您的服务器上被撤销。</string>
+    <string name="devices_route_cloud_update_requires_core">有较新版本可用——需要升级服务器。</string>
 </resources>

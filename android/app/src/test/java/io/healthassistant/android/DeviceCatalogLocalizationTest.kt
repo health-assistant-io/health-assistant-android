@@ -32,4 +32,19 @@ class DeviceCatalogLocalizationTest {
             context.getString(R.string.devices_connected_apps_empty),
         )
     }
+
+    @Test
+    fun `catalog refresh and overlay copy resolves in german`() {
+        assertEquals("Geräteliste aktualisieren", context.getString(R.string.devices_catalog_refresh))
+        assertEquals("Geräteliste wird aktualisiert…", context.getString(R.string.devices_catalog_refreshing))
+        assertNotEquals(
+            "Showing the saved device list — couldn't refresh from your server.",
+            context.getString(R.string.devices_catalog_stale),
+        )
+        assertEquals("Auf Ihrem Server verbunden", context.getString(R.string.devices_route_cloud_connected))
+        assertNotEquals(
+            "A newer version is available — it requires a server upgrade.",
+            context.getString(R.string.devices_route_cloud_update_requires_core),
+        )
+    }
 }

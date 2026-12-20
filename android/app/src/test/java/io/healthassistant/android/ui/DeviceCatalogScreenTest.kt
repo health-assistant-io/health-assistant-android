@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import io.healthassistant.shared.devices.CatalogIntegrationOverlay
 import io.healthassistant.shared.devices.CompanionApp
 import io.healthassistant.shared.devices.Device
 import io.healthassistant.shared.devices.DeviceAvailability
@@ -314,9 +315,90 @@ class DeviceCatalogScreenTest {
         assertTrue(retried)
     }
 
+    @Test
+    fun `refresh action is labelled and fires the callback`() {
+        var refreshed = false
+        setScreen(baseState(), onRefreshCatalog = { refreshed = true })
+
+        composeRule.onNodeWithContentDescription("Refresh device list").performClick()
+
+        assertTrue(refreshed)
+    }
+
+    @Test
+    fun `refreshing and stale states are shown truthfully`() {
+        setScreen(baseState(catalogRefreshing = true, catalogStale = true))
+
+        composeRule.onNodeWithText("Updating device list…").assertExists()
+        composeRule
+            .onNodeWithText("Showing the saved device list — couldn't refresh from your server.")
+            .assertExists()
+    }
+
+    @Test
+    fun `cloud route shows connected and disabled integration states from the overlay`() {
+        setScreen(
+            baseState(
+                expandedDeviceId = "cloud-supported",
+                catalogIntegrations = mapOf("withings" to overlay(installed = true, enabled = true)),
+            ),
+        )
+        composeRule.onNodeWithText("Connected on your server").assertExists()
+    }
+
+    @Test
+    fun `cloud route reflects an installed disabled integration`() {
+        setScreen(
+            baseState(
+                expandedDeviceId = "cloud-supported",
+                catalogIntegrations = mapOf("withings" to overlay(installed = true, enabled = false)),
+            ),
+        )
+        composeRule.onNodeWithText("Installed on your server, disabled").assertExists()
+    }
+
+    @Test
+    fun `cloud route reflects incompatible and revoked integrations`() {
+        setScreen(
+            baseState(
+                expandedDeviceId = "cloud-supported",
+                catalogIntegrations = mapOf("withings" to overlay(incompatible = true)),
+            ),
+        )
+        composeRule.onNodeWithText("This integration is incompatible with your server version.").assertExists()
+        composeRule.onNodeWithText("Connect on your server").assertDoesNotExist()
+    }
+
+    @Test
+    fun `cloud route reflects a revoked integration`() {
+        setScreen(
+            baseState(
+                expandedDeviceId = "cloud-supported",
+                catalogIntegrations = mapOf("withings" to overlay(revoked = true)),
+            ),
+        )
+        composeRule.onNodeWithText("This integration has been revoked on your server.").assertExists()
+        composeRule.onNodeWithText("Connect on your server").assertDoesNotExist()
+    }
+
+    @Test
+    fun `T1 update notice appears only when update and core upgrade flags are present`() {
+        setScreen(
+            baseState(
+                expandedDeviceId = "cloud-supported",
+                catalogIntegrations =
+                    mapOf("withings" to overlay(updateAvailable = true, requiresCoreUpgrade = true)),
+            ),
+        )
+        composeRule
+            .onNodeWithText("A newer version is available — it requires a server upgrade.")
+            .assertExists()
+    }
+
     private fun setScreen(
         state: DeviceCatalogUiState,
         onRetry: () -> Unit = {},
+        onRefreshCatalog: () -> Unit = {},
         onQueryChange: (String) -> Unit = {},
         onCategorySelected: (DeviceCategory?) -> Unit = {},
         onToggleDevice: (String) -> Unit = {},
@@ -329,6 +411,7 @@ class DeviceCatalogScreenTest {
                 state = state,
                 onBack = {},
                 onRetry = onRetry,
+                onRefreshCatalog = onRefreshCatalog,
                 onQueryChange = onQueryChange,
                 onCategorySelected = onCategorySelected,
                 onToggleDevice = onToggleDevice,
@@ -349,6 +432,9 @@ class DeviceCatalogScreenTest {
         expandedDeviceId: String? = null,
         serverConnectAvailable: Boolean = true,
         serverConnectBlocked: Boolean = false,
+        catalogRefreshing: Boolean = false,
+        catalogStale: Boolean = false,
+        catalogIntegrations: Map<String, CatalogIntegrationOverlay> = emptyMap(),
     ): DeviceCatalogUiState =
         DeviceCatalogUiState(
             catalog = catalog,
@@ -360,6 +446,27 @@ class DeviceCatalogScreenTest {
             health = health,
             serverConnectAvailable = serverConnectAvailable,
             serverConnectBlocked = serverConnectBlocked,
+            catalogRefreshing = catalogRefreshing,
+            catalogStale = catalogStale,
+            catalogIntegrations = catalogIntegrations,
+        )
+
+    private fun overlay(
+        installed: Boolean = true,
+        enabled: Boolean = true,
+        updateAvailable: Boolean = false,
+        requiresCoreUpgrade: Boolean = false,
+        incompatible: Boolean = false,
+        revoked: Boolean = false,
+    ): CatalogIntegrationOverlay =
+        CatalogIntegrationOverlay(
+            id = "withings",
+            installed = installed,
+            enabled = enabled,
+            updateAvailable = updateAvailable,
+            requiresCoreUpgrade = requiresCoreUpgrade,
+            incompatible = incompatible,
+            revoked = revoked,
         )
 
     private fun permissions(

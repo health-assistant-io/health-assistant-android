@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""Sync the bundled device catalog asset from the core devices.json.
+"""Sync the bundled device catalog asset and bridge catalog fixture from core.
 
 The single source of truth is the core repo's
-``backend/app/extensions/catalog/devices.json`` (schemaVersion 1). This script
-embeds it in
+``backend/app/extensions/catalog/devices.json`` (schemaVersion 1) plus the
+bridge conformance fixture
+``integrations/health-assistant-bridge/conformance/fixtures/catalog.json``.
+This script embeds devices.json in
 ``shared/src/commonMain/kotlin/io/healthassistant/shared/devices/DefaultDeviceCatalogJson.kt``
 so the KMP shared module ships an offline copy without a JVM-only resource
-loader.
+loader, and copies the catalog fixture to
+``shared/src/jvmTest/resources/fixtures/catalog.json`` for the golden parser
+test.
 
 Usage:
-    python3 scripts/sync-device-catalog.py            # regenerate the asset
+    python3 scripts/sync-device-catalog.py            # regenerate both
     python3 scripts/sync-device-catalog.py --check    # exit 1 when stale
 
 Source resolution (first match wins):
@@ -22,9 +26,9 @@ Internal device research notes (`notes`) are stripped from the bundled
 projection because the app never renders them; the generated asset only
 carries the fields the app consumes.
 
-``--check`` compares the parsed bundled projections (notes omitted), so
-whitespace, key-order or notes-only changes in the source never fail the drift
-gate; any consumed-field change does.
+``--check`` compares the parsed bundled projections (notes omitted) and the
+parsed catalog fixture, so whitespace or key-order changes never fail the
+drift gate; any consumed-field change does.
 """
 
 from __future__ import annotations
@@ -50,6 +54,14 @@ ASSET = (
     / "DefaultDeviceCatalogJson.kt"
 )
 CATALOG_REL = Path("backend") / "app" / "extensions" / "catalog" / "devices.json"
+CATALOG_FIXTURE_REL = (
+    Path("integrations")
+    / "health-assistant-bridge"
+    / "conformance"
+    / "fixtures"
+    / "catalog.json"
+)
+CATALOG_FIXTURE = ROOT / "shared" / "src" / "jvmTest" / "resources" / "fixtures" / "catalog.json"
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 HEADER = (
@@ -58,10 +70,13 @@ HEADER = (
 )
 
 
-def resolve_source(args: argparse.Namespace) -> Path:
+def resolve_core_root(args: argparse.Namespace) -> tuple[Path, Path]:
     if args.source:
         path = Path(args.source).expanduser()
-        return path if path.is_absolute() else (Path.cwd() / path).resolve()
+        source = path if path.is_absolute() else (Path.cwd() / path).resolve()
+        if len(source.parents) > 4:
+            return source.parents[4].resolve(), source
+        return source.parent.resolve(), source
     raw = args.core_dir or os.environ.get("HA_CORE_DIR")
     if raw:
         core = Path(raw).expanduser()
@@ -69,7 +84,12 @@ def resolve_source(args: argparse.Namespace) -> Path:
             core = ROOT / core
     else:
         core = ROOT / ".." / "core"
-    return (core / CATALOG_REL).resolve()
+    core = core.resolve()
+    return core, (core / CATALOG_REL).resolve()
+
+
+def resolve_fixture_source(core_root: Path) -> Path:
+    return (core_root / CATALOG_FIXTURE_REL).resolve()
 
 
 def load_document(path: Path) -> dict:
@@ -139,6 +159,23 @@ def render_asset(document: dict) -> str:
     )
 
 
+def load_fixture(path: Path) -> tuple[dict, str]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        print(f"error: cannot read catalog fixture {path}: {exc}", file=sys.stderr)
+        raise SystemExit(1)
+    try:
+        document = json.loads(text)
+    except json.JSONDecodeError as exc:
+        print(f"error: {path} is not valid JSON: {exc}", file=sys.stderr)
+        raise SystemExit(1)
+    if not isinstance(document, dict):
+        print("error: catalog fixture must be a JSON object", file=sys.stderr)
+        raise SystemExit(1)
+    return document, text
+
+
 def extract_embedded(text: str) -> dict:
     parts = text.split('"""')
     if len(parts) != 3:
@@ -172,8 +209,10 @@ def main(argv: list[str]) -> int:
     )
     args = parser.parse_args(argv)
 
-    source = resolve_source(args)
+    core_root, source = resolve_core_root(args)
     document = load_document(source)
+    fixture_source = resolve_fixture_source(core_root)
+    fixture_document, fixture_text = load_fixture(fixture_source)
 
     if args.check:
         if not ASSET.is_file():
@@ -186,12 +225,25 @@ def main(argv: list[str]) -> int:
                 file=sys.stderr,
             )
             return 1
-        print("device catalog bundle is up to date")
+        if not CATALOG_FIXTURE.is_file():
+            print(f"catalog fixture is missing: {CATALOG_FIXTURE.relative_to(ROOT)}", file=sys.stderr)
+            return 1
+        copied_document, _ = load_fixture(CATALOG_FIXTURE)
+        if normalize(copied_document) != normalize(fixture_document):
+            print(
+                "catalog fixture is stale: run python3 scripts/sync-device-catalog.py",
+                file=sys.stderr,
+            )
+            return 1
+        print("device catalog bundle and catalog fixture are up to date")
         return 0
 
     ASSET.parent.mkdir(parents=True, exist_ok=True)
     ASSET.write_text(render_asset(document), encoding="utf-8")
     print(f"wrote {ASSET.relative_to(ROOT)} from {source}")
+    CATALOG_FIXTURE.parent.mkdir(parents=True, exist_ok=True)
+    CATALOG_FIXTURE.write_text(fixture_text if fixture_text.endswith("\n") else fixture_text + "\n", encoding="utf-8")
+    print(f"wrote {CATALOG_FIXTURE.relative_to(ROOT)} from {fixture_source}")
     return 0
 
 

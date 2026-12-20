@@ -28,7 +28,11 @@ import io.healthassistant.android.data.cache.CacheMigrations
 import io.healthassistant.android.data.cache.FileDocumentByteStore
 import io.healthassistant.android.data.cache.ObservationDatabase
 import io.healthassistant.android.devices.AndroidDeviceHealthSource
+import io.healthassistant.android.devices.DataStoreDeviceCatalogCache
+import io.healthassistant.android.devices.DefaultDeviceCatalogRepository
 import io.healthassistant.android.devices.DefaultDeviceCatalogSource
+import io.healthassistant.android.devices.DeviceCatalogCache
+import io.healthassistant.android.devices.DeviceCatalogRepository
 import io.healthassistant.android.devices.DeviceCatalogSource
 import io.healthassistant.android.devices.DeviceHealthSource
 import io.healthassistant.android.monitoring.SourceDescriptor
@@ -181,6 +185,8 @@ val appModule: Module =
         // dashboard + the SyncWorker discover them via the registry.
         single { HealthConnectSource(get()) }
         single<DeviceCatalogSource> { DefaultDeviceCatalogSource }
+        single<DeviceCatalogCache> { DataStoreDeviceCatalogCache(get()) }
+        single<DeviceCatalogRepository> { DefaultDeviceCatalogRepository(get()) }
         single<DeviceHealthSource> { AndroidDeviceHealthSource(get(), get()) }
         single { ManualEntrySource() }
         single { SourceRegistry(listOf(get<HealthConnectSource>(), get<ManualEntrySource>())) }

@@ -1280,4 +1280,12 @@
     <string name="devices_hc_mindfulness">Ενσυνειδητότητα</string>
     <string name="devices_hc_menstrual_flow">Ροή έμμηνου ρύσης</string>
     <string name="devices_hc_menstrual_period">Έμμηνος ρύση</string>
+    <string name="devices_catalog_refresh">Ανανέωση λίστας συσκευών</string>
+    <string name="devices_catalog_refreshing">Η λίστα συσκευών ενημερώνεται…</string>
+    <string name="devices_catalog_stale">Εμφανίζεται η αποθηκευμένη λίστα συσκευών — δεν ήταν δυνατή η ανανέωση από τον διακομιστή σας.</string>
+    <string name="devices_route_cloud_connected">Συνδεδεμένη στον διακομιστή σας</string>
+    <string name="devices_route_cloud_installed_disabled">Εγκατεστημένη στον διακομιστή σας, απενεργοποιημένη</string>
+    <string name="devices_route_cloud_incompatible">Αυτή η ενσωμάτωση δεν είναι συμβατή με την έκδοση του διακομιστή σας.</string>
+    <string name="devices_route_cloud_revoked">Αυτή η ενσωμάτωση έχει ανακληθεί στον διακομιστή σας.</string>
+    <string name="devices_route_cloud_update_requires_core">Μια νεότερη έκδοση είναι διαθέσιμη — απαιτεί αναβάθμιση διακομιστή.</string>
 </resources>

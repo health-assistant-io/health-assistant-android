@@ -1221,4 +1221,12 @@
     <string name="devices_hc_mindfulness">Pleine conscience</string>
     <string name="devices_hc_menstrual_flow">Flux menstruel</string>
     <string name="devices_hc_menstrual_period">Durée des règles</string>
+    <string name="devices_catalog_refresh">Actualiser la liste des appareils</string>
+    <string name="devices_catalog_refreshing">Mise à jour de la liste des appareils…</string>
+    <string name="devices_catalog_stale">Liste enregistrée des appareils affichée — impossible d\'actualiser depuis votre serveur.</string>
+    <string name="devices_route_cloud_connected">Connectée sur votre serveur</string>
+    <string name="devices_route_cloud_installed_disabled">Installée sur votre serveur, désactivée</string>
+    <string name="devices_route_cloud_incompatible">Cette intégration n\'est pas compatible avec la version de votre serveur.</string>
+    <string name="devices_route_cloud_revoked">Cette intégration a été révoquée sur votre serveur.</string>
+    <string name="devices_route_cloud_update_requires_core">Une version plus récente est disponible — elle nécessite une mise à niveau de votre serveur.</string>
 </resources>

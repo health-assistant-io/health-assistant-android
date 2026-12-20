@@ -9,6 +9,7 @@ enum class ServerFeature(
     SUMMARY("summary"),
     SHARE_LINKS("share_links"),
     GRANTS("grants"),
+    CATALOG("catalog"),
 }
 
 /**

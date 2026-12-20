@@ -1218,4 +1218,12 @@
     <string name="devices_hc_mindfulness">Achtsamkeit</string>
     <string name="devices_hc_menstrual_flow">Menstruationsstärke</string>
     <string name="devices_hc_menstrual_period">Menstruationsdauer</string>
+    <string name="devices_catalog_refresh">Geräteliste aktualisieren</string>
+    <string name="devices_catalog_refreshing">Geräteliste wird aktualisiert…</string>
+    <string name="devices_catalog_stale">Gespeicherte Geräteliste wird angezeigt — Aktualisierung vom Server nicht möglich.</string>
+    <string name="devices_route_cloud_connected">Auf Ihrem Server verbunden</string>
+    <string name="devices_route_cloud_installed_disabled">Auf Ihrem Server installiert, deaktiviert</string>
+    <string name="devices_route_cloud_incompatible">Diese Integration ist mit Ihrer Serverversion nicht kompatibel.</string>
+    <string name="devices_route_cloud_revoked">Diese Integration wurde auf Ihrem Server widerrufen.</string>
+    <string name="devices_route_cloud_update_requires_core">Eine neuere Version ist verfügbar — sie erfordert eine Serveraktualisierung.</string>
 </resources>

@@ -21,14 +21,24 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
   to the configured server's integrations page only when the origin passes the
   same-host/port and transport rules (explained otherwise), and Gadgetbridge
   guidance. iOS-only devices are omitted; catalog research notes are not shown;
-  no vendor logos are shipped. The bundled catalog is offline (bridge refresh
-  is a follow-up).
+  no vendor logos are shipped.
+- **Catalog refresh from the signed bridge.** The device catalog now refreshes
+  on open (and from a refresh action) through the signed bridge `GET /catalog`
+  route when the connected server advertises it. A successful answer updates
+  the device list and overlays installed/enabled, incompatible/revoked and
+  newer-version-requires-server-upgrade state on cloud routes; the last-good
+  answer is cached per connection (ETag/version, 6-hour freshness) and shown
+  with a truthful stale notice when a later refresh fails. Old servers,
+  `feature_disabled`, network errors or malformed/oversize answers keep the
+  bundled catalog silently — no error banner, crash or blank screen. The cache
+  is cleared on connection purge and ignored after a server address change.
 - **Device catalog data layer.** The shared core now carries the official vendor
   device catalog (`schemaVersion` 1) as a bundled JSON snapshot generated from
   core `devices.json` (`scripts/sync-device-catalog.py`, with a `--check` drift
   gate) and parses it defensively, so the app keeps working against a newer
-  catalog with unknown fields or enum values. The Devices & apps screen renders
-  it.
+  catalog with unknown fields or enum values. The same script copies the bridge
+  catalog conformance fixture for golden tests. The Devices & apps screen
+  renders the catalog.
 
 ## [v1.6.1] - 2026-12-19
 

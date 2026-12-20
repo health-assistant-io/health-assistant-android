@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.MonitorWeight
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material.icons.outlined.WaterDrop
@@ -57,6 +58,7 @@ import io.healthassistant.android.devices.filteredAndroidDevices
 import io.healthassistant.android.devices.groupedDevicesByCategory
 import io.healthassistant.android.ui.components.SkeletonBox
 import io.healthassistant.android.ui.components.relativeTimeMillis
+import io.healthassistant.shared.devices.CatalogIntegrationOverlay
 import io.healthassistant.shared.devices.CompanionApp
 import io.healthassistant.shared.devices.Device
 import io.healthassistant.shared.devices.DeviceAvailability
@@ -73,6 +75,7 @@ fun DeviceCatalogScreen(
     state: DeviceCatalogUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onRefreshCatalog: () -> Unit,
     onQueryChange: (String) -> Unit,
     onCategorySelected: (DeviceCategory?) -> Unit,
     onToggleDevice: (String) -> Unit,
@@ -91,6 +94,18 @@ fun DeviceCatalogScreen(
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.action_back),
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = onRefreshCatalog,
+                        enabled = !state.catalogRefreshing,
+                        modifier = Modifier.testTag("devices_catalog_refresh"),
+                    ) {
+                        Icon(
+                            Icons.Outlined.Refresh,
+                            contentDescription = stringResource(R.string.devices_catalog_refresh),
                         )
                     }
                 },
@@ -115,6 +130,22 @@ fun DeviceCatalogScreen(
                 stringResource(R.string.devices_catalog_title),
                 style = MaterialTheme.typography.titleLarge,
             )
+            if (state.catalogRefreshing) {
+                Text(
+                    stringResource(R.string.devices_catalog_refreshing),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("devices_catalog_refreshing"),
+                )
+            }
+            if (state.catalogStale) {
+                Text(
+                    stringResource(R.string.devices_catalog_stale),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("devices_catalog_stale"),
+                )
+            }
             OutlinedTextField(
                 value = state.query,
                 onValueChange = onQueryChange,
@@ -368,6 +399,7 @@ private fun CatalogBody(
                             expanded = state.expandedDeviceId == device.id,
                             serverConnectAvailable = state.serverConnectAvailable,
                             serverConnectBlocked = state.serverConnectBlocked,
+                            integrations = state.catalogIntegrations,
                             onToggle = { onToggleDevice(device.id) },
                             onOpenServer = onOpenServer,
                             onOpenStoreLink = onOpenStoreLink,
@@ -385,6 +417,7 @@ private fun DeviceCard(
     expanded: Boolean,
     serverConnectAvailable: Boolean,
     serverConnectBlocked: Boolean,
+    integrations: Map<String, CatalogIntegrationOverlay>,
     onToggle: () -> Unit,
     onOpenServer: (() -> Unit)?,
     onOpenStoreLink: (url: String, packageId: String) -> Unit,
@@ -445,6 +478,7 @@ private fun DeviceCard(
                     device = device,
                     serverConnectAvailable = serverConnectAvailable,
                     serverConnectBlocked = serverConnectBlocked,
+                    integrations = integrations,
                     onOpenServer = onOpenServer,
                     onOpenStoreLink = onOpenStoreLink,
                 )
@@ -458,6 +492,7 @@ private fun DeviceDetails(
     device: Device,
     serverConnectAvailable: Boolean,
     serverConnectBlocked: Boolean,
+    integrations: Map<String, CatalogIntegrationOverlay>,
     onOpenServer: (() -> Unit)?,
     onOpenStoreLink: (url: String, packageId: String) -> Unit,
 ) {
@@ -488,6 +523,7 @@ private fun DeviceDetails(
             routes.forEach { route ->
                 AndroidRouteBlock(
                     route = route,
+                    integration = route.integrationId?.let(integrations::get),
                     serverConnectAvailable = serverConnectAvailable,
                     serverConnectBlocked = serverConnectBlocked,
                     onOpenServer = onOpenServer,
@@ -503,6 +539,7 @@ private fun DeviceDetails(
 @Composable
 private fun AndroidRouteBlock(
     route: DeviceRoute,
+    integration: CatalogIntegrationOverlay?,
     serverConnectAvailable: Boolean,
     serverConnectBlocked: Boolean,
     onOpenServer: (() -> Unit)?,
@@ -546,6 +583,7 @@ private fun AndroidRouteBlock(
             DeviceRouteKind.CLOUD -> {
                 CloudRouteDetails(
                     route = route,
+                    integration = integration,
                     serverConnectAvailable = serverConnectAvailable,
                     serverConnectBlocked = serverConnectBlocked,
                     onOpenServer = onOpenServer,
@@ -566,10 +604,15 @@ private fun AndroidRouteBlock(
 @Composable
 private fun CloudRouteDetails(
     route: DeviceRoute,
+    integration: CatalogIntegrationOverlay?,
     serverConnectAvailable: Boolean,
     serverConnectBlocked: Boolean,
     onOpenServer: (() -> Unit)?,
 ) {
+    if (integration != null) {
+        CatalogIntegrationNotice(integration)
+        if (integration.revoked || integration.incompatible) return
+    }
     when (route.status) {
         DeviceRouteStatus.SUPPORTED -> {
             Text(
@@ -595,6 +638,32 @@ private fun CloudRouteDetails(
             )
         }
         DeviceRouteStatus.VIA_RELAY -> Unit
+    }
+}
+
+@Composable
+private fun CatalogIntegrationNotice(integration: CatalogIntegrationOverlay) {
+    val status =
+        when {
+            integration.revoked -> R.string.devices_route_cloud_revoked
+            integration.incompatible -> R.string.devices_route_cloud_incompatible
+            integration.installed && integration.enabled -> R.string.devices_route_cloud_connected
+            integration.installed -> R.string.devices_route_cloud_installed_disabled
+            else -> null
+        }
+    if (status != null) {
+        Text(
+            stringResource(status),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (integration.updateAvailable && integration.requiresCoreUpgrade) {
+        Text(
+            stringResource(R.string.devices_route_cloud_update_requires_core),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
