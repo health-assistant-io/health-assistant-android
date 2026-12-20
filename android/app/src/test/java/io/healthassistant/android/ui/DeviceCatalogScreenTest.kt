@@ -318,11 +318,18 @@ class DeviceCatalogScreenTest {
     @Test
     fun `refresh action is labelled and fires the callback`() {
         var refreshed = false
-        setScreen(baseState(), onRefreshCatalog = { refreshed = true })
+        setScreen(baseState(catalogRefreshAvailable = true), onRefreshCatalog = { refreshed = true })
 
         composeRule.onNodeWithContentDescription("Refresh device list").performClick()
 
         assertTrue(refreshed)
+    }
+
+    @Test
+    fun `refresh action is hidden when not connected`() {
+        setScreen(baseState(catalogRefreshAvailable = false))
+
+        composeRule.onNodeWithContentDescription("Refresh device list").assertDoesNotExist()
     }
 
     @Test
@@ -432,6 +439,7 @@ class DeviceCatalogScreenTest {
         expandedDeviceId: String? = null,
         serverConnectAvailable: Boolean = true,
         serverConnectBlocked: Boolean = false,
+        catalogRefreshAvailable: Boolean = false,
         catalogRefreshing: Boolean = false,
         catalogStale: Boolean = false,
         catalogIntegrations: Map<String, CatalogIntegrationOverlay> = emptyMap(),
@@ -446,6 +454,7 @@ class DeviceCatalogScreenTest {
             health = health,
             serverConnectAvailable = serverConnectAvailable,
             serverConnectBlocked = serverConnectBlocked,
+            catalogRefreshAvailable = catalogRefreshAvailable,
             catalogRefreshing = catalogRefreshing,
             catalogStale = catalogStale,
             catalogIntegrations = catalogIntegrations,

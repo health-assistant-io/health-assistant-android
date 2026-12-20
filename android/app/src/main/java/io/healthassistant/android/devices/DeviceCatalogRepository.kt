@@ -33,10 +33,7 @@ interface DeviceCatalogRepository {
 
     suspend fun clear(connectionId: String)
 
-    fun isStale(
-        fetchedAtMs: Long,
-        nowMs: Long = System.currentTimeMillis(),
-    ): Boolean = nowMs - fetchedAtMs > CATALOG_CACHE_TTL_MS
+    fun isStale(fetchedAtMs: Long): Boolean = System.currentTimeMillis() - fetchedAtMs > CATALOG_CACHE_TTL_MS
 }
 
 private suspend fun fetchBridgeCatalog(credential: ConnectionCredential): CatalogRefreshResult {
@@ -86,4 +83,6 @@ class DefaultDeviceCatalogRepository(
     override suspend fun clear(connectionId: String) {
         cache.clear(connectionId)
     }
+
+    override fun isStale(fetchedAtMs: Long): Boolean = clock() - fetchedAtMs > CATALOG_CACHE_TTL_MS
 }

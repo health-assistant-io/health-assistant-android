@@ -106,15 +106,35 @@ class DeviceCatalogRepositoryTest {
         }
 
     @Test
-    fun `clear drops the persisted overlay and stale follows the ttl`() =
+    fun `clear drops the persisted overlay and stale follows the injected clock`() =
         runBlocking {
             cache.save("conn-a", "https://a.example", parsedCatalog(), catalogFixtureJson(), 1_000L)
-            val repo = repository(now = 1_000L) { CatalogRefreshResult.Refreshed(parsedCatalog(), catalogFixtureJson()) }
+            val fresh =
+                repository(now = 1_000L + CATALOG_CACHE_TTL_MS) {
+                    CatalogRefreshResult.Refreshed(parsedCatalog(), catalogFixtureJson())
+                }
+            val stale =
+                repository(now = 1_000L + CATALOG_CACHE_TTL_MS + 1L) {
+                    CatalogRefreshResult.Refreshed(parsedCatalog(), catalogFixtureJson())
+                }
 
-            assertTrue(!repo.isStale(1_000L, nowMs = 1_000L + CATALOG_CACHE_TTL_MS))
-            assertTrue(repo.isStale(1_000L, nowMs = 1_000L + CATALOG_CACHE_TTL_MS + 1L))
+            assertTrue("exactly TTL old is still fresh", !fresh.isStale(1_000L))
+            assertTrue("past TTL is stale", stale.isStale(1_000L))
 
-            repo.clear("conn-a")
-            assertNull(repo.loadCached(credential))
+            fresh.clear("conn-a")
+            assertNull(fresh.loadCached(credential))
+        }
+
+    @Test
+    fun `fresh cached overlay stays non-stale at the repository boundary`() =
+        runBlocking {
+            cache.save("conn-a", "https://a.example", parsedCatalog(), catalogFixtureJson(), 10_000L)
+            val fresh =
+                repository(now = 10_000L) {
+                    CatalogRefreshResult.Refreshed(parsedCatalog(), catalogFixtureJson())
+                }
+            val cached = fresh.loadCached(credential)
+            assertNotNull(cached)
+            assertTrue(!fresh.isStale(cached!!.fetchedAtMs))
         }
 }

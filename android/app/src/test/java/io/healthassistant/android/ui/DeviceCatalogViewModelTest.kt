@@ -373,6 +373,7 @@ class DeviceCatalogViewModelTest {
                     ?.id,
             )
             assertTrue(vm.state.value.catalogRefreshing)
+            assertTrue("fresh cached overlay is not stale before refresh fails", !vm.state.value.catalogStale)
             assertEquals(1, repo.refreshCalls)
 
             gate.complete(CatalogRefreshOutcome.Updated(remote(deviceId = "fresh-watch", version = "2026-12-19.2"), 2_000L))
@@ -417,6 +418,85 @@ class DeviceCatalogViewModelTest {
                     ?.id,
             )
             assertEquals("2026-12-20.1", vm.state.value.catalogVersion)
+        }
+
+    @Test
+    fun `disconnected catalog hides refresh and never calls the repository`() =
+        runTest(dispatcher) {
+            val repo = FakeCatalogRepository(refreshOutcome = CatalogRefreshOutcome.Updated(remote(), 500L))
+            val vm =
+                DeviceCatalogViewModel(
+                    catalogSource = FakeCatalogSource { catalog() },
+                    healthSource = FakeHealthSource { readySnapshot() },
+                    catalogRepository = repo,
+                    credential = null,
+                )
+            advanceUntilIdle()
+            assertTrue(!vm.state.value.catalogRefreshAvailable)
+            assertEquals(0, repo.refreshCalls)
+            assertEquals(CatalogOrigin.BUNDLED, vm.state.value.catalogOrigin)
+
+            vm.refreshCatalog()
+            advanceUntilIdle()
+            assertEquals(0, repo.refreshCalls)
+        }
+
+    @Test
+    fun `double tapping refresh starts only one in-flight request`() =
+        runTest(dispatcher) {
+            val gate = CompletableDeferred<CatalogRefreshOutcome>()
+            val repo = FakeCatalogRepository(gate = gate)
+            val vm =
+                DeviceCatalogViewModel(
+                    catalogSource = FakeCatalogSource { catalog() },
+                    healthSource = FakeHealthSource { readySnapshot() },
+                    catalogRepository = repo,
+                    credential = credential(),
+                )
+            advanceUntilIdle()
+            assertEquals(1, repo.refreshCalls)
+
+            vm.refreshCatalog()
+            vm.refreshCatalog()
+            advanceUntilIdle()
+            assertEquals("double tap must not amplify the refresh", 1, repo.refreshCalls)
+
+            gate.complete(CatalogRefreshOutcome.Updated(remote(), 500L))
+            advanceUntilIdle()
+            assertTrue(!vm.state.value.catalogRefreshing)
+            assertEquals(1, repo.refreshCalls)
+        }
+
+    @Test
+    fun `retry while a refresh is in flight only retries health`() =
+        runTest(dispatcher) {
+            val gate = CompletableDeferred<CatalogRefreshOutcome>()
+            val repo = FakeCatalogRepository(gate = gate)
+            var healthCalls = 0
+            val vm =
+                DeviceCatalogViewModel(
+                    catalogSource = FakeCatalogSource { catalog() },
+                    healthSource =
+                        FakeHealthSource {
+                            healthCalls += 1
+                            readySnapshot()
+                        },
+                    catalogRepository = repo,
+                    credential = credential(),
+                )
+            advanceUntilIdle()
+            assertEquals(1, repo.refreshCalls)
+            assertEquals(1, healthCalls)
+
+            vm.retry()
+            advanceUntilIdle()
+            assertEquals("retry must not start a second refresh", 1, repo.refreshCalls)
+            assertEquals("health still retries", 2, healthCalls)
+            assertTrue(vm.state.value.catalogRefreshing)
+
+            gate.complete(CatalogRefreshOutcome.Updated(remote(), 500L))
+            advanceUntilIdle()
+            assertTrue(!vm.state.value.catalogRefreshing)
         }
 
     private fun credential(): ConnectionCredential = ConnectionCredential("https://server.example", "conn-1")
@@ -513,5 +593,7 @@ class DeviceCatalogViewModelTest {
         }
 
         override suspend fun clear(connectionId: String) = Unit
+
+        override fun isStale(fetchedAtMs: Long): Boolean = false
     }
 }

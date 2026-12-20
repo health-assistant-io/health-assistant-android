@@ -98,17 +98,23 @@ core checkout. The same script copies the bridge conformance fixture
 and checks it in `--check`.
 
 **Remote catalog refresh.** `BridgeCatalog.fetch(client)` calls the signed
-`GET /catalog` route over the shared `BridgeClient` (`ServerFeature.CATALOG`
-gates on `surface_flags.catalog`; a 404/400, `feature_disabled`, an old core
-or a malformed/oversize >256 KiB body resolves to a typed
-`CatalogRefreshResult.Unavailable`). `RemoteCatalogParser` maps the response's
-embedded device catalog through the existing `DeviceCatalog` parser and merges
-the integration/installed overlay (installed, enabled, updateAvailable,
+`GET /catalog` route over the shared `BridgeClient`. `ServerFeature.CATALOG`
+gates on `surface_flags.catalog`: when the handshake reports the flag off the
+route is skipped; old servers without `surface_flags` are still probed and a
+404/400, `feature_disabled`, or malformed/oversize >256 KiB answer resolves to
+a typed `CatalogRefreshResult.Unavailable` that keeps the bundled catalog
+silently. The body read is capped (Content-Length precheck plus a bounded
+channel read; the server-side 256 KiB cap and HMAC transport remain the
+primary defence). `RemoteCatalogParser` maps the response's embedded device
+catalog through the existing `DeviceCatalog` parser and merges the
+integration/installed overlay (installed, enabled, updateAvailable,
 requiresCoreUpgrade, incompatible, revoked). The app keeps the last-good
 overlay in a DataStore cache (`DeviceCatalogCache`, keyed by connection id +
-base URL + catalog ETag/version, 6-hour freshness TTL, cleared on connection
-purge/server change) and falls back to the bundled catalog silently when the
-route is unavailable.
+base URL + catalog ETag/version, cleared on connection purge/server change).
+The ViewModel attempts a refresh on every open and on the manual refresh
+action (hidden when not connected) with a single in-flight guard; the 6-hour
+TTL only seeds the pre-refresh stale marker, and a failed refresh immediately
+marks a cached overlay stale. Fallback to the bundled catalog is silent.
 
 ### `app/android/app/` (Jetpack Compose)
 
@@ -130,7 +136,7 @@ route is unavailable.
 
 **Devices & apps (W6).** `Profile › Devices & apps` (`HARoutes.DEVICES` →
 `DeviceCatalogRoute` / `DeviceCatalogScreen` / `DeviceCatalogViewModel`) shows
-the Health Connect connected apps and the bundled device catalog. Connected
+the Health Connect connected apps and the device catalog. Connected
 apps come from a bounded 30-day scan of every declared `HcType` entry that is
 granted: one descending page of the newest 50 records per type via
 `HealthConnectSource` (origin package → record types + newest record end time;
@@ -149,13 +155,15 @@ unverifiable origin), `gadgetbridge` guidance, and companion-app store links
 opened only for Google Play (`id=<packageId>`) or the Apple App Store
 (`/app/id<digits>`) over https (other links render as copyable text). iOS-only
 devices are omitted; the copy states permissions are granted per record type
-globally, not per app. When a signed connection exists and the server advertises
-`surface_flags.catalog`, the ViewModel refreshes the signed bridge `GET /catalog`
-route on open (and via the top-bar refresh action), overlays remote devices and
-installed/enabled/incompatible/revoked/T1-update status on cloud routes, keeps
-the bundled catalog visible immediately and falls back to the cached last-good
-overlay (marked stale) or the bundled catalog silently when the route is
-unavailable.
+globally, not per app. When a signed connection exists, the ViewModel attempts
+the signed bridge `GET /catalog` refresh on every open (and via the top-bar
+refresh action, hidden when not connected, with one shared in-flight guard),
+overlays remote devices and installed/enabled/incompatible/revoked/T1-update
+status on cloud routes, keeps the bundled catalog visible immediately and falls
+back to the cached last-good overlay (marked stale when refresh fails) or the
+bundled catalog silently when the route is unavailable or the surface flag is
+off. Old servers without `surface_flags` are still probed; 404/400 responses
+are ignored silently.
 
 ## 4. The offline sync engine
 

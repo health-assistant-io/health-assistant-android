@@ -98,15 +98,17 @@ fun DeviceCatalogScreen(
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = onRefreshCatalog,
-                        enabled = !state.catalogRefreshing,
-                        modifier = Modifier.testTag("devices_catalog_refresh"),
-                    ) {
-                        Icon(
-                            Icons.Outlined.Refresh,
-                            contentDescription = stringResource(R.string.devices_catalog_refresh),
-                        )
+                    if (state.catalogRefreshAvailable) {
+                        IconButton(
+                            onClick = onRefreshCatalog,
+                            enabled = !state.catalogRefreshing,
+                            modifier = Modifier.testTag("devices_catalog_refresh"),
+                        ) {
+                            Icon(
+                                Icons.Outlined.Refresh,
+                                contentDescription = stringResource(R.string.devices_catalog_refresh),
+                            )
+                        }
                     }
                 },
             )

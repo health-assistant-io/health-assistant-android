@@ -21,6 +21,7 @@ import io.healthassistant.shared.healthconnect.HcType
 import io.healthassistant.shared.onboarding.ConnectionCredential
 import io.healthassistant.shared.source.HcAvailability
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,6 +77,7 @@ data class DeviceCatalogUiState(
     val serverConnectAvailable: Boolean = false,
     val serverConnectBlocked: Boolean = false,
     val catalogOrigin: CatalogOrigin = CatalogOrigin.BUNDLED,
+    val catalogRefreshAvailable: Boolean = false,
     val catalogRefreshing: Boolean = false,
     val catalogStale: Boolean = false,
     val catalogVersion: String? = null,
@@ -95,26 +97,32 @@ class DeviceCatalogViewModel(
             DeviceCatalogUiState(
                 serverConnectAvailable = serverConnectAvailable,
                 serverConnectBlocked = serverConnectBlocked,
+                catalogRefreshAvailable = catalogRepository != null && credential != null,
             ),
         )
     val state: StateFlow<DeviceCatalogUiState> = mutableState.asStateFlow()
+    private var catalogLoadJob: Job? = null
+    private var refreshJob: Job? = null
 
     init {
         loadAll()
     }
 
-    fun retry() = loadAll()
+    fun retry() {
+        if (catalogLoadJob?.isActive == true || refreshJob?.isActive == true) {
+            reloadHealth()
+            return
+        }
+        loadAll()
+    }
 
     fun refreshCatalog() {
         if (catalogRepository == null || credential == null) return
         if (mutableState.value.catalogRefreshing) return
-        viewModelScope.launch { refreshCatalogInternal() }
+        startRefreshIfIdle()
     }
 
-    fun refreshHealth() {
-        mutableState.value = mutableState.value.copy(health = HealthConnectUiState.Loading)
-        viewModelScope.launch { loadHealth() }
-    }
+    fun refreshHealth() = reloadHealth()
 
     fun onQueryChange(query: String) {
         mutableState.value = mutableState.value.copy(query = query)
@@ -135,11 +143,24 @@ class DeviceCatalogViewModel(
             mutableState.value.copy(
                 catalogLoading = true,
                 catalogError = false,
+                catalogRefreshAvailable = catalogRepository != null && credential != null,
                 catalogRefreshing = catalogRepository != null && credential != null,
                 health = HealthConnectUiState.Loading,
             )
-        viewModelScope.launch { loadCatalog() }
+        catalogLoadJob = viewModelScope.launch { loadCatalog() }
         viewModelScope.launch { loadHealth() }
+    }
+
+    private fun reloadHealth() {
+        mutableState.value = mutableState.value.copy(health = HealthConnectUiState.Loading)
+        viewModelScope.launch { loadHealth() }
+    }
+
+    private fun startRefreshIfIdle(): Boolean {
+        if (catalogRepository == null || credential == null) return false
+        if (refreshJob?.isActive == true) return false
+        refreshJob = viewModelScope.launch { refreshCatalogInternal() }
+        return true
     }
 
     private suspend fun loadCatalog() {
@@ -175,7 +196,7 @@ class DeviceCatalogViewModel(
                 stale = repository.isStale(cached.fetchedAtMs),
             )
         }
-        refreshCatalogInternal()
+        startRefreshIfIdle()
     }
 
     private suspend fun refreshCatalogInternal() {
