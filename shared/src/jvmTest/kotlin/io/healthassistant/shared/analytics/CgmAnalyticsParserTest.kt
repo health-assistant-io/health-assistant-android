@@ -1,5 +1,8 @@
 package io.healthassistant.shared.analytics
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -80,17 +83,31 @@ class CgmAnalyticsParserTest {
         val extended =
             fixture()
                 .replaceFirst("\"schemaVersion\": 1,", "\"schemaVersion\": 1,\n  \"futureTop\": {\"x\": [1, 2]},")
+                .replaceFirst("\"biomarkerCodes\": [", "\"futureSource\": true,\n    \"biomarkerCodes\": [")
                 .replaceFirst("\"unit\": \"mg/dL\",", "\"unit\": \"mg/dL\",\n    \"futureThreshold\": true,")
                 .replaceFirst("\"meanGlucose\": 138.4,", "\"meanGlucose\": 138.4,\n    \"futureMetric\": \"x\",")
+                .replaceFirst("\"timeInRange\": {", "\"timeInRange\": {\n      \"futureTir\": 1,")
                 .replaceFirst("\"days\": 14,", "\"days\": 14,\n      \"futureGmi\": 1,")
                 .replaceFirst("\"episodes\": 3", "\"episodes\": 3,\n        \"futureBurden\": null")
                 .replaceFirst("\"available\": true,", "\"available\": true,\n    \"futureAgp\": [],")
                 .replaceFirst("\"count\": 84,", "\"count\": 84,\n        \"futureBin\": {},")
-                .replaceFirst("\"readings\": 3696,", "\"readings\": 3696,\n    \"futureQuality\": 0,")
+                .replaceFirst("\"daysInWindow\": 14,", "\"daysInWindow\": 14,\n    \"futureQuality\": 0,")
         val analytics = CgmAnalyticsParser.parse(extended)
         assertEquals(138.4, analytics.metrics!!.meanGlucose, 0.0)
         assertEquals(48, analytics.agp.bins.size)
         assertEquals(3696, analytics.quality.readings)
+        assertEquals(3696, analytics.source.readings)
+    }
+
+    @Test
+    fun `bundled fixture stays within the bounded response cap`() {
+        val source = fixture()
+        val bytes = source.encodeToByteArray()
+        assertTrue(bytes.isNotEmpty())
+        assertTrue(bytes.size <= CGM_ANALYTICS_MAX_BYTES)
+        val analytics = CgmAnalyticsParser.parse(source)
+        assertEquals("1a2b3c4d-5e6f-4071-8293-a4b5c6d7e8f9", analytics.patientId)
+        assertEquals(48, analytics.agp.bins.size)
     }
 
     @Test
@@ -135,10 +152,14 @@ class CgmAnalyticsParserTest {
                 fixture()
                     .replaceFirst(
                         "\"bins\": [",
-                        "\"bins\": [\n      {\"startMinute\": \"bad\"},\n      \"junk\",",
+                        "\"bins\": [\n      {\"startMinute\": \"bad\"},\n      {\"startMinute\": 0},\n      \"junk\",\n      [1, 2],",
                     ),
             )
         assertEquals(48, analytics.agp.bins.size)
+        assertEquals(0, analytics.agp.bins.first().startMinute)
+        assertEquals(30, analytics.agp.bins.first().endMinute)
+        assertEquals(112.0, analytics.agp.bins.first().p50!!, 0.0)
+        assertEquals(1440, analytics.agp.bins.last().endMinute)
     }
 
     @Test
@@ -147,6 +168,60 @@ class CgmAnalyticsParserTest {
             runCatching { CgmAnalyticsParser.parse(" ".repeat(CGM_ANALYTICS_MAX_BYTES + 1)) }
                 .exceptionOrNull() as CgmAnalyticsException
         assertEquals(CgmAnalyticsUnavailableReason.TOO_LARGE, error.reason)
+    }
+
+    @Test
+    fun `missing required top-level fields are typed malformed`() {
+        listOf(
+            "schemaVersion",
+            "patientId",
+            "window",
+            "source",
+            "unit",
+            "thresholds",
+            "metrics",
+            "agp",
+            "quality",
+            "disclaimer",
+        ).forEach { field ->
+            assertMalformed(withoutTopLevelField(field))
+        }
+    }
+
+    @Test
+    fun `unsupported or missing schema version is typed malformed`() {
+        listOf(
+            withoutTopLevelField("schemaVersion"),
+            minimalJson().replace("\"schemaVersion\":1", "\"schemaVersion\":2"),
+            minimalJson().replace("\"schemaVersion\":1", "\"schemaVersion\":0"),
+            minimalJson().replace("\"schemaVersion\":1", "\"schemaVersion\":null"),
+            minimalJson().replace("\"schemaVersion\":1", "\"schemaVersion\":1.5"),
+            minimalJson().replace("\"schemaVersion\":1", "\"schemaVersion\":\"1\""),
+        ).forEach { source ->
+            assertMalformed(source)
+        }
+    }
+
+    @Test
+    fun `agp available requires at least one valid bin`() {
+        listOf(
+            """{"available":true,"bins":[]}""",
+            """{"available":true}""",
+            """{"available":true,"bins":["junk",{"startMinute":"bad"},{}]}""",
+        ).forEach { agp ->
+            assertMalformed(minimalJson(agp = agp))
+        }
+        val unavailable =
+            CgmAnalyticsParser.parse(
+                minimalJson(
+                    agp =
+                        """{"available":false,"reason":"no_data","minimumDays":5,
+                        "minimumCoveragePercent":70,"daysWithData":0,"coveragePercent":0.0,"bins":[]}""",
+                ),
+            )
+        assertFalse(unavailable.agp.available)
+        assertEquals("no_data", unavailable.agp.reason)
+        assertTrue(unavailable.agp.bins.isEmpty())
     }
 
     @Test
@@ -163,12 +238,19 @@ class CgmAnalyticsParserTest {
             minimalJson(metrics = "\"bad\""),
             minimalJson(agp = "{\"available\":true,\"bins\":[]}"),
             minimalJson(agp = "{\"available\":false,\"bins\":{}}"),
-        ).forEach { source ->
-            val error =
-                runCatching { CgmAnalyticsParser.parse(source) }
-                    .exceptionOrNull() as CgmAnalyticsException
-            assertEquals(source.take(80), CgmAnalyticsUnavailableReason.MALFORMED, error.reason)
-        }
+        ).forEach(::assertMalformed)
+    }
+
+    private fun assertMalformed(source: String) {
+        val error =
+            runCatching { CgmAnalyticsParser.parse(source) }
+                .exceptionOrNull() as CgmAnalyticsException
+        assertEquals(source.take(80), CgmAnalyticsUnavailableReason.MALFORMED, error.reason)
+    }
+
+    private fun withoutTopLevelField(field: String): String {
+        val document = Json.parseToJsonElement(minimalJson()).jsonObject
+        return JsonObject(document.filterKeys { it != field }).toString()
     }
 
     private fun fixture(): String =

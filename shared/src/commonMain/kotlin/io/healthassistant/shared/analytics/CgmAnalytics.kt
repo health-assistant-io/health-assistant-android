@@ -162,10 +162,11 @@ data class CgmAnalytics(
  * Defensive parser for the server `CGM analytics` payload (`schemaVersion` 1).
  *
  * Unknown fields are ignored at every object level; row-level problems in the
- * AGP bin list skip only that bin. Document-level problems throw a typed
- * [CgmAnalyticsException] (`TOO_LARGE` before parsing, `MALFORMED` for bad
- * JSON/structure). Nullable standard deviation/CV and null AGP statistics are
- * preserved as `null`.
+ * AGP bin list skip only that bin. Document-level problems (including a
+ * missing or non-1 `schemaVersion` or a missing required top-level schema
+ * field) throw a typed [CgmAnalyticsException] (`TOO_LARGE` before parsing,
+ * `MALFORMED` for bad JSON/structure). Nullable standard deviation/CV and null
+ * AGP statistics are preserved as `null`.
  */
 object CgmAnalyticsParser {
     private val json = Json { ignoreUnknownKeys = true }
@@ -190,26 +191,28 @@ object CgmAnalyticsParser {
         val unit =
             document.stringValue("unit")?.takeIf { it.isNotBlank() }
                 ?: fail(CgmAnalyticsUnavailableReason.MALFORMED, "unit is missing")
+        val patientId =
+            document.stringValue("patientId")
+                ?: fail(CgmAnalyticsUnavailableReason.MALFORMED, "patientId must be a string")
+        val windowObject = document.requiredObject("window")
         val window =
             CgmWindow(
-                start = document.objectValue("window")?.stringValue("start").orEmpty(),
-                end = document.objectValue("window")?.stringValue("end").orEmpty(),
-                days = document.objectValue("window")?.intValue("days") ?: 0,
-                timezone = document.objectValue("window")?.stringValue("timezone") ?: "UTC",
+                start = windowObject.stringValue("start").orEmpty(),
+                end = windowObject.stringValue("end").orEmpty(),
+                days = windowObject.intValue("days") ?: 0,
+                timezone = windowObject.stringValue("timezone") ?: "UTC",
             )
-        val sourceObject = document.objectValue("source")
+        val sourceObject = document.requiredObject("source")
         val source =
             CgmSource(
-                biomarkerCodes = sourceObject?.stringList("biomarkerCodes").orEmpty(),
-                biomarkerSlugs = sourceObject?.stringList("biomarkerSlugs").orEmpty(),
-                readings = sourceObject?.intValue("readings") ?: 0,
-                skippedReadings = sourceObject?.intValue("skippedReadings") ?: 0,
-                firstReadingAt = sourceObject?.stringValue("firstReadingAt"),
-                lastReadingAt = sourceObject?.stringValue("lastReadingAt"),
+                biomarkerCodes = sourceObject.stringList("biomarkerCodes"),
+                biomarkerSlugs = sourceObject.stringList("biomarkerSlugs"),
+                readings = sourceObject.intValue("readings") ?: 0,
+                skippedReadings = sourceObject.intValue("skippedReadings") ?: 0,
+                firstReadingAt = sourceObject.stringValue("firstReadingAt"),
+                lastReadingAt = sourceObject.stringValue("lastReadingAt"),
             )
-        val thresholdsObject =
-            document.objectValue("thresholds")
-                ?: fail(CgmAnalyticsUnavailableReason.MALFORMED, "thresholds must be an object")
+        val thresholdsObject = document.requiredObject("thresholds")
         val thresholds =
             CgmThresholds(
                 veryLow = thresholdsObject.requiredNumber("veryLow"),
@@ -220,36 +223,30 @@ object CgmAnalyticsParser {
             )
         val metrics =
             when (val element = document["metrics"]) {
-                null, is JsonNull -> null
+                null -> fail(CgmAnalyticsUnavailableReason.MALFORMED, "metrics is missing")
+                is JsonNull -> null
                 is JsonObject -> parseMetrics(element)
                 else -> fail(CgmAnalyticsUnavailableReason.MALFORMED, "metrics must be an object or null")
             }
-        val agp =
-            document.objectValue("agp")?.let(::parseAgp)
-                ?: CgmAgp(
-                    available = false,
-                    reason = "no_data",
-                    minimumDays = 5,
-                    minimumCoveragePercent = 70.0,
-                    daysWithData = 0,
-                    coveragePercent = 0.0,
-                    bins = emptyList(),
-                )
-        val qualityObject = document.objectValue("quality")
+        val agp = parseAgp(document.requiredObject("agp"))
+        val qualityObject = document.requiredObject("quality")
         val quality =
             CgmQuality(
-                readings = qualityObject?.intValue("readings") ?: source.readings,
-                skippedReadings = qualityObject?.intValue("skippedReadings") ?: source.skippedReadings,
-                daysWithData = qualityObject?.intValue("daysWithData") ?: 0,
-                daysInWindow = qualityObject?.intValue("daysInWindow") ?: window.days,
-                coveragePercent = qualityObject?.doubleValue("coveragePercent") ?: 0.0,
-                firstReadingAt = qualityObject?.stringValue("firstReadingAt") ?: source.firstReadingAt,
-                lastReadingAt = qualityObject?.stringValue("lastReadingAt") ?: source.lastReadingAt,
-                timezone = qualityObject?.stringValue("timezone") ?: window.timezone,
+                readings = qualityObject.intValue("readings") ?: source.readings,
+                skippedReadings = qualityObject.intValue("skippedReadings") ?: source.skippedReadings,
+                daysWithData = qualityObject.intValue("daysWithData") ?: 0,
+                daysInWindow = qualityObject.intValue("daysInWindow") ?: window.days,
+                coveragePercent = qualityObject.doubleValue("coveragePercent") ?: 0.0,
+                firstReadingAt = qualityObject.stringValue("firstReadingAt") ?: source.firstReadingAt,
+                lastReadingAt = qualityObject.stringValue("lastReadingAt") ?: source.lastReadingAt,
+                timezone = qualityObject.stringValue("timezone") ?: window.timezone,
             )
+        val disclaimer =
+            document.stringValue("disclaimer")
+                ?: fail(CgmAnalyticsUnavailableReason.MALFORMED, "disclaimer must be a string")
         return CgmAnalytics(
             schemaVersion = schemaVersion,
-            patientId = document.stringValue("patientId"),
+            patientId = patientId,
             window = window,
             source = source,
             unit = unit,
@@ -257,7 +254,7 @@ object CgmAnalyticsParser {
             metrics = metrics,
             agp = agp,
             quality = quality,
-            disclaimer = document.stringValue("disclaimer").orEmpty(),
+            disclaimer = disclaimer,
         )
     }
 
@@ -400,6 +397,12 @@ object CgmAnalyticsParser {
     private fun JsonObject.objectValue(key: String): JsonObject? =
         when (val element = this[key]) {
             null, is JsonNull -> null
+            is JsonObject -> element
+            else -> fail(CgmAnalyticsUnavailableReason.MALFORMED, "$key must be an object")
+        }
+
+    private fun JsonObject.requiredObject(key: String): JsonObject =
+        when (val element = this[key]) {
             is JsonObject -> element
             else -> fail(CgmAnalyticsUnavailableReason.MALFORMED, "$key must be an object")
         }

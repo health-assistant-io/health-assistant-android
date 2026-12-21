@@ -128,10 +128,24 @@ curve with no error UI. A malformed or oversize (>256 KiB) 2xx body is a typed
 `CgmAnalyticsResult.Malformed`; response bodies (2xx and error) are read through
 the same bounded reader as `BridgeCatalog` (Content-Length precheck + bounded
 channel read, cancel on overflow). `CgmAnalyticsParser` ignores unknown fields
-at every level, keeps nullable SD/CV and AGP bin statistics (`null` for empty
-bins), and requires `schemaVersion` 1. The golden fixture
-`shared/src/jvmTest/resources/fixtures/cgm_analytics.json` is the core bridge
-conformance fixture (`integrations/health-assistant-bridge/conformance/fixtures/cgm-analytics.json`).
+at every level, requires the schema's top-level fields (`schemaVersion` 1,
+`patientId`, `window`, `source`, `unit`, `thresholds`, `metrics` present and
+nullable, `agp`, `quality`, `disclaimer`) with missing or invalid ones a typed
+`Malformed`, keeps nullable SD/CV and AGP bin statistics (`null` for empty
+bins), skips invalid AGP bin rows individually, and requires at least one
+valid bin when `agp.available` is true. The golden fixture
+`shared/src/jvmTest/resources/fixtures/cgm_analytics.json` is a byte copy of
+the core bridge conformance fixture
+(`integrations/health-assistant-bridge/conformance/fixtures/cgm-analytics.json`),
+synced by `scripts/sync-cgm-fixture.py`: pass `--core DIR` or set
+`$HA_CORE_DIR` (relative to the app repo root; no implicit fallback), and
+`--check` exits 1 when the bundled copy is missing or differs without writing.
+CI wiring of `HA_CORE_DIR=../core python3 scripts/sync-cgm-fixture.py --check`
+is deferred because the app CI/release workflows still pin core at
+`v0.15.0-rc.12`, which predates the CGM fixture and bridge models; add the
+step when the pin bumps. Generated Kotlin `bridge-models` `CGMResponse`
+adoption is deferred for the same reason: keep the bounded read and tolerant
+hand-written decoder until the pin bump, then swap the DTOs in a follow-up.
 `GlucoseViewModel` loads analytics independently from the raw daily
 observations (period state 7/14/30/90, default 14, stale/cancel guard on period
 changes and retry); `GlucoseScreen` replaces the old server-analytics notice

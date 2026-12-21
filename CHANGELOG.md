@@ -58,6 +58,16 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
   catalog with unknown fields or enum values. The same script copies the bridge
   catalog conformance fixture for golden tests. The Devices & apps screen
   renders the catalog.
+- **CGM fixture drift check and parser hardening.** The CGM analytics golden
+  fixture is synced from the core bridge conformance fixture by
+  `scripts/sync-cgm-fixture.py` (`--check` fails on drift; the source must be
+  passed explicitly with `--core` or `HA_CORE_DIR`, and CI wiring waits for the
+  core pin to include the CGM fixture). The defensive parser now rejects a
+  payload missing required top-level schema fields or with an unsupported
+  `schemaVersion` as a typed malformed result, still ignores unknown fields and
+  preserves nullable values, and the AGP availability and per-bin tolerance
+  invariants are pinned by tests. Adopting generated bridge models remains
+  deferred until the core pin contains `CGMResponse`.
 
 ## [v1.6.1] - 2026-12-19
 
