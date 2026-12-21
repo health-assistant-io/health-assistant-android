@@ -244,4 +244,33 @@ class BridgeCgmAnalyticsTest {
                 BridgeCgmAnalytics.fetch(client(oversize)),
             )
         }
+
+    @Test
+    fun `missing top-level fields and unsupported schema version are typed malformed`() =
+        runBlocking {
+            val missingField =
+                MockEngine {
+                    respond(
+                        """{"schemaVersion":1,"unit":"mg/dL"}""",
+                        HttpStatusCode.OK,
+                        json(""),
+                    )
+                }
+            assertEquals(
+                CgmAnalyticsResult.Malformed(CgmAnalyticsUnavailableReason.MALFORMED),
+                BridgeCgmAnalytics.fetch(client(missingField)),
+            )
+            val unsupportedSchema =
+                MockEngine {
+                    respond(
+                        fixture().replace("\"schemaVersion\": 1", "\"schemaVersion\": 2"),
+                        HttpStatusCode.OK,
+                        json(""),
+                    )
+                }
+            assertEquals(
+                CgmAnalyticsResult.Malformed(CgmAnalyticsUnavailableReason.MALFORMED),
+                BridgeCgmAnalytics.fetch(client(unsupportedSchema)),
+            )
+        }
 }
