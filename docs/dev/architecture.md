@@ -79,7 +79,7 @@ must implement are specified in
 | `alerts/` | `AlertRule` + `AlertOp` + `Breach` + the pure evaluator (time-window evidence + cooldown semantics) and `outboxItemToPoint` (push-hook mapping) — M5 local threshold alerts |
 | `chat/` | Chat wire DTOs + SSE frame parser + turn reducer, the trust-boundary text sanitizer, `ask_user` card projection and the `ChatGateway` contract |
 | `devices/` | Device catalog (schemaVersion 1) models + defensive parser + bundled JSON snapshot (`DefaultDeviceCatalogJson.kt`) generated from core `devices.json` by `scripts/sync-device-catalog.py`; signed bridge `GET /catalog` parser/mapper (`RemoteCatalog`, `RemoteCatalogParser`, `BridgeCatalog`) tolerant to unknown fields, size-capped and typed-unavailable |
-| `analytics/` | CGM analytics payload (`schemaVersion` 1) models + defensive parser (`CgmAnalytics`, `CgmAnalyticsParser`) and signed bridge `GET /analytics/cgm` client (`BridgeCgmAnalytics`) — unknown-field tolerant, nullable SD/CV and AGP statistics, 48 half-hour bins, typed unavailable/malformed results, 256 KiB cap |
+| `analytics/` | CGM analytics payload (`schemaVersion` 1) — `Cgm*` typealiases over the generated `bridge-models` `CGM*` types, defensive parser (`CgmAnalyticsParser`) and signed bridge `GET /analytics/cgm` client (`BridgeCgmAnalytics`) — unknown-field tolerant, nullable SD/CV and AGP statistics, 48 half-hour bins, typed unavailable/malformed results, 256 KiB cap |
 
 **Device catalog.** `shared/devices/` mirrors the core `devices.json` schema:
 devices carry per-platform routes (`health_connect`, `cloud`, `gadgetbridge`,
@@ -140,12 +140,14 @@ the core bridge conformance fixture
 synced by `scripts/sync-cgm-fixture.py`: pass `--core DIR` or set
 `$HA_CORE_DIR` (relative to the app repo root; no implicit fallback), and
 `--check` exits 1 when the bundled copy is missing or differs without writing.
-CI wiring of `HA_CORE_DIR=../core python3 scripts/sync-cgm-fixture.py --check`
-is deferred because the app CI/release workflows still pin core at
-`v0.15.0-rc.12`, which predates the CGM fixture and bridge models; add the
-step when the pin bumps. Generated Kotlin `bridge-models` `CGMResponse`
-adoption is deferred for the same reason: keep the bounded read and tolerant
-hand-written decoder until the pin bump, then swap the DTOs in a follow-up.
+CI (`ci.yml`) and the release workflow (`release.yml`) pin core at `v0.18.1`
+and run both bundled-data drift gates before the Gradle build
+(`HA_CORE_DIR=../core python3 scripts/sync-cgm-fixture.py --check` and
+`python3 scripts/sync-device-catalog.py --core-dir ../core --check`). The
+`Cgm*` analytics DTOs are typealiases over the generated `bridge-models`
+`CGM*` types (`CgmWindow = CGMWindow`, `CgmAnalytics = CGMResponse`, etc.),
+while the bounded, defensive `CgmAnalyticsParser` remains the decoder and keeps
+its unknown-field tolerance, nullable SD/CV and AGP-bin guards.
 `GlucoseViewModel` loads analytics independently from the raw daily
 observations (period state 7/14/30/90, default 14, stale/cancel guard on period
 changes and retry); `GlucoseScreen` replaces the old server-analytics notice

@@ -153,11 +153,14 @@ Kotlin SDK is included from `../../core` (the two-repo model — see
 [architecture.md](./architecture.md)). CI (`ci.yml`, `release.yml`) clones
 the public [health-assistant](https://github.com/health-assistant-io/health-assistant)
 repo to the sibling path so the default resolves unchanged, **pinned to the
-core tag `v0.14.0-rc.3`** (Kotlin SDK 0.6.0) rather than the moving `main` branch —
-bump the pin in `ci.yml` and `release.yml` together. Other layouts can point
-`HA_KOTLIN_SDK_DIR` at the SDK instead. Release APKs: `release.yml`
-signs with repo secrets (`KEYSTORE_BASE64` + password/alias secrets) when
-configured, else falls back to debug signing (see the workflow).
+core tag `v0.18.1`** (Kotlin SDK 0.6.0) rather than the moving `main` branch —
+bump the pin in `ci.yml` and `release.yml` together. Before the Gradle build
+both workflows run the bundled-data drift gates
+(`HA_CORE_DIR=../core python3 scripts/sync-cgm-fixture.py --check` and
+`python3 scripts/sync-device-catalog.py --core-dir ../core --check`). Other
+layouts can point `HA_KOTLIN_SDK_DIR` at the SDK instead. Release APKs:
+`release.yml` signs with repo secrets (`KEYSTORE_BASE64` + password/alias
+secrets) when configured, else falls back to debug signing (see the workflow).
 
 ## Releases
 
