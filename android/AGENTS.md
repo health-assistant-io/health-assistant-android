@@ -70,7 +70,7 @@ app/android/app/  (Jetpack Compose, io.healthassistant.android)
 │   ├── BiomarkersRoute/Screen + BiomarkerDetailRoute  Biomarkers card list (Records) + the graph
 │   │                                              drill-down (Vico chart, range chips) + the
 │   │                                              read-only glucose daily curve (W1.5)
-│   ├── GlucoseRoute/Screen/ViewModel               CGM curve: stored readings only, no TIR/GMI
+│   ├── GlucoseRoute/Screen/ViewModel               CGM curve + server-computed analytics card
 │   ├── RecordsRoute/Screen                        Records hub — uniform rows (Biomarkers / Examinations /
 │   │                                              Documents / Medications / Allergies / Vaccines / Clinical events)
 │   ├── ExaminationsRoute/Screen + RecordsViewModel  Exam list (clickable cards) + FAB (new exam + add reading)
@@ -326,12 +326,20 @@ duplicate an existing result") with a Dismiss action and a count on Data quality
 it is never a silent drop. `rejected` and `mapping_gaps` are shown separately —
 a rejection is a validation failure, not a catalog gap.
 
-**CGM stays read-only (H5/H12).** The glucose biomarker detail links to
-`GlucoseScreen`, which plots one day of stored readings through the existing
-Vico `InsightsChart` (anchored to the latest reading's day). `glucoseCurve` is
-the only transformation: one input point → one plotted point. TIR, GMI and
-hypo-burden are not computed client-side; the screen says they need server
-analytics. An emulator CGM fixture is the device-only acceptance.
+**CGM stays read-only (H5/H12) and renders server analytics.** The glucose
+biomarker detail links to `GlucoseScreen`, which plots one day of stored
+readings through the existing Vico `InsightsChart` (anchored to the latest
+reading's day). `glucoseCurve` is the only reading transformation: one input
+point → one plotted point. The analytics card requests server-computed CGM
+analytics from the signed bridge `GET /analytics/cgm` (`BridgeCgmAnalytics`,
+gated on `surface_flags.cgm_analytics`, silent `Unavailable` for old core / flag
+off, typed `Malformed` for bad/oversize bodies): period chips 7/14/30/90
+(default 14), summary metrics (TIR, below/above thresholds, mean, GMI with
+reliable note + estimate caveat, CV/SD, burden episodes, data quality,
+thresholds), a Compose `Canvas` 24-hour AGP chart, reason-aware insufficient
+data state, loading/error/empty states and the disclaimer, with every string in
+all six locales. TIR, GMI and hypo-burden are never computed client-side. An
+emulator CGM fixture is the device-only acceptance.
 
 ## Build & test (opencode shell — CRITICAL)
 

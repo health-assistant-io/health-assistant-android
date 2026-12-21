@@ -10,6 +10,7 @@ enum class ServerFeature(
     SHARE_LINKS("share_links"),
     GRANTS("grants"),
     CATALOG("catalog"),
+    CGM_ANALYTICS("cgm_analytics"),
 }
 
 /**

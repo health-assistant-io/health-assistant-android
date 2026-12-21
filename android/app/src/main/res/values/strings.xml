@@ -464,8 +464,6 @@
     <string name="cgm_empty">No glucose readings yet.</string>
     <string name="cgm_empty_day">No glucose readings on this day.</string>
     <string name="cgm_empty_hint">The daily curve appears when Health Connect receives a glucose reading.</string>
-    <string name="cgm_tir_notice_title">Time in range needs server analytics</string>
-    <string name="cgm_tir_notice_body">This screen shows the curve only. Time in range, GMI and hypo-burden are calculated by the server when analytics is available — nothing is estimated on this device.</string>
 
     <!-- ============================================================ -->
     <!-- Notifications (R8 — friendly copy)                           -->
@@ -1328,4 +1326,41 @@
     <string name="devices_route_cloud_incompatible">This integration is incompatible with your server version.</string>
     <string name="devices_route_cloud_revoked">This integration has been revoked on your server.</string>
     <string name="devices_route_cloud_update_requires_core">A newer version is available — it requires a server upgrade.</string>
+    <string name="cgm_analytics_title">CGM analytics</string>
+    <string name="cgm_analytics_period">Period</string>
+    <string name="cgm_period_7">7 days</string>
+    <string name="cgm_period_14">14 days</string>
+    <string name="cgm_period_30">30 days</string>
+    <string name="cgm_period_90">90 days</string>
+    <string name="cgm_analytics_loading">Loading CGM analytics…</string>
+    <string name="cgm_analytics_error">Couldn\'t load CGM analytics.</string>
+    <string name="cgm_analytics_no_data">No glucose readings in this period.</string>
+    <string name="cgm_metric_time_in_range">Time in range</string>
+    <string name="cgm_metric_below_low">Below %1$s %2$s</string>
+    <string name="cgm_metric_below_very_low">Below %1$s %2$s (very low)</string>
+    <string name="cgm_metric_above_high">Above %1$s %2$s</string>
+    <string name="cgm_metric_above_very_high">Above %1$s %2$s (very high)</string>
+    <string name="cgm_metric_mean">Mean glucose</string>
+    <string name="cgm_metric_cv_sd">Variability (CV / SD)</string>
+    <string name="cgm_value_cv_sd">Variability %1$s · SD %2$s</string>
+    <string name="cgm_metric_gmi">GMI (glucose management indicator)</string>
+    <string name="cgm_gmi_reliable">Reliable — based on %1$d days of data</string>
+    <string name="cgm_gmi_unreliable">Unreliable — based on %1$d days of data (under 14)</string>
+    <string name="cgm_gmi_caveat">GMI is an estimate from sensor glucose, not a lab HbA1c.</string>
+    <string name="cgm_thresholds_values">Very low &lt;%1$s · Low &lt;%2$s · High &gt;%3$s · Very high &gt;%4$s %5$s</string>
+    <string name="cgm_burden_title">Low and high episodes</string>
+    <string name="cgm_burden_below_very_low">Severe low episodes under %1$s %2$s: %3$d</string>
+    <string name="cgm_burden_below_low">Low episodes under %1$s %2$s: %3$d</string>
+    <string name="cgm_burden_above_high">High episodes over %1$s %2$s: %3$d</string>
+    <string name="cgm_burden_above_very_high">Severe high episodes over %1$s %2$s: %3$d</string>
+    <string name="cgm_data_summary">%1$d of %2$d days with data · %3$s coverage</string>
+    <string name="cgm_data_readings">%1$d readings · %2$d skipped</string>
+    <string name="cgm_agp_title">24-hour glucose profile (AGP)</string>
+    <string name="cgm_agp_description">24-hour glucose profile over %1$d days. The bands show the 10th–90th and 25th–75th percentiles with a median line. Time in range %2$s.</string>
+    <string name="cgm_agp_insufficient_title">Not enough data for the 24-hour profile</string>
+    <string name="cgm_agp_reason_days">Not enough days with data for the 24-hour profile</string>
+    <string name="cgm_agp_reason_coverage">Not enough coverage for the 24-hour profile</string>
+    <string name="cgm_agp_requirements">Needs at least %1$d days with data and %2$s coverage. This period has %3$d days with data and %4$s coverage.</string>
+    <string name="cgm_analytics_disclaimer">Informational summary statistics from stored glucose readings, not a diagnosis or treatment recommendation.</string>
+    <string name="cgm_agp_hour_label">%1$dh</string>
 </resources>
