@@ -61,13 +61,20 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 - **CGM fixture drift check and parser hardening.** The CGM analytics golden
   fixture is synced from the core bridge conformance fixture by
   `scripts/sync-cgm-fixture.py` (`--check` fails on drift; the source must be
-  passed explicitly with `--core` or `HA_CORE_DIR`, and CI wiring waits for the
-  core pin to include the CGM fixture). The defensive parser now rejects a
-  payload missing required top-level schema fields or with an unsupported
-  `schemaVersion` as a typed malformed result, still ignores unknown fields and
-  preserves nullable values, and the AGP availability and per-bin tolerance
-  invariants are pinned by tests. Adopting generated bridge models remains
-  deferred until the core pin contains `CGMResponse`.
+  passed explicitly with `--core` or `HA_CORE_DIR`). The defensive parser now
+  rejects a payload missing required top-level schema fields or with an
+  unsupported `schemaVersion` as a typed malformed result, still ignores
+  unknown fields and preserves nullable values, and the AGP availability and
+  per-bin tolerance invariants are pinned by tests.
+
+### Changed
+
+- **Core pin `v0.18.1` + generated CGM DTOs.** CI and release builds pin core
+  `v0.18.1` and enforce both bundled-data drift checks before the Gradle build
+  (`HA_CORE_DIR=../core python3 scripts/sync-cgm-fixture.py --check` and
+  `python3 scripts/sync-device-catalog.py --core-dir ../core --check`). The CGM
+  analytics DTOs are now typealiases over the generated `bridge-models`
+  `CGMResponse` types; the bounded, defensive `CgmAnalyticsParser` is unchanged.
 
 ## [v1.6.1] - 2026-12-19
 

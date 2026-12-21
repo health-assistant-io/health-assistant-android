@@ -79,6 +79,15 @@ class CgmAnalyticsParserTest {
     }
 
     @Test
+    fun `golden fixture parses into the generated CGMResponse model`() {
+        val parsed: io.healthassistant.bridge.models.CGMResponse = CgmAnalyticsParser.parse(fixture())
+        assertEquals(1, parsed.schemaVersion)
+        assertEquals("1a2b3c4d-5e6f-4071-8293-a4b5c6d7e8f9", parsed.patientId)
+        assertEquals(48, parsed.agp.bins.size)
+        assertEquals(3696, parsed.quality.readings)
+    }
+
+    @Test
     fun `unknown fields are tolerated at every object level`() {
         val extended =
             fixture()

@@ -1,5 +1,22 @@
 package io.healthassistant.shared.analytics
 
+import io.healthassistant.bridge.models.CGMAGP
+import io.healthassistant.bridge.models.CGMAGPBin
+import io.healthassistant.bridge.models.CGMBurden
+import io.healthassistant.bridge.models.CGMBurdenEntry
+import io.healthassistant.bridge.models.CGMHyperBurden
+import io.healthassistant.bridge.models.CGMHypoBurden
+import io.healthassistant.bridge.models.CGMMetricGmi
+import io.healthassistant.bridge.models.CGMMetrics
+import io.healthassistant.bridge.models.CGMPercentMinutes
+import io.healthassistant.bridge.models.CGMQuality
+import io.healthassistant.bridge.models.CGMResponse
+import io.healthassistant.bridge.models.CGMSource
+import io.healthassistant.bridge.models.CGMThresholdPercentMinutes
+import io.healthassistant.bridge.models.CGMThresholds
+import io.healthassistant.bridge.models.CGMTimeAboveRange
+import io.healthassistant.bridge.models.CGMTimeBelowRange
+import io.healthassistant.bridge.models.CGMWindow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -28,135 +45,24 @@ class CgmAnalyticsException(
     message: String,
 ) : IllegalArgumentException(message)
 
-data class CgmWindow(
-    val start: String,
-    val end: String,
-    val days: Int,
-    val timezone: String,
-)
-
-data class CgmSource(
-    val biomarkerCodes: List<String>,
-    val biomarkerSlugs: List<String>,
-    val readings: Int,
-    val skippedReadings: Int,
-    val firstReadingAt: String?,
-    val lastReadingAt: String?,
-)
-
-data class CgmThresholds(
-    val veryLow: Double,
-    val low: Double,
-    val high: Double,
-    val veryHigh: Double,
-    val unit: String,
-)
-
-data class CgmRangeBand(
-    val threshold: Double,
-    val percent: Double,
-    val minutesPerDay: Double,
-)
-
-data class CgmTimeBelowRange(
-    val veryLow: CgmRangeBand,
-    val low: CgmRangeBand,
-)
-
-data class CgmTimeAboveRange(
-    val high: CgmRangeBand,
-    val veryHigh: CgmRangeBand,
-)
-
-data class CgmTimeInRange(
-    val percent: Double,
-    val minutesPerDay: Double,
-)
-
-data class CgmBurdenBucket(
-    val percent: Double,
-    val minutesPerDay: Double,
-    val episodes: Int,
-)
-
-data class CgmHypoBurden(
-    val below54: CgmBurdenBucket,
-    val below70: CgmBurdenBucket,
-)
-
-data class CgmHyperBurden(
-    val above180: CgmBurdenBucket,
-    val above250: CgmBurdenBucket,
-)
-
-data class CgmBurden(
-    val hypo: CgmHypoBurden,
-    val hyper: CgmHyperBurden,
-)
-
-data class CgmGmi(
-    val percent: Double,
-    val reliable: Boolean,
-    val days: Int,
-    val formula: String,
-)
-
-data class CgmMetrics(
-    val meanGlucose: Double,
-    val standardDeviation: Double?,
-    val coefficientOfVariationPercent: Double?,
-    val gmi: CgmGmi,
-    val timeInRange: CgmTimeInRange,
-    val timeBelowRange: CgmTimeBelowRange,
-    val timeAboveRange: CgmTimeAboveRange,
-    val burden: CgmBurden,
-)
-
-data class CgmAgpBin(
-    val startMinute: Int,
-    val endMinute: Int,
-    val count: Int,
-    val p10: Double?,
-    val p25: Double?,
-    val p50: Double?,
-    val p75: Double?,
-    val p90: Double?,
-    val mean: Double?,
-)
-
-data class CgmAgp(
-    val available: Boolean,
-    val reason: String?,
-    val minimumDays: Int,
-    val minimumCoveragePercent: Double,
-    val daysWithData: Int,
-    val coveragePercent: Double,
-    val bins: List<CgmAgpBin>,
-)
-
-data class CgmQuality(
-    val readings: Int,
-    val skippedReadings: Int,
-    val daysWithData: Int,
-    val daysInWindow: Int,
-    val coveragePercent: Double,
-    val firstReadingAt: String?,
-    val lastReadingAt: String?,
-    val timezone: String,
-)
-
-data class CgmAnalytics(
-    val schemaVersion: Int,
-    val patientId: String?,
-    val window: CgmWindow,
-    val source: CgmSource,
-    val unit: String,
-    val thresholds: CgmThresholds,
-    val metrics: CgmMetrics?,
-    val agp: CgmAgp,
-    val quality: CgmQuality,
-    val disclaimer: String,
-)
+/** App-facing aliases over the generated `bridge-models` CGM wire types. */
+typealias CgmWindow = CGMWindow
+typealias CgmSource = CGMSource
+typealias CgmThresholds = CGMThresholds
+typealias CgmRangeBand = CGMThresholdPercentMinutes
+typealias CgmTimeBelowRange = CGMTimeBelowRange
+typealias CgmTimeAboveRange = CGMTimeAboveRange
+typealias CgmTimeInRange = CGMPercentMinutes
+typealias CgmBurdenBucket = CGMBurdenEntry
+typealias CgmHypoBurden = CGMHypoBurden
+typealias CgmHyperBurden = CGMHyperBurden
+typealias CgmBurden = CGMBurden
+typealias CgmGmi = CGMMetricGmi
+typealias CgmMetrics = CGMMetrics
+typealias CgmAgpBin = CGMAGPBin
+typealias CgmAgp = CGMAGP
+typealias CgmQuality = CGMQuality
+typealias CgmAnalytics = CGMResponse
 
 /**
  * Defensive parser for the server `CGM analytics` payload (`schemaVersion` 1).
