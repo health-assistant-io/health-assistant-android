@@ -173,15 +173,17 @@ fun GlucoseScreen(
                             color = MaterialTheme.colorScheme.outline,
                         )
                     }
-
-                    Spacer(Modifier.height(16.dp))
-                    CgmAnalyticsSection(
-                        analytics = analytics,
-                        periodDays = periodDays,
-                        onSelectPeriod = onSelectPeriod,
-                        onRetryAnalytics = onRetryAnalytics,
-                    )
                 }
+            }
+
+            if (state !is GlucoseUiState.Loading) {
+                Spacer(Modifier.height(16.dp))
+                CgmAnalyticsSection(
+                    analytics = analytics,
+                    periodDays = periodDays,
+                    onSelectPeriod = onSelectPeriod,
+                    onRetryAnalytics = onRetryAnalytics,
+                )
             }
         }
     }
@@ -287,6 +289,7 @@ private fun periodLabelRes(days: Int): Int =
 private fun CgmAnalyticsContent(analytics: CgmAnalytics) {
     val locale = appLocale()
     val thresholds = analytics.thresholds
+    val unit = analytics.unit.ifBlank { thresholds.unit }
     Text(
         stringResource(
             R.string.cgm_thresholds_values,
@@ -294,6 +297,7 @@ private fun CgmAnalyticsContent(analytics: CgmAnalytics) {
             thresholdText(thresholds.low, locale),
             thresholdText(thresholds.high, locale),
             thresholdText(thresholds.veryHigh, locale),
+            unit,
         ),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.outline,
@@ -312,9 +316,9 @@ private fun CgmAnalyticsContent(analytics: CgmAnalytics) {
         DisclaimerText()
         return
     }
-    SummaryMetrics(metrics, analytics, locale)
+    SummaryMetrics(metrics, analytics, unit, locale)
     Spacer(Modifier.height(12.dp))
-    BurdenSection(metrics, thresholds, locale)
+    BurdenSection(metrics, thresholds, unit, locale)
     Spacer(Modifier.height(12.dp))
     QualitySummary(analytics, locale)
     Spacer(Modifier.height(12.dp))
@@ -327,6 +331,7 @@ private fun CgmAnalyticsContent(analytics: CgmAnalytics) {
 private fun SummaryMetrics(
     metrics: CgmMetrics,
     analytics: CgmAnalytics,
+    unit: String,
     locale: Locale,
 ) {
     val thresholds = analytics.thresholds
@@ -336,33 +341,33 @@ private fun SummaryMetrics(
         tag = "cgm_metric_tir",
     )
     MetricRow(
-        label = stringResource(R.string.cgm_metric_below_low, thresholdText(thresholds.low, locale)),
+        label = stringResource(R.string.cgm_metric_below_low, thresholdText(thresholds.low, locale), unit),
         value = percentText(metrics.timeBelowRange.low.percent, locale),
         tag = "cgm_metric_below_low",
     )
     MetricRow(
-        label = stringResource(R.string.cgm_metric_below_very_low, thresholdText(thresholds.veryLow, locale)),
+        label = stringResource(R.string.cgm_metric_below_very_low, thresholdText(thresholds.veryLow, locale), unit),
         value = percentText(metrics.timeBelowRange.veryLow.percent, locale),
         tag = "cgm_metric_below_very_low",
     )
     MetricRow(
-        label = stringResource(R.string.cgm_metric_above_high, thresholdText(thresholds.high, locale)),
+        label = stringResource(R.string.cgm_metric_above_high, thresholdText(thresholds.high, locale), unit),
         value = percentText(metrics.timeAboveRange.high.percent, locale),
         tag = "cgm_metric_above_high",
     )
     MetricRow(
-        label = stringResource(R.string.cgm_metric_above_very_high, thresholdText(thresholds.veryHigh, locale)),
+        label = stringResource(R.string.cgm_metric_above_very_high, thresholdText(thresholds.veryHigh, locale), unit),
         value = percentText(metrics.timeAboveRange.veryHigh.percent, locale),
         tag = "cgm_metric_above_very_high",
     )
     MetricRow(
         label = stringResource(R.string.cgm_metric_mean),
-        value = "${thresholdText(metrics.meanGlucose, locale)} mg/dL",
+        value = "${thresholdText(metrics.meanGlucose, locale)} $unit",
         tag = "cgm_metric_mean",
     )
     val dash = stringResource(R.string.settings_none_dash)
     val cv = metrics.coefficientOfVariationPercent?.let { percentText(it, locale) } ?: dash
-    val sd = metrics.standardDeviation?.let { "${thresholdText(it, locale)} mg/dL" } ?: dash
+    val sd = metrics.standardDeviation?.let { "${thresholdText(it, locale)} $unit" } ?: dash
     MetricRow(
         label = stringResource(R.string.cgm_metric_cv_sd),
         value = stringResource(R.string.cgm_value_cv_sd, cv, sd),
@@ -415,6 +420,7 @@ private fun MetricRow(
 private fun BurdenSection(
     metrics: CgmMetrics,
     thresholds: io.healthassistant.shared.analytics.CgmThresholds,
+    unit: String,
     locale: Locale,
 ) {
     Text(
@@ -426,6 +432,7 @@ private fun BurdenSection(
         stringResource(
             R.string.cgm_burden_below_very_low,
             thresholdText(thresholds.veryLow, locale),
+            unit,
             metrics.burden.hypo.below54.episodes,
         ),
         style = MaterialTheme.typography.bodySmall,
@@ -435,6 +442,7 @@ private fun BurdenSection(
         stringResource(
             R.string.cgm_burden_below_low,
             thresholdText(thresholds.low, locale),
+            unit,
             metrics.burden.hypo.below70.episodes,
         ),
         style = MaterialTheme.typography.bodySmall,
@@ -444,6 +452,7 @@ private fun BurdenSection(
         stringResource(
             R.string.cgm_burden_above_high,
             thresholdText(thresholds.high, locale),
+            unit,
             metrics.burden.hyper.above180.episodes,
         ),
         style = MaterialTheme.typography.bodySmall,
@@ -453,6 +462,7 @@ private fun BurdenSection(
         stringResource(
             R.string.cgm_burden_above_very_high,
             thresholdText(thresholds.veryHigh, locale),
+            unit,
             metrics.burden.hyper.above250.episodes,
         ),
         style = MaterialTheme.typography.bodySmall,
@@ -562,6 +572,7 @@ private fun CgmAgpChart(
     val innerColor = MaterialTheme.colorScheme.secondary
     val medianColor = MaterialTheme.colorScheme.onSurface
     val axisColor = MaterialTheme.colorScheme.outline
+    val hourLabels = listOf(0, 6, 12, 18, 24).map { stringResource(R.string.cgm_agp_hour_label, it) }
 
     Column(
         Modifier
@@ -640,9 +651,9 @@ private fun CgmAgpChart(
             Modifier.fillMaxWidth().padding(start = 52.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            listOf(0, 6, 12, 18, 24).forEach { hour ->
+            hourLabels.forEach { label ->
                 Text(
-                    "${hour}h",
+                    label,
                     style = MaterialTheme.typography.labelSmall,
                     color = axisColor,
                 )

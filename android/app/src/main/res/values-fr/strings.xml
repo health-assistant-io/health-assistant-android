@@ -1237,10 +1237,10 @@
     <string name="cgm_analytics_error">Impossible de charger l\'analyse CGM.</string>
     <string name="cgm_analytics_no_data">Aucune mesure de glycémie sur cette période.</string>
     <string name="cgm_metric_time_in_range">Temps dans la cible</string>
-    <string name="cgm_metric_below_low">Moins de %1$s mg/dL</string>
-    <string name="cgm_metric_below_very_low">Moins de %1$s mg/dL (très bas)</string>
-    <string name="cgm_metric_above_high">Plus de %1$s mg/dL</string>
-    <string name="cgm_metric_above_very_high">Plus de %1$s mg/dL (très élevé)</string>
+    <string name="cgm_metric_below_low">Moins de %1$s %2$s</string>
+    <string name="cgm_metric_below_very_low">Moins de %1$s %2$s (très bas)</string>
+    <string name="cgm_metric_above_high">Plus de %1$s %2$s</string>
+    <string name="cgm_metric_above_very_high">Plus de %1$s %2$s (très élevé)</string>
     <string name="cgm_metric_mean">Glycémie moyenne</string>
     <string name="cgm_metric_cv_sd">Variabilité (CV / SD)</string>
     <string name="cgm_value_cv_sd">Variabilité %1$s · SD %2$s</string>
@@ -1248,12 +1248,12 @@
     <string name="cgm_gmi_reliable">Fiable — d\'après %1$d jours de données</string>
     <string name="cgm_gmi_unreliable">Peu fiable — d\'après %1$d jours de données (moins de 14)</string>
     <string name="cgm_gmi_caveat">Le GMI est une estimation issue de la glycémie du capteur, pas une HbA1c de laboratoire.</string>
-    <string name="cgm_thresholds_values">Très bas &lt;%1$s · Bas &lt;%2$s · Élevé &gt;%3$s · Très élevé &gt;%4$s mg/dL</string>
+    <string name="cgm_thresholds_values">Très bas &lt;%1$s · Bas &lt;%2$s · Élevé &gt;%3$s · Très élevé &gt;%4$s %5$s</string>
     <string name="cgm_burden_title">Épisodes bas et élevés</string>
-    <string name="cgm_burden_below_very_low">Épisodes bas sévères sous %1$s mg/dL : %2$d</string>
-    <string name="cgm_burden_below_low">Épisodes bas sous %1$s mg/dL : %2$d</string>
-    <string name="cgm_burden_above_high">Épisodes élevés au-dessus de %1$s mg/dL : %2$d</string>
-    <string name="cgm_burden_above_very_high">Épisodes élevés sévères au-dessus de %1$s mg/dL : %2$d</string>
+    <string name="cgm_burden_below_very_low">Épisodes bas sévères sous %1$s %2$s : %3$d</string>
+    <string name="cgm_burden_below_low">Épisodes bas sous %1$s %2$s : %3$d</string>
+    <string name="cgm_burden_above_high">Épisodes élevés au-dessus de %1$s %2$s : %3$d</string>
+    <string name="cgm_burden_above_very_high">Épisodes élevés sévères au-dessus de %1$s %2$s : %3$d</string>
     <string name="cgm_data_summary">%1$d jours sur %2$d avec des données · couverture %3$s</string>
     <string name="cgm_data_readings">%1$d mesures · %2$d ignorées</string>
     <string name="cgm_agp_title">Profil glycémique sur 24 h (AGP)</string>
@@ -1263,4 +1263,5 @@
     <string name="cgm_agp_reason_coverage">Couverture insuffisante pour le profil sur 24 h</string>
     <string name="cgm_agp_requirements">Nécessite au moins %1$d jours avec des données et %2$s de couverture. Cette période compte %3$d jours avec des données et %4$s de couverture.</string>
     <string name="cgm_analytics_disclaimer">Statistiques récapitulatives informatives issues des mesures de glycémie stockées ; ni diagnostic ni recommandation de traitement.</string>
+    <string name="cgm_agp_hour_label">%1$d h</string>
 </resources>

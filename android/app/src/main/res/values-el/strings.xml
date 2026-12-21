@@ -1296,10 +1296,10 @@
     <string name="cgm_analytics_error">Δεν ήταν δυνατή η φόρτωση της ανάλυσης CGM.</string>
     <string name="cgm_analytics_no_data">Δεν υπάρχουν μετρήσεις γλυκόζης σε αυτή την περίοδο.</string>
     <string name="cgm_metric_time_in_range">Χρόνος εντός στόχου</string>
-    <string name="cgm_metric_below_low">Κάτω από %1$s mg/dL</string>
-    <string name="cgm_metric_below_very_low">Κάτω από %1$s mg/dL (πολύ χαμηλό)</string>
-    <string name="cgm_metric_above_high">Άνω του %1$s mg/dL</string>
-    <string name="cgm_metric_above_very_high">Άνω του %1$s mg/dL (πολύ υψηλό)</string>
+    <string name="cgm_metric_below_low">Κάτω από %1$s %2$s</string>
+    <string name="cgm_metric_below_very_low">Κάτω από %1$s %2$s (πολύ χαμηλό)</string>
+    <string name="cgm_metric_above_high">Άνω του %1$s %2$s</string>
+    <string name="cgm_metric_above_very_high">Άνω του %1$s %2$s (πολύ υψηλό)</string>
     <string name="cgm_metric_mean">Μέση γλυκόζη</string>
     <string name="cgm_metric_cv_sd">Μεταβλητότητα (CV / SD)</string>
     <string name="cgm_value_cv_sd">Μεταβλητότητα %1$s · SD %2$s</string>
@@ -1307,12 +1307,12 @@
     <string name="cgm_gmi_reliable">Αξιόπιστο — με βάση %1$d ημέρες δεδομένων</string>
     <string name="cgm_gmi_unreliable">Αναξιόπιστο — με βάση %1$d ημέρες δεδομένων (κάτω από 14)</string>
     <string name="cgm_gmi_caveat">Το GMI είναι εκτίμηση από γλυκόζη αισθητήρα, όχι HbA1c εργαστηρίου.</string>
-    <string name="cgm_thresholds_values">Πολύ χαμηλό &lt;%1$s · Χαμηλό &lt;%2$s · Υψηλό &gt;%3$s · Πολύ υψηλό &gt;%4$s mg/dL</string>
+    <string name="cgm_thresholds_values">Πολύ χαμηλό &lt;%1$s · Χαμηλό &lt;%2$s · Υψηλό &gt;%3$s · Πολύ υψηλό &gt;%4$s %5$s</string>
     <string name="cgm_burden_title">Επεισόδια χαμηλού και υψηλού</string>
-    <string name="cgm_burden_below_very_low">Σοβαρά χαμηλά επεισόδια κάτω από %1$s mg/dL: %2$d</string>
-    <string name="cgm_burden_below_low">Χαμηλά επεισόδια κάτω από %1$s mg/dL: %2$d</string>
-    <string name="cgm_burden_above_high">Υψηλά επεισόδια άνω του %1$s mg/dL: %2$d</string>
-    <string name="cgm_burden_above_very_high">Σοβαρά υψηλά επεισόδια άνω του %1$s mg/dL: %2$d</string>
+    <string name="cgm_burden_below_very_low">Σοβαρά χαμηλά επεισόδια κάτω από %1$s %2$s: %3$d</string>
+    <string name="cgm_burden_below_low">Χαμηλά επεισόδια κάτω από %1$s %2$s: %3$d</string>
+    <string name="cgm_burden_above_high">Υψηλά επεισόδια άνω του %1$s %2$s: %3$d</string>
+    <string name="cgm_burden_above_very_high">Σοβαρά υψηλά επεισόδια άνω του %1$s %2$s: %3$d</string>
     <string name="cgm_data_summary">%1$d από %2$d ημέρες με δεδομένα · κάλυψη %3$s</string>
     <string name="cgm_data_readings">%1$d μετρήσεις · %2$d παραλείφθηκαν</string>
     <string name="cgm_agp_title">Προφίλ γλυκόζης 24ώρου (AGP)</string>
@@ -1322,4 +1322,5 @@
     <string name="cgm_agp_reason_coverage">Δεν υπάρχει αρκετή κάλυψη για το προφίλ 24ώρου</string>
     <string name="cgm_agp_requirements">Απαιτούνται τουλάχιστον %1$d ημέρες με δεδομένα και κάλυψη %2$s. Αυτή η περίοδος έχει %3$d ημέρες με δεδομένα και κάλυψη %4$s.</string>
     <string name="cgm_analytics_disclaimer">Ενημερωτικά συνοπτικά στατιστικά από αποθηκευμένες μετρήσεις γλυκόζης, όχι διάγνωση ή σύσταση θεραπείας.</string>
+    <string name="cgm_agp_hour_label">%1$d ω</string>
 </resources>

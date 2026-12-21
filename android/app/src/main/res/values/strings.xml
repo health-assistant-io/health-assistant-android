@@ -1336,10 +1336,10 @@
     <string name="cgm_analytics_error">Couldn\'t load CGM analytics.</string>
     <string name="cgm_analytics_no_data">No glucose readings in this period.</string>
     <string name="cgm_metric_time_in_range">Time in range</string>
-    <string name="cgm_metric_below_low">Below %1$s mg/dL</string>
-    <string name="cgm_metric_below_very_low">Below %1$s mg/dL (very low)</string>
-    <string name="cgm_metric_above_high">Above %1$s mg/dL</string>
-    <string name="cgm_metric_above_very_high">Above %1$s mg/dL (very high)</string>
+    <string name="cgm_metric_below_low">Below %1$s %2$s</string>
+    <string name="cgm_metric_below_very_low">Below %1$s %2$s (very low)</string>
+    <string name="cgm_metric_above_high">Above %1$s %2$s</string>
+    <string name="cgm_metric_above_very_high">Above %1$s %2$s (very high)</string>
     <string name="cgm_metric_mean">Mean glucose</string>
     <string name="cgm_metric_cv_sd">Variability (CV / SD)</string>
     <string name="cgm_value_cv_sd">Variability %1$s · SD %2$s</string>
@@ -1347,12 +1347,12 @@
     <string name="cgm_gmi_reliable">Reliable — based on %1$d days of data</string>
     <string name="cgm_gmi_unreliable">Unreliable — based on %1$d days of data (under 14)</string>
     <string name="cgm_gmi_caveat">GMI is an estimate from sensor glucose, not a lab HbA1c.</string>
-    <string name="cgm_thresholds_values">Very low &lt;%1$s · Low &lt;%2$s · High &gt;%3$s · Very high &gt;%4$s mg/dL</string>
+    <string name="cgm_thresholds_values">Very low &lt;%1$s · Low &lt;%2$s · High &gt;%3$s · Very high &gt;%4$s %5$s</string>
     <string name="cgm_burden_title">Low and high episodes</string>
-    <string name="cgm_burden_below_very_low">Severe low episodes under %1$s mg/dL: %2$d</string>
-    <string name="cgm_burden_below_low">Low episodes under %1$s mg/dL: %2$d</string>
-    <string name="cgm_burden_above_high">High episodes over %1$s mg/dL: %2$d</string>
-    <string name="cgm_burden_above_very_high">Severe high episodes over %1$s mg/dL: %2$d</string>
+    <string name="cgm_burden_below_very_low">Severe low episodes under %1$s %2$s: %3$d</string>
+    <string name="cgm_burden_below_low">Low episodes under %1$s %2$s: %3$d</string>
+    <string name="cgm_burden_above_high">High episodes over %1$s %2$s: %3$d</string>
+    <string name="cgm_burden_above_very_high">Severe high episodes over %1$s %2$s: %3$d</string>
     <string name="cgm_data_summary">%1$d of %2$d days with data · %3$s coverage</string>
     <string name="cgm_data_readings">%1$d readings · %2$d skipped</string>
     <string name="cgm_agp_title">24-hour glucose profile (AGP)</string>
@@ -1362,4 +1362,5 @@
     <string name="cgm_agp_reason_coverage">Not enough coverage for the 24-hour profile</string>
     <string name="cgm_agp_requirements">Needs at least %1$d days with data and %2$s coverage. This period has %3$d days with data and %4$s coverage.</string>
     <string name="cgm_analytics_disclaimer">Informational summary statistics from stored glucose readings, not a diagnosis or treatment recommendation.</string>
+    <string name="cgm_agp_hour_label">%1$dh</string>
 </resources>

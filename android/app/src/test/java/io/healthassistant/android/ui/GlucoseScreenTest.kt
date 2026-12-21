@@ -266,6 +266,68 @@ class GlucoseScreenTest {
     }
 
     @Test
+    fun `analytics renders in empty day state when loaded from server`() {
+        composeRule.setContent {
+            GlucoseScreen(
+                title = "Blood Glucose",
+                unit = "mmol/L",
+                state = GlucoseUiState.Empty(latestReading = false),
+                analytics = CgmAnalyticsUiState.Loaded(CgmTestFixtures.analytics()),
+                onRetry = {},
+                onBack = {},
+            )
+        }
+        composeRule.onNodeWithText("No glucose readings yet.").assertIsDisplayed()
+        composeRule.onNodeWithTag("cgm_analytics_card").assertIsDisplayed()
+        composeRule.onNodeWithText("Time in range").assertExists()
+        assertEquals(
+            "empty day with unavailable analytics still renders no percentages",
+            0,
+            composeRule.onAllNodesWithText("Time in range needs server analytics").fetchSemanticsNodes().size,
+        )
+    }
+
+    @Test
+    fun `analytics renders below a raw error state when loaded`() {
+        composeRule.setContent {
+            GlucoseScreen(
+                title = "Blood Glucose",
+                unit = "mmol/L",
+                state = GlucoseUiState.Error("Couldn't load readings."),
+                analytics = CgmAnalyticsUiState.Loaded(CgmTestFixtures.analytics()),
+                onRetry = {},
+                onBack = {},
+            )
+        }
+        composeRule.onNodeWithText("Couldn't load readings.").assertExists()
+        composeRule.onNodeWithTag("cgm_analytics_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun `unit labels come from the analytics payload`() {
+        val base = CgmTestFixtures.analytics()
+        setLoaded(
+            analytics =
+                CgmAnalyticsUiState.Loaded(
+                    base.copy(
+                        unit = "mmol/L",
+                        thresholds = base.thresholds.copy(unit = "mmol/L"),
+                    ),
+                ),
+        )
+        composeRule.onNodeWithText("142.5 mmol/L").assertExists()
+        composeRule.onNodeWithText("Very low <54 · Low <70 · High >180 · Very high >250 mmol/L").assertExists()
+        composeRule.onNodeWithText("Low episodes under 70 mmol/L: 5").assertExists()
+    }
+
+    @Test
+    fun `agp hour axis labels use the localized format`() {
+        setLoaded()
+        composeRule.onNodeWithText("0h").assertExists()
+        composeRule.onNodeWithText("24h").assertExists()
+    }
+
+    @Test
     fun `empty view says there are no readings without estimating a range`() {
         composeRule.setContent {
             GlucoseScreen(

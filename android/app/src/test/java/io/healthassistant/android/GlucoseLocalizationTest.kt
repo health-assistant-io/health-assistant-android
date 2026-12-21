@@ -57,5 +57,6 @@ class GlucoseLocalizationTest {
             "Not enough days with data for the 24-hour profile",
             context.getString(R.string.cgm_agp_reason_days),
         )
+        assertEquals("14 h", context.getString(R.string.cgm_agp_hour_label, 14))
     }
 }

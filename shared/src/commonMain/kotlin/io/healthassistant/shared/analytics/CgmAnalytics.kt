@@ -16,6 +16,7 @@ enum class CgmAnalyticsUnavailableReason {
     NOT_FOUND,
     VALIDATION,
     NOT_PERMITTED,
+    RATE_LIMITED,
     SERVER_UNAVAILABLE,
     TOO_LARGE,
     MALFORMED,

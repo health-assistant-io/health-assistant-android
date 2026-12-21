@@ -122,19 +122,24 @@ the signed `GET /analytics/cgm` route (query params URL-encoded over the shared
 `BridgeClient`). `ServerFeature.CGM_ANALYTICS` gates on
 `surface_flags.cgm_analytics`: when the handshake reports the flag off the route
 is skipped; old servers without `surface_flags` are still probed, and a
-404/400/403, `feature_disabled`, 5xx or transport error resolves to a typed
-`CgmAnalyticsResult.Unavailable` so the glucose screen keeps its raw curve with
-no error UI. A malformed or oversize (>256 KiB) 2xx body is a typed
-`CgmAnalyticsResult.Malformed`. `CgmAnalyticsParser` ignores unknown fields at
-every level, keeps nullable SD/CV and AGP bin statistics (`null` for empty
+404/400/403, `feature_disabled`, a 429/408, a 5xx or transport error resolves to
+a typed `CgmAnalyticsResult.Unavailable` so the glucose screen keeps its raw
+curve with no error UI. A malformed or oversize (>256 KiB) 2xx body is a typed
+`CgmAnalyticsResult.Malformed`; response bodies (2xx and error) are read through
+the same bounded reader as `BridgeCatalog` (Content-Length precheck + bounded
+channel read, cancel on overflow). `CgmAnalyticsParser` ignores unknown fields
+at every level, keeps nullable SD/CV and AGP bin statistics (`null` for empty
 bins), and requires `schemaVersion` 1. The golden fixture
-`shared/src/jvmTest/resources/fixtures/cgm_analytics.json` mirrors the bridge
-payload. `GlucoseViewModel` loads analytics independently from the raw daily
+`shared/src/jvmTest/resources/fixtures/cgm_analytics.json` is the core bridge
+conformance fixture (`integrations/health-assistant-bridge/conformance/fixtures/cgm-analytics.json`).
+`GlucoseViewModel` loads analytics independently from the raw daily
 observations (period state 7/14/30/90, default 14, stale/cancel guard on period
 changes and retry); `GlucoseScreen` replaces the old server-analytics notice
 with the analytics card (summary metrics, thresholds, GMI caveat, burden,
 quality, Compose `Canvas` AGP chart with content description, insufficient-AGP
-reason-aware state, disclaimer) and renders only server values.
+reason-aware state, disclaimer) rendered beside the Loaded/Empty/Error raw
+states and using the payload's unit and localized hour labels; it renders only
+server values.
 
 ### `app/android/app/` (Jetpack Compose)
 

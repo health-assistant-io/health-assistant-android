@@ -11,6 +11,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -66,7 +67,7 @@ class BridgeCgmAnalyticsTest {
             assertTrue(requestUrl.contains("days=30"))
             assertTrue(requestUrl.contains("biomarker_code=2339-0"))
             assertTrue(requestUrl.contains("timezone=Europe%2FAthens"))
-            assertEquals(68.4, (result as CgmAnalyticsResult.Loaded).analytics.metrics!!.timeInRange.percent, 0.0)
+            assertEquals(72.5, (result as CgmAnalyticsResult.Loaded).analytics.metrics!!.timeInRange.percent, 0.0)
         }
 
     @Test
@@ -153,7 +154,7 @@ class BridgeCgmAnalyticsTest {
         }
 
     @Test
-    fun `server error is unavailable`() =
+    fun `server error and transient statuses are unavailable`() =
         runBlocking {
             val engine =
                 MockEngine {
@@ -162,6 +163,67 @@ class BridgeCgmAnalyticsTest {
             assertEquals(
                 CgmAnalyticsResult.Unavailable(CgmAnalyticsUnavailableReason.SERVER_UNAVAILABLE),
                 BridgeCgmAnalytics.fetch(client(engine)),
+            )
+            val rateLimited =
+                MockEngine {
+                    respond("""{"detail":"slow down"}""", HttpStatusCode.TooManyRequests, json(""))
+                }
+            assertEquals(
+                CgmAnalyticsResult.Unavailable(CgmAnalyticsUnavailableReason.RATE_LIMITED),
+                BridgeCgmAnalytics.fetch(client(rateLimited)),
+            )
+            val timeout =
+                MockEngine {
+                    respond("""{"detail":"timeout"}""", HttpStatusCode.RequestTimeout, json(""))
+                }
+            assertEquals(
+                CgmAnalyticsResult.Unavailable(CgmAnalyticsUnavailableReason.SERVER_UNAVAILABLE),
+                BridgeCgmAnalytics.fetch(client(timeout)),
+            )
+        }
+
+    @Test
+    fun `oversized bodies are rejected by content length and bounded channel read`() =
+        runBlocking {
+            val precheck =
+                MockEngine {
+                    respond(
+                        content = ByteReadChannel(" ".repeat(CGM_ANALYTICS_MAX_BYTES + 1)),
+                        status = HttpStatusCode.OK,
+                        headers =
+                            headersOf(
+                                HttpHeaders.ContentType to listOf("application/json"),
+                                HttpHeaders.ContentLength to listOf((CGM_ANALYTICS_MAX_BYTES + 1).toString()),
+                            ),
+                    )
+                }
+            assertEquals(
+                CgmAnalyticsResult.Malformed(CgmAnalyticsUnavailableReason.TOO_LARGE),
+                BridgeCgmAnalytics.fetch(client(precheck)),
+            )
+            val streamed =
+                MockEngine {
+                    respond(
+                        content = ByteReadChannel(" ".repeat(CGM_ANALYTICS_MAX_BYTES * 4)),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+            assertEquals(
+                CgmAnalyticsResult.Malformed(CgmAnalyticsUnavailableReason.TOO_LARGE),
+                BridgeCgmAnalytics.fetch(client(streamed)),
+            )
+            val oversizedError =
+                MockEngine {
+                    respond(
+                        content = ByteReadChannel(" ".repeat(CGM_ANALYTICS_MAX_BYTES * 4)),
+                        status = HttpStatusCode.TooManyRequests,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+            assertEquals(
+                CgmAnalyticsResult.Unavailable(CgmAnalyticsUnavailableReason.RATE_LIMITED),
+                BridgeCgmAnalytics.fetch(client(oversizedError)),
             )
         }
 
