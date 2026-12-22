@@ -31,7 +31,7 @@ jobs:
       # drifts with core. Bump this tag (and release.yml) together with the
       # app's SDK usage.
       - name: Clone the sibling core/ repo (bridge Kotlin SDK, pinned)
-        run: git clone --depth 1 --branch v0.18.1 https://github.com/health-assistant-io/health-assistant.git "$GITHUB_WORKSPACE/../core"
+        run: git clone --depth 1 --branch v0.18.2 https://github.com/health-assistant-io/health-assistant.git "$GITHUB_WORKSPACE/../core"
 
       - name: Verify bundled core fixtures (CGM analytics + device catalog)
         working-directory: .

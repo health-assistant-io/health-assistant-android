@@ -153,7 +153,7 @@ Kotlin SDK is included from `../../core` (the two-repo model — see
 [architecture.md](./architecture.md)). CI (`ci.yml`, `release.yml`) clones
 the public [health-assistant](https://github.com/health-assistant-io/health-assistant)
 repo to the sibling path so the default resolves unchanged, **pinned to the
-core tag `v0.18.1`** (Kotlin SDK 0.6.0) rather than the moving `main` branch —
+core tag `v0.18.2`** (Kotlin SDK 0.6.0) rather than the moving `main` branch —
 bump the pin in `ci.yml` and `release.yml` together. Before the Gradle build
 both workflows run the bundled-data drift gates
 (`HA_CORE_DIR=../core python3 scripts/sync-cgm-fixture.py --check` and

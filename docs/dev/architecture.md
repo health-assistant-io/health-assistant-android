@@ -140,7 +140,7 @@ the core bridge conformance fixture
 synced by `scripts/sync-cgm-fixture.py`: pass `--core DIR` or set
 `$HA_CORE_DIR` (relative to the app repo root; no implicit fallback), and
 `--check` exits 1 when the bundled copy is missing or differs without writing.
-CI (`ci.yml`) and the release workflow (`release.yml`) pin core at `v0.18.1`
+CI (`ci.yml`) and the release workflow (`release.yml`) pin core at `v0.18.2`
 and run both bundled-data drift gates before the Gradle build
 (`HA_CORE_DIR=../core python3 scripts/sync-cgm-fixture.py --check` and
 `python3 scripts/sync-device-catalog.py --core-dir ../core --check`). The

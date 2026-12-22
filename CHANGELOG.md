@@ -69,8 +69,8 @@ tagged `vX.Y.Z` via `scripts/version_manager.py`.
 
 ### Changed
 
-- **Core pin `v0.18.1` + generated CGM DTOs.** CI and release builds pin core
-  `v0.18.1` and enforce both bundled-data drift checks before the Gradle build
+- **Core pin `v0.18.2` + generated CGM DTOs.** CI and release builds pin core
+  `v0.18.2` and enforce both bundled-data drift checks before the Gradle build
   (`HA_CORE_DIR=../core python3 scripts/sync-cgm-fixture.py --check` and
   `python3 scripts/sync-device-catalog.py --core-dir ../core --check`). The CGM
   analytics DTOs are now typealiases over the generated `bridge-models`
