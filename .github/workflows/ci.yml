@@ -52,7 +52,7 @@ jobs:
       # build on a cold cache downloads the compiler + sysroot (slow, ~GB); the
       # cache makes later runs cheap. C1 / B-lite v2 requires linuxX64 compile.
       - name: Cache Kotlin/Native toolchain
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.konan
           key: ${{ runner.os }}-konan-${{ hashFiles('shared/build.gradle.kts', 'android/settings.gradle.kts') }}
